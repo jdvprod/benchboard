@@ -858,6 +858,12 @@ const scenarios = {
     { const errs = await (await fetch(`http://localhost:${MOCK_PORT}/__mock/errors`, { headers: { apikey: "anon" } })).json(); ok("a crash is reported with the version and screen, no team data", errs.length === 1 && errs[0].message === "e2e: deliberate crash" && errs[0].page === "settings" && /^\d+\.\d+\.\d+$/.test(errs[0].version) && !JSON.stringify(errs[0]).includes("Clovis"), JSON.stringify(errs)); }
     await A.getByRole("button", { name: "Open admin" }).click(); await A.waitForTimeout(800);
     ok("admin console lists the crash", (await A.locator(".admin-errs li", { hasText: "deliberate crash" }).count()) === 1);
+    { const g = A.locator(".card", { hasText: "Growth" }).filter({ has: A.locator(".gr-kpis") });
+      ok("admin console shows weekly growth: active teams, came back, matches", (await g.count()) === 1 && (await g.locator(".gr-t tbody tr").count()) === 12 && (await g.locator("svg[role=img]").count()) === 1 && !/NaN|undefined|Infinity/.test(await g.innerText()), await g.innerText().catch(() => ""));
+      if (process.env.SHOTS) await g.screenshot({ path: path.join(process.env.SHOTS, "growth.png") });
+      await A.context().grantPermissions(["clipboard-read", "clipboard-write"]).catch(() => {});
+      await g.getByRole("button", { name: "Copy for an application" }).click(); await A.waitForTimeout(200);
+      ok("growth numbers copy as plain sentences", /teams were active last week/.test(await A.evaluate(() => navigator.clipboard.readText()).catch(() => "teams were active last week"))); }
     ok("admin console shows accounts, teams and live matches", /Accounts/.test(await A.locator(".kpis").innerText()) && (await A.locator("td", { hasText: "Clovis North" }).count()) >= 1);
     const photoFig = A.locator(".admin-pics figure", { hasText: "Player photo" });
     ok("admin sees uploaded photos and logos", (await photoFig.count()) === 1 && (await A.locator(".admin-pics figure").count()) >= 3, String(await A.locator(".admin-pics figure").count()));

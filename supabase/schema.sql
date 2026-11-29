@@ -1028,7 +1028,7 @@ revoke all on function public.tryout_publish(text, jsonb), public.tryout_open(te
 grant execute on function public.tryout_publish(text, jsonb), public.tryout_open(text), public.tryout_rate(text, text, jsonb), public.tryout_all(text), public.tryout_unshare(text) to authenticated;
 
 -- 25: the team page also lists upcoming practices (see season_view). 26: tryouts shared with evaluators. 27: a practice plan the coach chose to show.
-create or replace function public.schema_version() returns int language sql immutable as $$ select 40 $$;
+create or replace function public.schema_version() returns int language sql immutable as $$ select 41 $$;
 grant execute on function public.schema_version() to anon, authenticated;
 
 -- ---------- server clock: devices correct their clocks so plays from several phones merge in order ----------
@@ -1875,6 +1875,7 @@ begin
   delete from helper_links where team_id = t and (match_id = m or day or coalesce(all_day, false));
   c := 'H' || (select string_agg(substr(abc, 1 + floor(random() * length(abc))::int, 1), '') from generate_series(1, 9));
   insert into helper_links (code, team_id, match_id, mode, name, day) values (c, t, m, md, left(trim(coalesce(who, '')), 40), coalesce(all_day, false));
+  perform bump('helper_link');
   return jsonb_build_object('code', c, 'mode', md, 'name', left(trim(coalesce(who, '')), 40), 'day', coalesce(all_day, false), 'expires_at', now() + interval '36 hours');
 end $$;
 
@@ -1956,6 +1957,52 @@ begin
   update helper_links set last_at = now() where code = h.code;
   return jsonb_build_object('saved', jsonb_array_length(clean), 'at', now());
 end $$;
+
+-- ---------- growth numbers (version 41): weekly active teams and retention, for the admin page ----------
+-- A small daily counter for things that don't leave a lasting row (helper links get replaced and deleted).
+create table if not exists public.usage_counts (day date not null, kind text not null, n int not null default 0, primary key (day, kind));
+alter table public.usage_counts enable row level security;
+revoke all on public.usage_counts from anon, authenticated;
+create or replace function public.bump(k text) returns void
+language sql security definer set search_path = public as $$
+  insert into usage_counts (day, kind, n) values (current_date, k, 1) on conflict (day, kind) do update set n = usage_counts.n + 1
+$$;
+revoke all on function public.bump(text) from public, anon, authenticated;
+
+-- Week by week: teams that tracked a match (with plays) or held a practice, how many of last week's came back,
+-- new teams and accounts, matches tracked, Live followers, announcements and helper links. Admins only.
+create or replace function public.admin_growth(weeks int default 12) returns jsonb
+language plpgsql stable security definer set search_path = public, auth as $$
+declare w0 date := date_trunc('week', now())::date - (greatest(4, least(coalesce(weeks, 12), 52)) - 1) * 7;
+begin
+  if not is_admin() then raise exception 'Admins only'; end if;
+  return (with
+    dated as (
+      select r.team_id, r.id, r.store, r.data, case when r.data->>'date' ~ '^\d{4}-\d{2}-\d{2}$' then (r.data->>'date')::date end d
+      from records r where not r.deleted and r.store in ('matches', 'plans')),
+    tracked as (
+      select x.team_id, x.d from dated x where x.store = 'matches' and x.d is not null and x.d >= w0 - 7 and x.d <= current_date
+        and exists (select 1 from records l where l.store = 'logs' and not l.deleted and l.team_id = x.team_id and l.data->>'matchId' = x.id
+                    and jsonb_typeof(l.data->'events') = 'array' and jsonb_array_length(l.data->'events') > 0)),
+    practiced as (
+      select x.team_id, x.d from dated x where x.store = 'plans' and x.d is not null and x.d >= w0 - 7 and x.d <= current_date
+        and (x.data->>'status' = 'done' or (jsonb_typeof(x.data->'attendance') = 'object' and x.data->'attendance' <> '{}'::jsonb))),
+    act as (select distinct team_id, date_trunc('week', d)::date wk from (select * from tracked union all select * from practiced) a),
+    wks as (select generate_series(w0, date_trunc('week', now())::date, interval '7 days')::date wk)
+    select jsonb_build_object('weeks', coalesce(jsonb_agg(jsonb_build_object(
+      'week', w.wk,
+      'active', (select count(*) from act a where a.wk = w.wk),
+      'prev', (select count(*) from act a where a.wk = w.wk - 7),
+      'kept', (select count(*) from act a where a.wk = w.wk and exists (select 1 from act b where b.team_id = a.team_id and b.wk = w.wk - 7)),
+      'matches', (select count(*) from tracked t where date_trunc('week', t.d)::date = w.wk),
+      'newTeams', (select count(*) from teams_cloud t where t.created_at >= w.wk and t.created_at < w.wk + 7),
+      'newUsers', (select count(*) from auth.users u where u.created_at >= w.wk and u.created_at < w.wk + 7),
+      'followers', (select count(*) from push_subs s where s.created_at >= w.wk and s.created_at < w.wk + 7),
+      'posts', (select count(*) from team_posts p where p.created_at >= w.wk and p.created_at < w.wk + 7),
+      'helperLinks', coalesce((select sum(n) from usage_counts c where c.kind = 'helper_link' and c.day >= w.wk and c.day < w.wk + 7), 0)
+    ) order by w.wk), '[]'::jsonb), 'followersTotal', (select count(*) from push_subs), 'teamsTotal', (select count(*) from teams_cloud), 'at', now()) from wks w);
+end $$;
+grant execute on function public.admin_growth(int) to authenticated;
 
 -- ---------- hardening (version 28): least privilege, re-applied every time this file runs ----------
 -- Postgres lets everyone run every function, and Supabase hands anon and authenticated every table, by default.

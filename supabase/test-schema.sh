@@ -60,7 +60,7 @@ check "select recruit_board('b1b1b1')->'players'->0->>'clips';" "1" "recruiting 
 expect "$(q -c "set role anon; select count(*) from recruit_boards;" 2>&1 | grep -c 'permission denied')" "1" "anon can't read boards directly"
 expect "$(q -c "set role anon; select count(*) from push_subs;" 2>&1 | grep -c 'permission denied')" "1" "anon can't read notification subscriptions"
 expect "$(q -c "set role anon; select count(*) from records;" 2>&1 | grep -c 'permission denied')" "1" "anon can't read records directly"
-check "select schema_version();" "40" "schema version is reported"
+check "select schema_version();" "41" "schema version is reported"
 check "select abs(server_time() - (extract(epoch from now()) * 1000)::bigint) < 5000;" "t" "server time is in milliseconds"
 # row level security as signed-in coaches: A owns a team, B is a stranger until invited as a viewer
 A=aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa; B=bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb
@@ -421,6 +421,21 @@ expect "$(asall $TM "select helper_status('tb1', 'hd2')->>'day';" | tail -1 | tr
 HS=$(asall $TM "select helper_create('tb1', 'hd2', 'basic', 'Lee')->>'code';" | tail -1 | tr -d ' ')
 expect "$(q -c "set role anon; select helper_open('$HD') is null;" | tail -1)" "t" "a new link replaces the all-day one"
 q -c "delete from code_misses;" > /dev/null
+# ---------- version 41: growth numbers for the admin page ----------
+q -c "insert into records (store, id, team_id, data, u) values
+  ('matches', 'gm1', 'tb1', jsonb_build_object('id','gm1','kind','match','status','done','date', to_char(current_date, 'YYYY-MM-DD')), 1),
+  ('logs', 'gm1|d1', 'tb1', '{\"matchId\":\"gm1\",\"events\":[{\"id\":\"e\",\"t\":\"UP\",\"ts\":1}]}', 1),
+  ('matches', 'gm0', 'tb1', jsonb_build_object('id','gm0','kind','match','status','done','date', to_char(current_date - 7, 'YYYY-MM-DD')), 1),
+  ('logs', 'gm0|d1', 'tb1', '{\"matchId\":\"gm0\",\"events\":[{\"id\":\"e\",\"t\":\"UP\",\"ts\":1}]}', 1),
+  ('matches', 'gm2', 'tb1', jsonb_build_object('id','gm2','kind','match','status','live','date', to_char(current_date, 'YYYY-MM-DD')), 1),
+  ('plans', 'gp1', 'tb1', jsonb_build_object('id','gp1','status','planned','date', 'not a date'), 1);" > /dev/null
+expect "$(asall $P "select admin_growth(12);" | grep -c 'Admins only')" "1" "growth numbers are for admins only"
+G=$(asall $ADM "select admin_growth(12)->'weeks'->-1;" | tail -1)
+expect "$(echo "$G" | grep -o '"active": [0-9]*')" '"active": 1' "this week's active teams count a tracked match"
+expect "$(echo "$G" | grep -o '"kept": [0-9]*')" '"kept": 1' "a team active last week and this week counts as kept"
+expect "$(echo "$G" | grep -o '"matches": [0-9]*')" '"matches": 1' "only matches with plays in them count as tracked"
+asall $TM "select helper_create('tb1', 'gm2', 'points', 'G');" > /dev/null
+expect "$(asall $ADM "select (admin_growth(4)->'weeks'->-1->>'helperLinks')::int >= 1;" | tail -1 | tr -d ' ')" "t" "helper links are counted"
 # ---------- security invariants: these hold for every table and function, including ones added later ----------
 expect "$(q -c "select coalesce(string_agg(relname, ','), '') from pg_class c join pg_namespace n on n.oid = c.relnamespace where n.nspname = 'public' and c.relkind = 'r' and not c.relrowsecurity;")" "" "every table has row level security"
 expect "$(q -c "select coalesce(string_agg(proname, ','), '') from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and prosecdef and (proconfig is null or not exists (select 1 from unnest(proconfig) x where x like 'search_path=%'));")" "" "every security definer function pins its search_path"

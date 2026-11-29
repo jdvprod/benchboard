@@ -6,6 +6,7 @@ import { config, resendConfirmation, rpc, sendPasswordReset } from "../../cloud/
 import { toast } from "../../data/store";
 import { COLLEGE_SEARCH } from "../../recruit/flags";
 import { AI_DAILY_DEFAULT } from "../../app/flags";
+import { GrowthCard } from "./Growth";
 
 interface Overview { users: number; users7: number; teams: number; activeTeams7: number; matches: number; matches7: number; liveNow: number; teamPages: number; gamecasts: number; recruitProfiles: number; notifyPhones: number; errors?: { message: string; count: number; users: number; last: string; version: string; page: string; stack?: string }[];
   recentUsers: { email: string; at: string }[]; teamsList: { id: string; name: string; members: number; matches: number; last: string | null; created: string }[]; at: string }
@@ -121,6 +122,7 @@ export function AdminPage() {
       <Kpi label="Shared" value={String(o.teamPages)} sub={`team pages · ${o.gamecasts} gamecasts · ${o.recruitProfiles} recruit`} />
       <Kpi label="Family phones" value={String(o.notifyPhones)} sub="get match notifications" />
     </div>
+    <GrowthCard />
     {acc && <Card title="Accounts" actions={<button className="btn sm" onClick={async () => {
       try { const rows: { email: string; name: string; kind: string; joined: string }[] = await rpc("admin_email_list", {}); const q = (x: string) => '"' + String(x || "").replace(/"/g, '""') + '"';
         download("floorcall-news-list.csv", "email,name,kind,joined\n" + rows.map((x) => [q(x.email), q(x.name), q(x.kind), q(x.joined)].join(",")).join("\n"), "text/csv"); toast(`${rows.length} people on the news list`); }

@@ -1250,3 +1250,15 @@ body.nav-mini .sm-btn span{display:none}
 .wl-flag td:last-child{color:var(--bad);font-weight:600}
 .wl-hard{margin:0 0 8px;padding:10px 12px;border-left:4px solid var(--us);background:var(--us-soft);border-radius:0 8px 8px 0}
 .wl-planned td:first-child{font-weight:700}
+/* Admin → Growth */
+.gr-kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:8px 0 12px}
+.gr-kpis div{display:flex;flex-direction:column;gap:2px}.gr-kpis b{font-size:26px}.gr-kpis span{font-size:13px;color:var(--muted)}
+@media (max-width:640px){.gr-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.gr-chart{position:relative;margin:4px 0 12px}
+.gr-chart svg{display:block;max-width:100%}
+.gr-bar{fill:var(--us)}.gr-bar.partial{fill:var(--us);opacity:.45}
+.gr-base{stroke:var(--line);stroke-width:1}
+.gr-tick{font-size:11px;fill:var(--muted)}.gr-val{font-size:12px;font-weight:700;fill:var(--ink)}
+.gr-chart g:focus{outline:none}.gr-chart g:focus-visible rect{stroke:var(--ink);stroke-width:2}
+.gr-tip{position:absolute;top:0;right:0;background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:6px 10px;font-size:13px;box-shadow:0 2px 8px rgba(0,0,0,.08)}
+.gr-t td{white-space:nowrap}

@@ -211,7 +211,7 @@ module.exports = (port) => new Promise((ok) => { const srv = http.createServer((
       users.delete(me); for (const [k, v] of tokens) if (v === me) tokens.delete(k); return send(res, 204);
     }
     if (p === "/auth/v1/settings") return send(res, 200, { mailer_autoconfirm: true, disable_signup: false });
-    if (p === "/rest/v1/rpc/schema_version") return send(res, 200, 40);
+    if (p === "/rest/v1/rpc/schema_version") return send(res, 200, 41);
     if (p === "/rest/v1/rpc/server_time") return send(res, 200, Date.now() + (+process.env.MOCK_CLOCK_SKEW || 0));
     if (p === "/rest/v1/rpc/recruit_view") { const r = recruits.get(String(b.share).toUpperCase()); return send(res, 200, r ? { html: r.html, data: r.data || null, updated_at: r.updated_at } : null); }
     if (p === "/rest/v1/rpc/recruit_board") { const bd = boards.get(String(b.share).toUpperCase()); if (!bd) return send(res, 200, null); const tr = [...records.values()].find((r) => r.store === "teams" && r.id === bd.team_id && !r.deleted);
@@ -290,6 +290,17 @@ module.exports = (port) => new Promise((ok) => { const srv = http.createServer((
     if (p === "/rest/v1/rpc/admin_coach_requests") return send(res, 200, [...coachVerify.values()]);
     if (p === "/rest/v1/rpc/admin_decide_coach") { const c = coachVerify.get(b.uid); if (c) c.status = b.approve ? "approved" : "denied"; return send(res, 200, null); }
     if (p === "/rest/v1/rpc/admin_decide_college") { const s = staff.get(b.uid); if (s) s.status = b.approve ? "approved" : "denied"; return send(res, 200, null); }
+    if (p === "/rest/v1/rpc/admin_growth") {
+      // weeks (Monday starts) with teams that tracked a match with plays; the rest from what the mock keeps
+      const mon = (d) => { const x = new Date(d + "T12:00:00Z"); x.setUTCDate(x.getUTCDate() - ((x.getUTCDay() + 6) % 7)); return x.toISOString().slice(0, 10); };
+      const today = new Date().toISOString().slice(0, 10), n = Math.max(4, Math.min(52, b.weeks || 12)), weeks = [];
+      const R = [...records.values()].filter((r) => !r.deleted), tracked = R.filter((r) => r.store === "matches" && /^\d{4}-\d{2}-\d{2}$/.test(r.data.date || "") && r.data.date <= today && R.some((l) => l.store === "logs" && l.data.matchId === r.id && (l.data.events || []).length));
+      const act = new Set(tracked.map((r) => r.team_id + "|" + mon(r.data.date)));
+      for (let i = n - 1; i >= 0; i--) { const d = new Date(mon(today) + "T12:00:00Z"); d.setUTCDate(d.getUTCDate() - i * 7); const wk = d.toISOString().slice(0, 10); d.setUTCDate(d.getUTCDate() - 7); const pw = d.toISOString().slice(0, 10);
+        const here = [...act].filter((x) => x.endsWith("|" + wk)).map((x) => x.split("|")[0]), prev = [...act].filter((x) => x.endsWith("|" + pw)).map((x) => x.split("|")[0]);
+        weeks.push({ week: wk, active: here.length, prev: prev.length, kept: here.filter((t) => prev.includes(t)).length, matches: tracked.filter((r) => mon(r.data.date) === wk).length, newTeams: 0, newUsers: 0, followers: 0, posts: 0, helperLinks: 0 }); }
+      return send(res, 200, { weeks, followersTotal: 0, teamsTotal: teams.size, at: new Date().toISOString() });
+    }
     if (p === "/rest/v1/rpc/admin_overview") {
       const R = [...records.values()].filter((r) => !r.deleted), ms = R.filter((r) => r.store === "matches" && r.data.kind === "match");
       return send(res, 200, { users: users.size, users7: users.size, teams: teams.size, activeTeams7: new Set(R.map((r) => r.team_id)).size, matches: ms.length, matches7: ms.length, liveNow: ms.filter((r) => r.data.status === "live").length,
