@@ -1900,6 +1900,21 @@ const scenarios = {
     await p.locator(".mo-movegrid").waitFor({ timeout: 10000 }).catch(() => {});
     const mv = await p.locator(".mo-movegrid").innerText().catch(() => "");
     ok("motion: movement adds up the court covered, top speed and jumps", /\d+\s*m/.test(mv) && /m\/s/.test(mv) && /^1$/m.test(mv), mv);
+    // jump sensor: a recorded practice played back through the phone's motion stream
+    await p.evaluate(() => { window.__FC_TEST_SENSOR = [0.5, 0.62, 0.45, 0.7, 0.55]; });
+    await p.getByRole("button", { name: "Jump sensor", exact: true }).click();
+    await p.getByLabel("Player").selectOption({ label: "#7 Maya" });
+    await p.getByRole("button", { name: "Start", exact: true }).click(); await p.waitForTimeout(2500);
+    ok("jump sensor: counts every jump as it happens", (await p.locator(".sensor-score b").innerText()) === "5");
+    await p.getByRole("button", { name: "Stop", exact: true }).click(); await p.waitForTimeout(200);
+    ok("jump sensor: best jump from hang time (0.70 s is about 24 in)", /^2[3-5] in$/.test(await p.locator(".kpi", { hasText: "Best" }).locator(".v").innerText()));
+    await p.getByRole("button", { name: /Save to Maya/ }).click(); await p.waitForTimeout(200);
+    ok("jump sensor: the session saves to her history", /Saved/.test(await p.getByRole("button", { name: /Saved/ }).innerText().catch(() => "")));
+    { const cx = await contrast(p); ok("jump sensor: enough contrast", !cx.length, cx.slice(0, 3).join(" | ")); }
+    await go(p, "practice"); await p.waitForTimeout(500);
+    { const wl = p.locator(".card", { hasText: "Workload this week" }); await wl.getByRole("button", { name: "Show every player" }).click().catch(() => {}); await p.waitForTimeout(200);
+      const cell = await wl.locator("tr", { hasText: "Maya" }).locator("td").nth(3).innerText().catch(() => "");
+      ok("jump sensor: sensor jumps add to the workload card", +cell >= 5, cell); }
     // the player page shows it
     await go(p, "team"); await p.waitForTimeout(300);
     await p.locator("tr", { has: p.locator('input[aria-label="First name"][value="Maya"]') }).getByRole("button", { name: "View" }).click().catch(() => {}); await p.waitForTimeout(500);

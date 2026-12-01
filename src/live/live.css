@@ -114,7 +114,7 @@ body{padding-left:0}
 .lv-opp-logo{margin-right:7px;vertical-align:-6px}
 .lv-photo{position:relative;flex:none}.lv-photo .avatar{border-radius:14px}.lv-photo b{position:absolute;right:-6px;bottom:-6px;background:#000;color:var(--us-bright);font:700 16px var(--display);border-radius:7px;padding:1px 6px}
 .lv-lang{display:flex;gap:4px;justify-content:center;margin-top:10px}
-.lv-lang button{background:none;border:1px solid var(--line);border-radius:999px;padding:4px 12px;font:600 13px var(--body);color:var(--muted);cursor:pointer}
+.lv-lang button{background:none;border:1px solid var(--line);border-radius:5px;padding:4px 12px;font:600 13px var(--body);color:var(--muted);cursor:pointer}
 .lv-lang button[aria-pressed="true"]{border-color:var(--us);color:var(--ink)}
 .lv-notify-pl{display:flex;flex-direction:column;gap:4px;margin:0 0 12px;font-size:14px}.lv-notify-pl span{font-weight:600}.lv-notify-pl small{color:var(--muted)}.lv-notify-pl select{max-width:320px}
 
@@ -208,7 +208,7 @@ body{padding-left:0}
 .fc-callout-who{font:700 11.5px var(--display);fill:#fff;letter-spacing:.02em}
 .fc-callout-what{font:600 10px var(--body);fill:#C9D3DC}
 .lv-gc-bar{display:flex;flex-wrap:wrap;gap:8px;justify-content:space-between;padding:10px 12px 0}
-.lv-gc-seg{display:inline-flex;border:1px solid var(--line);border-radius:999px;overflow:hidden;background:var(--surface)}
+.lv-gc-seg{display:inline-flex;border:1px solid var(--line);border-radius:5px;overflow:hidden;background:var(--surface)}
 .lv-gc-seg button{border:0;background:none;padding:6px 12px;font:700 12px var(--display);letter-spacing:.06em;text-transform:uppercase;color:var(--muted);cursor:pointer;white-space:nowrap}
 .lv-gc-seg button[aria-pressed="true"]{background:var(--ink);color:var(--bg)}
 .lv-gc-key{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:6px 14px;padding:10px 14px 12px;font-size:13px;color:var(--muted)}
@@ -220,7 +220,7 @@ body{padding-left:0}
 
 /* ---------- play-by-play table (broadcast style) ---------- */
 .lv-sets{display:flex;gap:6px;overflow-x:auto;margin:0 0 10px;scrollbar-width:none}
-.lv-sets button{flex:none;border:1px solid var(--line);background:var(--surface);border-radius:999px;padding:6px 14px;font:700 13px var(--display);letter-spacing:.06em;text-transform:uppercase;color:var(--muted);cursor:pointer}
+.lv-sets button{flex:none;border:1px solid var(--line);background:var(--surface);border-radius:5px;padding:6px 14px;font:700 13px var(--display);letter-spacing:.06em;text-transform:uppercase;color:var(--muted);cursor:pointer}
 .lv-sets button[aria-current="true"]{background:#000;border-color:#000;color:#fff}
 .lv-espn{width:100%;border-collapse:collapse;table-layout:fixed}
 .lv-espn th{font:700 12px var(--display);letter-spacing:.08em;text-transform:uppercase;color:var(--muted);text-align:left;padding:6px 6px 8px;border-bottom:2px solid var(--ink)}
@@ -333,14 +333,14 @@ p.lv-demo-link{margin:14px 0 6px;font-weight:600;font-size:14px}.lv-demo-link a{
 
 /* film: the coach's evaluation on each clip */
 .lv-eval{display:inline-flex;flex-wrap:wrap;gap:6px;margin-left:8px;vertical-align:middle}
-.lv-grade{font-size:12px;font-weight:700;border-radius:999px;padding:2px 9px;background:var(--surface-2);border:1px solid var(--line)}
+.lv-grade{font-size:12px;font-weight:700;border-radius:5px;padding:2px 9px;background:var(--surface-2);border:1px solid var(--line)}
 .lv-grade.great{background:var(--us-soft);border-color:var(--us)}.lv-grade.work{border-color:var(--bad);color:var(--bad)}
 .lv-for{font-size:12.5px;font-weight:600;color:var(--muted)}
 .lv-film-who{display:flex;align-items:center;gap:8px;font-size:14px;font-weight:600;margin:4px 0}.lv-film-who select{min-height:38px;border:1px solid var(--line);border-radius:8px;background:var(--surface);padding:0 10px}
 
 /* availability: can you make it? */
 .lv-rsvp{grid-column:1/-1;display:flex;gap:6px}
-.lv-rsvp button{flex:1;min-height:40px;white-space:nowrap;padding:0 8px;border:1px solid var(--line);background:var(--surface);border-radius:999px;font-weight:600;font-size:13.5px;color:var(--ink);display:inline-flex;align-items:center;justify-content:center;gap:6px}
+.lv-rsvp button{flex:1;min-height:40px;white-space:nowrap;padding:0 8px;border:1px solid var(--line);background:var(--surface);border-radius:5px;font-weight:600;font-size:13.5px;color:var(--ink);display:inline-flex;align-items:center;justify-content:center;gap:6px}
 .lv-rsvp button .n{font-size:12px;font-weight:700;background:var(--surface-2);border-radius:999px;padding:0 7px;color:var(--muted)}
 .lv-rsvp button.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}.lv-rsvp button.yes.on{background:var(--us);border-color:var(--us);color:var(--accent-ink)}
 .lv-rsvp button.on .n{background:rgba(127,127,127,.3);color:inherit}
@@ -349,7 +349,7 @@ p.lv-demo-link{margin:14px 0 6px;font-weight:600;font-size:14px}.lv-demo-link a{
 /* the team's shared playbook */
 .lv-plays{display:grid;gap:12px}
 .lv-play-pick{display:flex;gap:6px;overflow-x:auto;padding-bottom:2px}
-.lv-play-pick button{flex:none;min-height:38px;border:1px solid var(--line);background:var(--surface);border-radius:999px;padding:0 14px;font-weight:600;font-size:14px;color:var(--ink);white-space:nowrap}
+.lv-play-pick button{flex:none;min-height:38px;border:1px solid var(--line);background:var(--surface);border-radius:5px;padding:0 14px;font-weight:600;font-size:14px;color:var(--ink);white-space:nowrap}
 .lv-play-pick button[aria-pressed="true"]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 .lv-play-bar{display:flex;align-items:center;justify-content:space-between;gap:10px}.lv-play-bar b{font:700 20px var(--display)}
 .lv-play-note{margin:0;color:var(--muted)}
@@ -362,8 +362,8 @@ p.lv-demo-link{margin:14px 0 6px;font-weight:600;font-size:14px}.lv-demo-link a{
 .lv-rsvp-for{display:flex;align-items:center;gap:8px;font-size:13.5px;font-weight:600;color:var(--muted);margin:2px 0 6px}.lv-rsvp-for select{min-height:36px;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--ink);padding:0 8px;font-weight:600}
 .lv-prac{font-weight:600;color:var(--muted)}
 .lv-plan{grid-column:1/-1;font-size:14px}.lv-plan summary{cursor:pointer;font-weight:600;color:var(--us);min-height:32px;display:flex;align-items:center}.lv-plan ol{list-style:none;margin:4px 0 0;padding:0;display:grid;gap:4px}.lv-plan li{display:grid;grid-template-columns:52px minmax(0,1fr) auto;gap:8px}
-.lv-setpick{display:inline-flex;gap:2px;border:1px solid var(--line);border-radius:999px;padding:2px}
-.lv-setpick button{border:0;background:none;min-width:30px;height:28px;border-radius:999px;font-weight:700;color:var(--muted);cursor:pointer;font-variant-numeric:tabular-nums}
+.lv-setpick{display:inline-flex;gap:2px;border:1px solid var(--line);border-radius:5px;padding:2px}
+.lv-setpick button{border:0;background:none;min-width:30px;height:28px;border-radius:5px;font-weight:700;color:var(--muted);cursor:pointer;font-variant-numeric:tabular-nums}
 .lv-setpick button[aria-pressed=true]{background:var(--ink);color:var(--surface)}
 
 /* ---------- stats helper (#/h/CODE): big targets for a parent in the bleachers ---------- */
@@ -408,7 +408,7 @@ p.lv-demo-link{margin:14px 0 6px;font-weight:600;font-size:14px}.lv-demo-link a{
 .lv-guide-lead{font-size:17px;color:var(--muted);margin:0 0 14px;max-width:62ch}
 .lv-guide-rule{border-left:4px solid var(--us);background:var(--surface);padding:12px 14px;border-radius:0 10px 10px 0;margin:0 0 14px;font-weight:600}
 .lv-guide-toc{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 14px}
-.lv-guide-toc a{font-size:14px;padding:6px 12px;border:1px solid var(--line);border-radius:999px;color:var(--ink);text-decoration:none;background:var(--surface)}
+.lv-guide-toc a{font-size:14px;padding:6px 12px;border:1px solid var(--line);border-radius:5px;color:var(--ink);text-decoration:none;background:var(--surface)}
 .lv-guide .lv-card h2{font-size:20px;margin:0 0 8px}
 .lv-guide .lv-card ul{margin:0;padding-left:20px;display:grid;gap:8px;line-height:1.5}
 .lv-guide .lv-card p{line-height:1.5;margin:0 0 10px}

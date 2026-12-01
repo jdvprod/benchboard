@@ -7,9 +7,10 @@ import type { MotionRep } from "../../data/model";
 import { analyze, Analysis, BONES, heightMeters, inches, Mark, PoseFrame, Pt, Skill, SKILLS, View } from "../../motion/mechanics";
 import { follow, homography, movement, MFrame, MoveStats } from "../../motion/movement";
 import { PoseSource, readPoses, testSource, videoSource } from "../../motion/pose";
-import { Card, Seg } from "../../ui/kit";
+import { G as GRAV, JumpCounter, SensorJump, synthSensor } from "../../motion/jumpSensor";
+import { Card, Kpi, Seg } from "../../ui/kit";
 
-type Mode = "technique" | "move";
+type Mode = "technique" | "move" | "sensor";
 const TIPS: Record<Skill | "move", string> = {
   attack: "From the side, level with the hitter, about 6 m away. Whole body in frame from the approach to the landing.",
   serve: "From the side of the server, whole body in frame, from the toss to the follow-through.",
@@ -82,7 +83,8 @@ export function MotionPage() {
   const prev = p && mode === "technique" ? (p.motion || []).find((r) => r.skill === skill) : null;
 
   return <div className="page motion">
-    <div className="page-hd"><h1>Motion lab</h1><Seg value={mode} onChange={(v) => { setMode(v); reset(); }} options={[["technique", "Technique"], ["move", "Movement"]]} label="What to measure" /></div>
+    <div className="page-hd"><h1>Motion lab</h1><Seg value={mode} onChange={(v) => { setMode(v); reset(); }} options={[["technique", "Technique"], ["move", "Movement"], ["sensor", "Jump sensor"]]} label="What to measure" /></div>
+    {mode === "sensor" ? <SensorPanel /> : <>
     <p className="muted mo-lead">{mode === "technique" ? "Film one rep on a phone and see it broken down like a pro lab would: the phases, the angles, the jump, and what to fix first." : "Film a rally or drill from a tripod and see how far a player moved, how fast, and how many times she jumped."} The video stays on this device; only the numbers are saved.</p>
 
     <div className="grid2 mo-grid">
@@ -119,7 +121,8 @@ export function MotionPage() {
 
     {mode === "technique" && res && (res.ok ? <Results res={res} prev={prev || null} canSave={!!p} saved={saved} onSave={saveRep} name={p?.first || ""} fps={srcFps} strip={strip} /> : <p className="banner warn" role="alert">{res.reason}</p>)}
     {mode === "move" && mv && (mv.ok ? <MoveResults mv={mv} canSave={!!p} saved={saved} onSave={saveRep} /> : <p className="banner warn" role="alert">{mv.reason}</p>)}
-    {p && (p.motion || []).length > 0 && <History reps={p.motion!} name={playerName(p.id)} />}
+    </>}
+    {mode !== "sensor" && p && (p.motion || []).length > 0 && <History reps={p.motion!} name={playerName(p.id)} />}
   </div>;
 }
 
@@ -247,6 +250,80 @@ function drawAngle(x: CanvasRenderingContext2D, pts: (Pt | null)[], m: Mark, lw:
   x.restore();
 }
 
+/** Jump sensor: this phone, worn in a running belt at the small of the back, counts every jump in a session and times
+ * each one for height. Nothing but the totals is saved. */
+function SensorPanel() {
+  const ps = activePlayers();
+  const [who, setWho] = useState(""), [on, setOn] = useState(false), [jumps, setJumps] = useState<SensorJump[]>([]), [secs, setSecs] = useState(0);
+  const [err, setErr] = useState(""), [saved, setSaved] = useState(false), [ended, setEnded] = useState(false);
+  const ctr = useRef<JumpCounter | null>(null), t0 = useRef(0), stopFn = useRef<(() => void) | null>(null);
+  const p = player(who);
+  useEffect(() => () => stopFn.current?.(), []);
+  useEffect(() => { if (!on) return; const id = setInterval(() => setSecs(Math.round(performance.now() / 1000 - t0.current)), 1000); return () => clearInterval(id); }, [on]);
+  const start = async () => {
+    setErr(""); setSaved(false); setEnded(false); setJumps([]); setSecs(0);
+    const c = new JumpCounter(); ctr.current = c; t0.current = performance.now() / 1000;
+    const feed = (t: number, a: number) => { if (c.push(t, a)) setJumps([...c.jumps]); };
+    const test = (window as any).__FC_TEST_SENSOR;
+    if (test) { // tests: a recorded practice played back fast
+      const data = synthSensor(test as number[]); let i = 0;
+      const id = setInterval(() => { for (let n = 0; n < 120 && i < data.length; n++, i++) feed(data[i].t, data[i].a); if (i >= data.length) { feed(data[data.length - 1].t + 1, GRAV); clearInterval(id); } }, 16);
+      stopFn.current = () => clearInterval(id); setOn(true); return;
+    }
+    const DM: any = (window as any).DeviceMotionEvent;
+    if (!DM) { setErr("This device doesn't have a motion sensor. Open FloorCall on a phone."); return; }
+    if (typeof DM.requestPermission === "function") { try { if ((await DM.requestPermission()) !== "granted") { setErr("Motion access was turned down. Allow it in Safari's settings for this site, then try again."); return; } } catch { setErr("Tap Start again to allow motion access."); return; } }
+    let lock: any = null; try { lock = await (navigator as any).wakeLock?.request("screen"); } catch { /* the screen may sleep; it still counts while the page is open */ }
+    let got = false;
+    const on = (e: DeviceMotionEvent) => { const g = e.accelerationIncludingGravity; if (!g || g.x == null) return; got = true; feed(e.timeStamp / 1000, Math.hypot(g.x || 0, g.y || 0, g.z || 0)); };
+    window.addEventListener("devicemotion", on);
+    const check = setTimeout(() => { if (!got) setErr("No motion readings are coming in. Use a phone, in Safari or Chrome, with the page open."); }, 2500);
+    stopFn.current = () => { window.removeEventListener("devicemotion", on); clearTimeout(check); lock?.release?.().catch?.(() => {}); };
+    setOn(true);
+  };
+  const stop = () => { stopFn.current?.(); stopFn.current = null; setOn(false); setEnded(true); if (ctr.current) setJumps([...ctr.current.jumps]); };
+  const c = ctr.current, best = c?.best || 0, avg = c?.avg || 0, hard = c?.hardest || 0;
+  const save = () => {
+    if (!p || !c) return;
+    const rep: MotionRep = { id: uid("mo"), at: todayISO(), skill: "sensor", score: null, jump: best || null, m: { avg: avg || null, impact: hard || null, minutes: Math.round(secs / 60) }, jumps: jumps.length };
+    patch("players", p.id, { motion: [rep, ...(p.motion || [])].slice(0, 60) }); setSaved(true);
+  };
+  const mmss = (n: number) => `${Math.floor(n / 60)}:${String(n % 60).padStart(2, "0")}`;
+  return <>
+    <p className="muted mo-lead">Count every jump in a practice and time each one for height, with just this phone. Slip it into a snug running belt or the waistband at the small of her back, screen in, tap Start, and play. Hang time is measured the same way jump mats measure it.</p>
+    <div className="grid2 mo-grid">
+      <Card title="Session">
+        <div className="stack">
+          <label className="field"><span className="label">Player</span>
+            <select className="input" value={who} onChange={(e) => { setWho(e.target.value); setSaved(false); }} aria-label="Player" disabled={on}>
+              <option value="">Anyone (don't save)</option>{ps.map((x) => <option key={x.id} value={x.id}>{playerName(x.id)}</option>)}
+            </select></label>
+          <ul className="small muted sensor-tips">
+            <li>Snug matters: a loose phone bounces and adds fake hang time. A running belt from any sporting goods store is ideal.</li>
+            <li>Keep this page open. The phone counts with the screen locked on most phones, but not if you switch apps.</li>
+            <li>Use one phone per player. Old phones work; nothing needs a signal.</li>
+          </ul>
+          <div className="row">{on ? <button className="btn primary" onClick={stop}>Stop</button> : <button className="btn primary" onClick={start}>{ended ? "Start a new session" : "Start"}</button>}</div>
+          {err && <p className="banner warn" role="alert">{err}</p>}
+        </div>
+      </Card>
+      <Card title={on ? "Counting" : ended ? "Session done" : "Jumps"} className="sensor-board">
+        <div className="sensor-score" aria-live="polite"><b>{jumps.length}</b><span>jumps</span></div>
+        <div className="kpis">
+          <Kpi label="Last" value={jumps.length ? inches(jumps[jumps.length - 1].height) + " in" : "—"} />
+          <Kpi label="Best" value={best ? inches(best) + " in" : "—"} />
+          <Kpi label="Average" value={avg ? inches(avg) + " in" : "—"} />
+          <Kpi label="Hardest landing" value={hard ? hard.toFixed(1) + " g" : "—"} />
+          <Kpi label="Time" value={mmss(secs)} />
+        </div>
+        {ended && jumps.length > 0 && <div className="row">{p ? <button className="btn primary" disabled={saved} onClick={save}>{saved ? `Saved to ${p.first || "her"} history` : `Save to ${p.first || "the player"}'s history`}</button> : <span className="small muted">Pick a player to save this session; it adds to her jumps on the Workload card.</span>}</div>}
+        {jumps.length > 0 && <ol className="sensor-list" reversed>{jumps.slice(-8).reverse().map((j, i) => <li key={jumps.length - i}><b>{inches(j.height)} in</b><span>{j.flight.toFixed(2)} s in the air</span><span>{j.impact.toFixed(1)} g landing</span></li>)}</ol>}
+      </Card>
+    </div>
+    <p className="keys">Height from hang time (h = g·t²/8). Tucking the legs before landing adds a little hang time, so compare a player with herself over time. A hard landing is over about 6 g at the hips; lots of them in a session is worth a look on the Workload card.</p>
+  </>;
+}
+
 const STATUS: Record<string, string> = { good: "Good", ok: "Close", work: "Work on it", info: "" };
 
 function Results({ res, prev, canSave, saved, onSave, name, fps, strip }: { res: Analysis; prev: MotionRep | null; canSave: boolean; saved: boolean; onSave: () => void; name: string; fps: number | null; strip: { id: string; label: string; t: number; img: string }[] }) {
@@ -296,15 +373,15 @@ function History({ reps, name }: { reps: MotionRep[]; name: string }) {
   const jumps = reps.filter((r) => r.jump != null).slice(0, 12).reverse();
   const hi = Math.max(...jumps.map((r) => r.jump!), 0.01), lo = Math.min(...jumps.map((r) => r.jump!));
   const pts = jumps.map((r, i) => [jumps.length > 1 ? (i * 280) / (jumps.length - 1) + 10 : 150, 70 - ((r.jump! - lo) / Math.max(0.02, hi - lo)) * 50] as const);
-  const label = (s: string) => (s === "move" ? "Movement" : SKILLS.find((x) => x[0] === s)?.[1] || s);
+  const label = (s: string) => (s === "move" ? "Movement" : s === "sensor" ? "Jump sensor" : SKILLS.find((x) => x[0] === s)?.[1] || s);
   return <Card title={`${name}'s reps`}>
     {jumps.length > 1 && <svg className="mo-trend" viewBox="0 0 300 80" role="img" aria-label={`Jump height over the last ${jumps.length} reps, from ${inches(jumps[0].jump!)} to ${inches(jumps[jumps.length - 1].jump!)} inches`}>
       <path d={`M${pts.map((p) => p.join(" ")).join("L")}L${pts[pts.length - 1][0]} 78L${pts[0][0]} 78Z`} className="spark-area" />
       <path d={"M" + pts.map((p) => p.join(" ")).join("L")} className="mo-trend-ln" />
       {pts.map((p, i) => <circle key={i} cx={p[0]} cy={p[1]} r={3.5} />)}
     </svg>}
-    <div className="tbl"><table><thead><tr><th className="l">Date</th><th className="l">What</th><th>Jump</th><th>Score</th><th>Distance</th></tr></thead>
-      <tbody>{reps.slice(0, 15).map((r) => <tr key={r.id}><td className="l">{r.at}</td><td className="l">{label(r.skill)}</td><td>{r.jump != null ? inches(r.jump) + " in" : "—"}</td><td>{r.score ?? "—"}</td><td>{r.dist != null ? Math.round(r.dist) + " m" : "—"}</td></tr>)}</tbody></table></div>
+    <div className="tbl"><table><thead><tr><th className="l">Date</th><th className="l">What</th><th>Jump</th><th>Score</th><th>Jumps</th><th>Distance</th></tr></thead>
+      <tbody>{reps.slice(0, 15).map((r) => <tr key={r.id}><td className="l">{r.at}</td><td className="l">{label(r.skill)}</td><td>{r.jump != null ? inches(r.jump) + " in" : "—"}</td><td>{r.score ?? "—"}</td><td>{r.jumps ?? "—"}</td><td>{r.dist != null ? Math.round(r.dist) + " m" : "—"}</td></tr>)}</tbody></table></div>
   </Card>;
 }
 

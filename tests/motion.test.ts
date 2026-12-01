@@ -102,3 +102,20 @@ test("movement: follows the tapped player past a bystander, measures the run and
   assert.ok(Math.abs(m.jumps[0].height - 0.44) < 0.12, "jump " + m.jumps[0].height);
   assert.ok(m.top > 3 && m.top < 6, "top " + m.top);
 });
+
+import { detectJumps, G as G2, JumpCounter, synthSensor } from "../src/motion/jumpSensor";
+test("jump sensor: counts each jump and gets the height from hang time", () => {
+  const fl = [0.5, 0.62, 0.45, 0.7], j = detectJumps(synthSensor(fl));
+  assert.equal(j.length, 4);
+  j.forEach((x, i) => { assert.ok(Math.abs(x.flight - fl[i]) < 0.035, `${x.flight} vs ${fl[i]}`); assert.ok(x.impact > 2); });
+  assert.ok(Math.abs(j[3].height - (9.81 * 0.49) / 8) < 0.05);
+});
+test("jump sensor: walking, a short dip and a phone set down aren't jumps", () => {
+  const c = new JumpCounter(); let t = 0;
+  for (let i = 0; i < 600; i++) { c.push(t, G2 + Math.sin(t * 9) * 2); t += 1 / 60; }       // walking
+  for (let i = 0; i < 5; i++) { c.push(t, 1); t += 1 / 60; }                               // 80 ms blip
+  for (let i = 0; i < 30; i++) { c.push(t, G2); t += 1 / 60; }
+  for (let i = 0; i < 24; i++) { c.push(t, 0.3); t += 1 / 60; }                            // falls 0.4 s...
+  for (let i = 0; i < 60; i++) { c.push(t, G2 * 1.1); t += 1 / 60; }                       // ...onto a couch
+  assert.equal(c.jumps.length, 0);
+});

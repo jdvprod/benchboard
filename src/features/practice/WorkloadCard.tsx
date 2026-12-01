@@ -24,6 +24,8 @@ export function useWorkload() {
       for (const r of playTime(R.sets, ids).rows) if (r.rallies) e.push({ date: m.date, id: r.id, min: r.rallies * MIN_PER_RALLY });
       if (m.date >= wk0) for (const [id, l] of Object.entries(jumpCounts(R.log, js))) jumps[id] = (jumps[id] || 0) + l.total;
     }
+    // jump-sensor sessions from the motion lab add practice jumps
+    for (const p of ps) for (const r of p.motion || []) if (r.skill === "sensor" && r.at >= wk0 && r.jumps) jumps[p.id] = (jumps[p.id] || 0) + r.jumps;
     return { rows: workload(e, ids, today), any: e.length > 0, jumps };
   }, [plansOf().length, matchesOf().length]);
 }
@@ -41,7 +43,7 @@ export function WorkloadCard() {
     {hard ? <p className="wl-hard"><b>Hard week on purpose.</b> Conditioning and toughness are the point this week, so big weeks are expected. Players far above their usual still show below, so you know who to keep an eye on.</p>
       : <p className="small muted" style={{ marginTop: 0 }}>{flagged.length ? `${flagged.length} ${flagged.length === 1 ? "player is" : "players are"} well above their usual week, or haven't had a day off. Your call what to do with it.` : "Everyone is close to their usual week."}</p>}
     {shown.length > 0 && <div className="tbl"><table className="wl-t">
-      <thead><tr><th className="l">Player</th><th title="Minutes in the last 7 days">This week</th><th title="Average week over the 4 weeks before">Usual</th><th title="Swings, blocks and jump serves in matches, last 7 days">Match jumps</th><th>Days in a row</th><th className="l">Note</th></tr></thead>
+      <thead><tr><th className="l">Player</th><th title="Minutes in the last 7 days">This week</th><th title="Average week over the 4 weeks before">Usual</th><th title="Swings, blocks and jump serves in matches, plus jump-sensor sessions, last 7 days">Jumps</th><th>Days in a row</th><th className="l">Note</th></tr></thead>
       <tbody>{shown.map((r) => <tr key={r.id} className={r.flag && !hard ? "wl-flag" : r.flag ? "wl-planned" : ""}><td className="l">{playerName(r.id)}</td><td>{r.week} min</td><td>{r.avg != null ? r.avg + " min" : "—"}</td><td>{jumps[r.id] || "—"}</td><td>{r.streak || "—"}</td>
         <td className="l">{r.flag === "spike" ? `${r.ratio!.toFixed(1)}× a usual week${hard ? " (planned)" : ""}` : r.flag === "streak" ? "No day off in a week" : r.avg == null ? "Not enough history yet" : ""}</td></tr>)}</tbody>
     </table></div>}
@@ -50,6 +52,6 @@ export function WorkloadCard() {
       <button className="linkish small" aria-pressed={hard} onClick={toggleHard}>{hard ? "Not a hard week after all" : "Hard week on purpose"}</button>
       <button className="linkish small" onClick={() => setSettings({ noWorkload: true })}>Hide this card</button>
     </div>
-    <p className="keys">Minutes come from practices (each block's minutes, for players marked in or late) and tracked matches (about 30 seconds per rally on the court). Match jumps are counted from tracked swings, blocks and jump serves, so practice jumps aren't in them. Flagged at {SPIKE}× the four weeks before, or seven days straight. High school and other teams aren't counted. Research on young athletes links sudden, unplanned jumps in weekly load with overuse injuries, while steady hard work builds the fitness that protects them. This is information, not medical advice. You can bring the card back in Settings.</p>
+    <p className="keys">Minutes come from practices (each block's minutes, for players marked in or late) and tracked matches (about 30 seconds per rally on the court). Jumps are counted from tracked swings, blocks and jump serves in matches, plus any jump-sensor sessions from the motion lab. Flagged at {SPIKE}× the four weeks before, or seven days straight. High school and other teams aren't counted. Research on young athletes links sudden, unplanned jumps in weekly load with overuse injuries, while steady hard work builds the fitness that protects them. This is information, not medical advice. You can bring the card back in Settings.</p>
   </Card>;
 }
