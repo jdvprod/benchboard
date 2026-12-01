@@ -32,7 +32,7 @@ function Spark({ vals }: { vals: (number | null)[] }) {
   const W = 96, H = 28, lo = Math.min(...v), hi = Math.max(...v), r = hi - lo || 1;
   const pts = vals.map((x, i) => (x == null ? null : [(i / (vals.length - 1)) * W, H - 3 - ((x - lo) / r) * (H - 6)] as [number, number])).filter(Boolean) as [number, number][];
   const last = pts[pts.length - 1];
-  return <svg className="spark" viewBox={`0 0 ${W} ${H}`} aria-hidden="true"><path d={pts.map((p, i) => (i ? "L" : "M") + p[0].toFixed(1) + " " + p[1].toFixed(1)).join("")} /><circle cx={last[0]} cy={last[1]} r="2.6" /></svg>;
+  return <svg className="spark" viewBox={`0 0 ${W} ${H}`} aria-hidden="true"><path className="spark-area" d={pts.map((p, i) => (i ? "L" : "M") + p[0].toFixed(1) + " " + p[1].toFixed(1)).join("") + `L${last[0].toFixed(1)} ${H}L${pts[0][0].toFixed(1)} ${H}Z`} /><path className="spark-ln" pathLength={1} d={pts.map((p, i) => (i ? "L" : "M") + p[0].toFixed(1) + " " + p[1].toFixed(1)).join("")} /><circle cx={last[0]} cy={last[1]} r="2.6" /></svg>;
 }
 
 export function Home() {
@@ -175,6 +175,7 @@ function Sections({ next, games, M }: { next?: { date: string; opp: string; time
     ["court", "Court", "Rotations, plays, 3D court"],
     ["team", "Team", `${plural(players, "player")}${fees && fees.owing ? `, ${plural(fees.owing, "family", "families")} owe fees` : ""}`],
     ["film", "Film", film ? `${plural(film, "match", "matches")} of film` : "Stat a game from video"],
+    ["motion", "Motion lab", "Jump height and hitting mechanics from a video"],
     ["live", "Live", "What families see"],
     ["tryouts", "Tryouts", "Rate players with your staff"],
     ...(teams > 1 ? [["club", "Club", `${teams} teams`] as [string, string, string]] : []),

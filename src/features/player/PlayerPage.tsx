@@ -27,7 +27,7 @@ import { PHYS_GROUPS, PHYSICAL, physOf } from "../../recruit/physical";
 import { playerClips, recruitData } from "./recruitData";
 import { copyText } from "../../ui/kit";
 import { QrButton } from "../../ui/QrButton";
-import { CourtSvg } from "../../ui/court";
+import { CourtSvg, HeatKey } from "../../ui/court";
 import { tendencies } from "../../sports/volleyball/tendencies";
 import { TrendStat, TrendTiles } from "../../ui/TrendTiles";
 
@@ -142,6 +142,7 @@ export function PlayerPage({ id }: { id: string }) {
       <TrendTiles stats={keyStats(id, p.pos, rows, s, pm)} unit={src === "practice" ? "practice" : "match"} />
       <Goals id={id} A={A} />
       <PlayerCourt id={id} A={A} />
+      {!isViewer(t.id) && <MotionCard p={p} />}
       <Card title="Match by match"><div className="tbl"><table>
         <thead><tr><th className="l">Date</th><th className="l">Opponent</th><th>Sets</th><th>K</th><th>E</th><th>TA</th><th>Hit %</th><th>Ace</th><th>SE</th><th>Pass</th><th>Dig</th><th>Blk</th><th>Ast</th><th>+/−</th></tr></thead>
         <tbody>{rows.slice().reverse().map((r) => { const x = r.s || ({} as Stat); return <tr key={r.m.id}><td className="l">{fmtDate(r.m.date)}</td><td className="l">{r.m.opp}</td><td>{r.pm.sets}</td><td>{x.K ?? 0}</td><td>{x.AE ?? 0}</td><td>{x.TA ?? 0}</td><td>{r.s ? fmtHit(hitting(x)) : "—"}</td><td>{x.SA ?? 0}</td><td>{r.s ? serveErrors(x) : 0}</td><td>{r.s ? fmtAvg(passAvg(x)) : "—"}</td><td>{x.D ?? 0}</td><td>{r.s ? fmtNum(blocks(x)) : 0}</td><td>{x.AST ?? 0}</td><td>{fmtSigned(r.pm.plusMinus)}</td></tr>; })}</tbody>
@@ -327,7 +328,7 @@ function PlayerCourt({ id, A }: { id: string; A: Agg }) {
     {T.total > 0 && <Card title="Where attacks land">
       <CourtSvg half="them" counts={{ half: "them", byZone, total: T.total, heat: true }} label="Attack chart"
         dots={T.points.filter((l) => l.x != null).map((l) => ({ x: l.x, y: l.y, color: l.t === "K" || l.t === "KT" ? "var(--us)" : "var(--muted)", r: 0.24, opacity: 0.85 }))} labels={{ top: "Opponent" }} />
-      <div className="keys"><span><span className="sw" style={{ display: "inline-block", width: 10, height: 10, borderRadius: 5, background: "var(--us)", marginRight: 4 }} />Kill</span><span><span className="sw" style={{ display: "inline-block", width: 10, height: 10, borderRadius: 5, background: "var(--muted)", marginRight: 4 }} />Kept in play</span>{top && <span>· Most often zone {top[0]} ({Math.round((100 * top[1].total) / T.total)}%)</span>}</div>
+      <div className="keys"><span><span className="sw" style={{ display: "inline-block", width: 10, height: 10, borderRadius: 5, background: "var(--us)", marginRight: 4 }} />Kill</span><span><span className="sw" style={{ display: "inline-block", width: 10, height: 10, borderRadius: 5, background: "var(--muted)", marginRight: 4 }} />Kept in play</span><HeatKey />{top && <span>· Most often zone {top[0]} ({Math.round((100 * top[1].total) / T.total)}%)</span>}</div>
     </Card>}
     {rots.length > 0 && <Card title="By rotation">
       <div className="tbl"><table>
@@ -352,5 +353,20 @@ function FilmReview({ id }: { id: string }) {
       <a className="btn sm" href={`#/film/${m.id}`}>Open</a>
     </li>)}</ul>
     {rows.length > 20 && <p className="keys">Showing the latest 20 of {rows.length}.</p>}
+  </Card>;
+}
+
+/** Jump and mechanics from the motion lab, with a way in. */
+function MotionCard({ p }: { p: Player }) {
+  const reps = p.motion || [], jumps = reps.filter((r) => r.jump != null), best = jumps.length ? Math.max(...jumps.map((r) => r.jump!)) : null;
+  const last = reps[0], inch = (m: number) => Math.round(m * 39.37);
+  return <Card title="Jumps and motion" actions={<button className="btn sm" onClick={() => go("motion")}>{reps.length ? "Film another rep" : "Film a rep"}</button>}>
+    <SetRow title="Jump serves" sub="Counts her serves toward her jumps on the Playing time and Workload cards."><Switch checked={!!p.jumpServe} onChange={(v) => patch("players", p.id, { jumpServe: v })} label={`${p.first || "#" + p.num} jump serves`} /></SetRow>
+    {reps.length ? <div className="kpis">
+      {best != null && <Kpi label="Best jump" value={inch(best) + " in"} />}
+      {jumps[0] && <Kpi label="Last jump" value={inch(jumps[0].jump!) + " in"} />}
+      {last && last.score != null && <Kpi label={"Last " + (last.skill === "move" ? "movement" : last.skill) + " score"} value={String(last.score)} />}
+      <Kpi label="Reps saved" value={String(reps.length)} />
+    </div> : <p className="small muted" style={{ margin: 0 }}>Film one rep on a phone to measure {p.first || "her"} jump and see the hitting, serving or passing mechanics broken down. The video stays on your device.</p>}
   </Card>;
 }

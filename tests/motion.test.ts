@@ -1,0 +1,104 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { analyze, angle, heightMeters, inches } from "../src/motion/mechanics";
+import { synthAttack, synthPass } from "../src/motion/synth";
+import { heatColor, heatGrid } from "../src/ui/heat";
+import { jumpCounts } from "../src/sports/volleyball/jumps";
+
+test("jump height comes from hang time, at 30 and 60 fps", () => {
+  for (const fps of [30, 60]) for (const flight of [0.5, 0.62]) {
+    const a = analyze(synthAttack({ fps, flight }), "attack", { heightM: 1.7 });
+    assert.ok(a.ok, a.reason);
+    assert.ok(Math.abs(a.flight! - flight) < (fps === 30 ? 0.04 : 0.025), `fps ${fps}: flight ${a.flight} vs ${flight}`);
+    assert.ok(Math.abs(a.jump! - (9.81 * flight * flight) / 8) < 0.06);
+  }
+});
+
+test("an attack gets its phases in order and graded mechanics", () => {
+  const a = analyze(synthAttack({ fps: 60, speed: 3.6 }), "attack", { heightM: 1.7 });
+  assert.deepEqual(a.phases.map((p) => p.id), ["plant", "takeoff", "peak", "contact", "landing"].filter((id) => a.phases.some((p) => p.id === id)));
+  const ids = a.phases.map((p) => p.id); assert.ok(ids.indexOf("plant") < ids.indexOf("takeoff") && ids.indexOf("takeoff") < ids.indexOf("landing"));
+  const m = Object.fromEntries(a.metrics.map((x) => [x.id, x]));
+  assert.equal(a.hand, "R");
+  assert.equal(m["arms-back"].status, "good");
+  assert.equal(m["reach"].status, "good");
+  assert.equal(m["bow"].status, "good");
+  assert.equal(m["lead-arm"].status, "good");
+  assert.equal(m["two-feet"].status, "good");
+  assert.ok(m["approach"].value! > 2 && m["approach"].value! < 6, "approach " + m["approach"].value);
+  assert.ok(a.score! >= 60);
+});
+
+test("an approach going left reads the same as one going right", () => {
+  const r = analyze(synthAttack({ dir: 1 }), "attack"), l = analyze(synthAttack({ dir: -1 }), "attack");
+  assert.equal(r.metrics.find((m) => m.id === "in-front")!.status, l.metrics.find((m) => m.id === "in-front")!.status);
+  assert.ok(Math.abs(r.jump! - l.jump!) < 0.01);
+});
+
+test("a pass: straight arms, bent knees, and standing tall gets flagged", () => {
+  const good = analyze(synthPass(), "pass"), tall = analyze(synthPass({ tall: true }), "pass");
+  const g = Object.fromEntries(good.metrics.map((x) => [x.id, x])), t = Object.fromEntries(tall.metrics.map((x) => [x.id, x]));
+  assert.equal(g["platform"].status, "good");
+  assert.equal(g["low"].status, "good");
+  assert.equal(g["height"].status, "good");
+  assert.equal(g["feet"].status, "good");
+  assert.notEqual(t["low"].status, "good");
+  assert.ok(tall.cues.length >= 1);
+});
+
+test("no jump, no player, or a short clip each give a plain reason", () => {
+  assert.equal(analyze(synthPass(), "block").ok, false);
+  assert.equal(analyze(synthAttack().slice(0, 4), "attack").ok, false);
+  assert.equal(analyze(synthAttack().map((f) => ({ t: f.t, k: f.k.map(() => null) })), "attack").ok, false);
+});
+
+test("helpers: angles, heights and inches", () => {
+  assert.equal(Math.round(angle([0, 0], [1, 0], [2, 0])!), 180);
+  assert.equal(Math.round(angle([0, 0], [1, 0], [1, 1])!), 90);
+  assert.ok(Math.abs(heightMeters(`5'10"`)! - 1.778) < 0.001);
+  assert.equal(heightMeters("178 cm"), 1.78);
+  assert.equal(heightMeters("1.65"), 1.65);
+  assert.equal(heightMeters("tall"), null);
+  assert.equal(inches(0.5), 20);
+});
+
+test("heat map: spots add up, peak at the pile, thermal colours", () => {
+  const g = heatGrid([[2, 2], [2.1, 2], [7, 7]], 0, 0, 9, 9, 0.5, 0.7);
+  let bi = 0; for (let i = 0; i < g.v.length; i++) if (g.v[i] > g.v[bi]) bi = i;
+  const bx = (bi % g.w) * 0.5, by = Math.floor(bi / g.w) * 0.5;
+  assert.ok(bx < 3 && by < 3);
+  assert.deepEqual(heatColor(0), [0, 0, 0, 0]);
+  const hot = heatColor(1), cool = heatColor(0.15);
+  assert.ok(hot[0] > 200 && hot[2] < 100); assert.ok(cool[2] > cool[0]);
+  assert.equal(heatGrid([], 0, 0, 9, 9).max, 0);
+});
+
+test("jumps count swings, blocks and only marked jump servers' serves", () => {
+  const S = (t: string, p: string) => ({ id: t + p, set: 1, kind: "stat", t, p, w: null, us: 0, them: 0 } as any);
+  const log = [S("K", "a"), S("TA", "a"), S("AE", "a"), S("BS", "b"), S("BA", "a"), S("SI", "a"), S("SI", "b"), S("D", "a")];
+  const j = jumpCounts(log, new Set(["a"]));
+  assert.deepEqual(j.a, { attack: 3, block: 1, serve: 1, total: 5 });
+  assert.deepEqual(j.b, { attack: 0, block: 1, serve: 0, total: 1 });
+});
+
+import { follow, homography, movement, project } from "../src/motion/movement";
+test("homography maps the four corners exactly and lines stay lines", () => {
+  const h = homography([[100, 400], [500, 400], [600, 700], [0, 700]], [[0, 9], [9, 9], [9, 0], [0, 0]])!;
+  for (const [a, b] of [[[100, 400], [0, 9]], [[600, 700], [9, 0]], [[0, 700], [0, 0]]] as const) { const p = project(h, a[0], a[1]); assert.ok(Math.abs(p[0] - b[0]) < 1e-6 && Math.abs(p[1] - b[1]) < 1e-6); }
+  const m = project(h, 300, 700); assert.ok(Math.abs(m[1]) < 1e-6 && m[0] > 0 && m[0] < 9);
+});
+
+test("movement: follows the tapped player past a bystander, measures the run and finds the jump", () => {
+  const S = synthAttack({ fps: 30, flight: 0.6 }), W = 9 / (1.7 / 600);
+  const bystander = S[0].k.map((p) => (p ? [p[0] + 1500, p[1], p[2]] as [number, number, number] : null));
+  const frames = S.map((f) => ({ t: f.t, poses: [bystander, f.k] }));
+  const h = homography([[0, 900], [W, 900], [W, 1900], [0, 1900]], [[0, 0], [9, 0], [9, 1000 * 1.7 / 600], [0, 1000 * 1.7 / 600]])!;
+  const tr = follow(frames, [200, 900]);
+  assert.ok(tr.every((k, i) => k === S[i].k));
+  const m = movement(frames, tr, h);
+  assert.ok(m.ok, m.reason);
+  assert.ok(m.distance > 2.5 && m.distance < 4.5, "distance " + m.distance);
+  assert.equal(m.jumps.length, 1);
+  assert.ok(Math.abs(m.jumps[0].height - 0.44) < 0.12, "jump " + m.jumps[0].height);
+  assert.ok(m.top > 3 && m.top < 6, "top " + m.top);
+});

@@ -20,7 +20,7 @@ import { setUi, ui } from "./ui";
 import { Feature } from "./flags";
 import { can } from "./plan";
 /** Pages that are part of the Team plan once billing is on (the free tier keeps the rest). */
-const PAID_PAGES: Record<string, Feature | undefined> = { matchup: "scouting", film: "film", practice: "practice", club: "club" };
+const PAID_PAGES: Record<string, Feature | undefined> = { matchup: "scouting", film: "film", practice: "practice", club: "club", motion: "motion" };
 import { Paywall } from "./Paywall";
 import { AppAccess } from "../cloud/AccessNote";
 import { NotesPage } from "../features/notes/NotesPage";
@@ -30,6 +30,7 @@ import { needsTermsAgreement, currentUser } from "../cloud/client";
 // Pages other than Track and Team load on first visit (then stay cached for offline use), so the app opens fast on gym wifi.
 const LineupPage = lazy(() => import("../features/lineup/LineupPage").then((m) => ({ default: m.LineupPage })));
 const FormationsPage = lazy(() => import("../features/formations/FormationsPage").then((m) => ({ default: m.FormationsPage })));
+const MotionPage = lazy(() => import("../features/motion/MotionPage").then((m) => ({ default: m.MotionPage })));
 const FilmRoom = lazy(() => import("../features/film/FilmRoom").then((m) => ({ default: m.FilmRoom })));
 const TournamentPage = lazy(() => import("../features/tournament/TournamentPage").then((m) => ({ default: m.TournamentPage })));
 const MatchupPage = lazy(() => import("../features/matchup/MatchupPage").then((m) => ({ default: m.MatchupPage })));
@@ -48,7 +49,7 @@ const ClubPage = lazy(() => import("../features/club/ClubPage").then((m) => ({ d
 const Wait = () => <div className="page"><p className="empty" style={{ padding: 24 }}>Loading…</p></div>;
 
 const HOST_THEME = typeof document !== "undefined" ? document.documentElement.getAttribute("data-theme") : null;
-const NAV: [string, string, string?][] = [["home", "Home"], ["track", "Track"], ["lineup", "Lineup"], ["matchup", "Matchup"], ["practice", "Practice"], ["calendar", "Calendar"], ["notes", "Notes"], ["stats", "Stats"], ["court", "Court"], ["team", "Team"], ["film", "Film", "wide-only"], ["live", "Live", "wide-only"]];
+const NAV: [string, string, string?][] = [["home", "Home"], ["track", "Track"], ["lineup", "Lineup"], ["matchup", "Matchup"], ["practice", "Practice"], ["calendar", "Calendar"], ["notes", "Notes"], ["stats", "Stats"], ["court", "Court"], ["team", "Team"], ["film", "Film", "wide-only"], ["motion", "Motion", "wide-only"], ["live", "Live", "wide-only"]];
 
 
 export function App() {
@@ -105,6 +106,7 @@ export function App() {
     case "formations": body = <FormationsPage />; break;
     case "labs": body = <SettingsPage />; break; // Labs moved: formations are under Lineup, the rest is in Settings
     case "film": body = <FilmRoom id={route.id} />; break;
+    case "motion": body = <MotionPage />; break;
     case "matchup": body = <MatchupPage id={route.id} />; break;
     case "tournament": body = <TournamentPage id={route.id} />; break;
     case "join": body = <JoinPage code={route.id || ""} />; break;

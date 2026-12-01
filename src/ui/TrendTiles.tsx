@@ -45,7 +45,7 @@ function Spark({ vals, good }: { vals: (number | null)[]; good: boolean | null }
   const d = pts.map((p, k) => `${k ? "L" : "M"}${x(p[0]).toFixed(1)},${y(p[1]).toFixed(1)}`).join("");
   const last = pts[pts.length - 1];
   return <svg className={"tt-spark" + (good === true ? " good" : good === false ? " bad" : "")} viewBox="0 0 100 28" preserveAspectRatio="none" aria-hidden="true">
-    <path d={d} vectorEffect="non-scaling-stroke" /><circle cx={x(last[0])} cy={y(last[1])} r="2.6" />
+    <path className="spark-area" d={`${d}L${x(last[0]).toFixed(1)},28L${x(pts[0][0]).toFixed(1)},28Z`} /><path className="spark-ln" pathLength={1} d={d} vectorEffect="non-scaling-stroke" /><circle cx={x(last[0])} cy={y(last[1])} r="2.6" />
   </svg>;
 }
 

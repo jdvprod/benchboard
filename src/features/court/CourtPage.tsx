@@ -4,7 +4,7 @@ import { boardOf, currentMatch, get, matchesOf, oppKey, opponentsOf, playerName,
 import { Board, Stroke } from "../../data/model";
 import { aggregate, Loc, zoneOf } from "../../sports/volleyball/engine";
 import { ALL_ZONES, tendencies, TendencyView, VIEW_INFO } from "../../sports/volleyball/tendencies";
-import { CourtSvg, ZONE_POS } from "../../ui/court";
+import { CourtSvg, HeatKey, ZONE_POS } from "../../ui/court";
 import { Card, Seg } from "../../ui/kit";
 import { setUi, ui } from "../../app/ui";
 import { useRoute } from "../../app/router";
@@ -73,7 +73,7 @@ function Tendency({ oppId }: { oppId?: string }) {
         </div>
         <CourtSvg half={info.half} counts={{ half: info.half, byZone, total: T.total, heat: true }} dots={T.points.filter((l) => l.x != null).map((l) => ({ x: l.x, y: l.y, color: COLOR[l.t] || "var(--muted)", r: 0.24, opacity: 0.8, title: `${l.t}${l.p ? " · " + playerName(l.p) : ""}${l.op ? " · their #" + l.op : ""} · set ${l.set}, R${l.rot}` }))}
           labels={info.half === "us" ? { bottom: t.name } : { top: theirs ? "" : "Opponent" }} label={info.label + " on court"} />
-        <div className="keys">{LEGEND[view].map(([c, l]) => <span key={l}><span className="sw" style={{ display: "inline-block", width: 10, height: 10, borderRadius: 5, background: c, marginRight: 4 }} />{l}</span>)}<span>· Shaded = most common zones</span></div>
+        <div className="keys">{LEGEND[view].map(([c, l]) => <span key={l}><span className="sw" style={{ display: "inline-block", width: 10, height: 10, borderRadius: 5, background: c, marginRight: 4 }} />{l}</span>)}<HeatKey /></div>
       </div>
     </Card>
     <div className="stack">
@@ -112,9 +112,14 @@ function RotationDefense({ locs }: { locs: Loc[] }) {
 
 /* ---------- drawing boards ---------- */
 type Tool = Stroke["tool"] | "erase";
-const PENS: [string, string][] = [["ink", "Black"], ["us", "Team"], ["them", "Opponent"], ["warn", "Yellow"], ["good", "Green"]];
+const PENS: [string, string][] = [["ink", "Ink"], ["us", "Team"], ["them", "Opponent"], ["warn", "Yellow"], ["good", "Green"], ["bad", "Red"]];
 const cssv = (n: string) => getComputedStyle(document.documentElement).getPropertyValue(n).trim() || "#333";
-const penColor = (c: string) => (c.startsWith("#") || c.startsWith("rgb") ? c : cssv("--" + c));
+/** Real marker colours for the drawing pens (the theme's warn/good are muted brand tones, not yellow and green). */
+const MARKERS: Record<string, string> = { warn: "#FFC23D", good: "#34D399", bad: "#FF5A5F" };
+const penColor = (c: string) => (c.startsWith("#") || c.startsWith("rgb") ? c : MARKERS[c] || cssv("--" + c));
+/** Mixes two hex colours (canvas can't read color-mix). */
+const hex = (c: string) => { const m = c.replace("#", ""); const f = m.length === 3 ? m.split("").map((x) => x + x).join("") : m.slice(0, 6); return [0, 2, 4].map((i) => parseInt(f.slice(i, i + 2), 16) || 0); };
+const mix = (a: string, b: string, t: number) => { if (!a.startsWith("#") || !b.startsWith("#")) return a; const A = hex(a), B = hex(b); return `rgb(${A.map((v, i) => Math.round(v * t + B[i] * (1 - t))).join(",")})`; };
 const segDist = (p: number[], a: number[], b: number[]) => { const dx = b[0] - a[0], dy = b[1] - a[1], l = dx * dx + dy * dy; let t = l ? ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / l : 0; t = Math.max(0, Math.min(1, t)); return Math.hypot(p[0] - a[0] - t * dx, p[1] - a[1] - t * dy); };
 
 function Boards() {
@@ -132,16 +137,18 @@ function Boards() {
     const c = cv.current; if (!c) return; const x = c.getContext("2d"); if (!x) return;
     const dpr = window.devicePixelRatio || 1, k = scale.current * dpr;
     x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, c.width, c.height); x.setTransform(k, 0, 0, k, 1.5 * k, 1.5 * k);
-    const ink = cssv("--ink"), muted = cssv("--muted");
-    x.fillStyle = cssv("--surface-2"); x.fillRect(-1.5, -1.5, 12, 21); x.fillStyle = cssv("--them-soft"); x.fillRect(0, 0, 9, 9); x.fillStyle = cssv("--us-soft"); x.fillRect(0, 9, 9, 9);
+    const ink = cssv("--ink"), muted = cssv("--muted"), us = cssv("--us"), surf = cssv("--surface"), font = cssv("--display") || "sans-serif";
+    x.fillStyle = cssv("--surface-2"); x.fillRect(-1.5, -1.5, 12, 21);
+    const gT = x.createLinearGradient(0, 0, 0, 9); gT.addColorStop(0, mix(ink, surf, 0.04)); gT.addColorStop(1, mix(ink, surf, 0.09)); x.fillStyle = gT; x.fillRect(0, 0, 9, 9);
+    const gU = x.createLinearGradient(0, 9, 0, 18); gU.addColorStop(0, mix(us, surf, 0.34)); gU.addColorStop(1, mix(us, surf, 0.14)); x.fillStyle = gU; x.fillRect(0, 9, 9, 9);
     if (!t.settings.hideZones) {
       x.save(); x.setLineDash([0.25, 0.2]); x.strokeStyle = muted; x.globalAlpha = 0.55; x.lineWidth = 0.04; for (const v of [3, 6]) { x.beginPath(); x.moveTo(v, 0); x.lineTo(v, 18); x.stroke(); } x.restore();
-      x.save(); x.globalAlpha = 0.25; x.fillStyle = ink; x.font = "700 1.5px 'Barlow Semi Condensed', sans-serif"; x.textAlign = "center"; x.textBaseline = "middle";
+      x.save(); x.globalAlpha = 0.25; x.fillStyle = ink; x.font = `700 1.5px ${font}`; x.textAlign = "center"; x.textBaseline = "middle";
       for (const h of ["them", "us"] as const) for (const z in ZONE_POS[h]) x.fillText(z, ZONE_POS[h][z][0], ZONE_POS[h][z][1]); x.restore();
     }
     x.strokeStyle = ink; x.lineWidth = 0.07; x.strokeRect(0, 0, 9, 18); x.beginPath(); x.moveTo(0, 6); x.lineTo(9, 6); x.moveTo(0, 12); x.lineTo(9, 12); x.stroke();
-    x.lineWidth = 0.16; x.beginPath(); x.moveTo(-0.6, 9); x.lineTo(9.6, 9); x.stroke();
-    x.font = "600 .55px 'Barlow Semi Condensed', sans-serif"; x.textAlign = "center"; x.textBaseline = "middle";
+    x.save(); x.shadowColor = us; x.shadowBlur = 12 * dpr; x.lineWidth = 0.16; x.beginPath(); x.moveTo(-0.6, 9); x.lineTo(9.6, 9); x.stroke(); x.restore();
+    x.font = `600 .55px ${font}`; x.textAlign = "center"; x.textBaseline = "middle";
     x.fillStyle = cssv("--them"); x.fillText("OPPONENT", 4.5, -0.75); x.fillStyle = cssv("--us"); x.fillText(t.name.toUpperCase(), 4.5, 18.75);
     for (const s of strokes.current) drawStroke(x, s);
   };
@@ -205,7 +212,7 @@ function Boards() {
 function drawStroke(x: CanvasRenderingContext2D, s: Stroke) {
   const c = penColor(s.color), p = s.pts; if (!p || !p.length) return;
   x.save(); x.lineCap = "round"; x.lineJoin = "round"; x.strokeStyle = c; x.fillStyle = c;
-  if (s.tool === "dot") { x.beginPath(); x.arc(p[0][0], p[0][1], 0.28, 0, 7); x.fill(); x.restore(); return; }
+  if (s.tool === "dot") { x.shadowColor = c; x.shadowBlur = 10; x.beginPath(); x.arc(p[0][0], p[0][1], 0.3, 0, 7); x.fill(); x.shadowBlur = 0; x.lineWidth = 0.06; x.strokeStyle = "rgba(255,255,255,.85)"; x.stroke(); x.restore(); return; }
   if (s.tool === "hl") { x.globalAlpha = 0.32; x.lineWidth = 1.1; } else x.lineWidth = 0.13;
   x.beginPath(); x.moveTo(p[0][0], p[0][1]); for (let i = 1; i < p.length; i++) x.lineTo(p[i][0], p[i][1]); if (p.length === 1) x.lineTo(p[0][0] + 0.001, p[0][1]); x.stroke();
   if (s.tool === "arrow" && p.length > 1) { const a = p[0], b = p[p.length - 1], ang = Math.atan2(b[1] - a[1], b[0] - a[0]), L = 0.6; x.beginPath(); x.moveTo(b[0], b[1]); x.lineTo(b[0] - L * Math.cos(ang - 0.45), b[1] - L * Math.sin(ang - 0.45)); x.lineTo(b[0] - L * Math.cos(ang + 0.45), b[1] - L * Math.sin(ang + 0.45)); x.closePath(); x.fill(); }

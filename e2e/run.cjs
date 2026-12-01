@@ -1867,6 +1867,54 @@ const scenarios = {
     ok("no errors in the drill library", !C.errors.length && !P.errors.length, [...C.errors, ...P.errors].slice(0, 3).join("; "));
     for (const x of [C, P]) await x.context().close();
   },
+  async motion(browser) {
+    // Motion lab: a sample rep analyzed on the device (the sample athlete stands in for the pose model), saved to a player;
+    // movement from the tapped court corners; the true heat map; jumps counted from tracked plays
+    const p = await newPage(browser, { size: { width: 1366, height: 900 } }); await go(p, "sample"); await p.waitForTimeout(900);
+    await go(p, "motion"); await p.waitForTimeout(400);
+    ok("motion: the lab opens from the nav", (await p.locator(".nav").getByRole("link", { name: "Motion" }).count()) >= 1 || (await p.locator('a[href="#/motion"]').count()) >= 1);
+    await p.getByLabel("Player").selectOption({ label: "#7 Maya" });
+    await p.getByRole("button", { name: "Try a sample rep" }).click(); await p.getByRole("button", { name: "Analyze the rep" }).click();
+    await p.locator(".mo-results").waitFor({ timeout: 20000 });
+    const jump = +(/(\d+)/.exec(await p.locator(".mo-big b").first().innerText()) || [])[1];
+    ok("motion: jump height from hang time (about 18 in for 0.6 s)", jump >= 16 && jump <= 20, String(jump));
+    ok("motion: a mechanics score and graded checks", /\d+/.test(await p.locator(".mo-score b").innerText()) && (await p.locator(".mo-m").count()) >= 7);
+    const phases = await p.locator(".mo-ph").allInnerTexts();
+    ok("motion: the phases in order", phases.join(",") === "Plant,Takeoff,Peak,Contact,Landing", phases.join(","));
+    await p.getByRole("button", { name: "Contact", exact: true }).click(); await p.waitForTimeout(200);
+    ok("motion: tapping a phase jumps there", (await p.getByRole("button", { name: "Contact", exact: true }).getAttribute("aria-pressed")) === "true");
+    { const cx = await contrast(p); ok("motion: results have enough contrast", !cx.length, cx.slice(0, 3).join(" | ")); }
+    await p.getByRole("button", { name: /Save to Maya/ }).click(); await p.waitForTimeout(300);
+    ok("motion: the rep is saved to her history", /Attack/.test(await p.locator(".card", { hasText: "Maya's reps" }).innerText()));
+    await p.getByRole("button", { name: "Pass", exact: true }).click(); await p.waitForTimeout(200);
+    ok("motion: switching the skill re-reads the same rep", (await p.locator(".mo-results, .banner.warn").count()) >= 1);
+    // movement: tap the four corners, then the player
+    await p.getByRole("button", { name: "Movement", exact: true }).click();
+    await p.getByRole("button", { name: "Try a sample rep" }).click(); await p.getByRole("button", { name: "Find the players" }).click();
+    await p.locator("canvas.tapping").waitFor({ timeout: 20000 });
+    await p.locator('input[aria-label="Time"]').focus(); await p.keyboard.press("Home"); await p.waitForTimeout(150);
+    const c = await p.locator(".mo-stage canvas").boundingBox(), W = 3200, H = 1100, k = Math.min(c.width / W, c.height / H), ox = (c.width - W * k) / 2, oy = (c.height - H * k) / 2, Wc = 9 / (1.7 / 600);
+    const tapAt = (x, y) => p.mouse.click(c.x + ox + x * k, c.y + oy + y * k);
+    for (const [x, y] of [[10, 900], [Wc - 10, 900], [Wc - 10, 1080], [10, 1080]]) await tapAt(x, y);
+    await tapAt(200, 890);
+    await p.locator(".mo-movegrid").waitFor({ timeout: 10000 }).catch(() => {});
+    const mv = await p.locator(".mo-movegrid").innerText().catch(() => "");
+    ok("motion: movement adds up the court covered, top speed and jumps", /\d+\s*m/.test(mv) && /m\/s/.test(mv) && /^1$/m.test(mv), mv);
+    // the player page shows it
+    await go(p, "team"); await p.waitForTimeout(300);
+    await p.locator("tr", { has: p.locator('input[aria-label="First name"][value="Maya"]') }).getByRole("button", { name: "View" }).click().catch(() => {}); await p.waitForTimeout(500);
+    const mc = p.locator(".card", { hasText: "Jumps and motion" }).first();
+    ok("motion: her player page shows the best jump", /Best jump/.test(await mc.innerText().catch(() => "")));
+    await mc.locator("label.switch").first().click(); await p.waitForTimeout(200);
+    ok("jumps: a player can be marked as a jump server", await mc.getByLabel(/jump serves/).isChecked());
+    // heat map and jumps
+    await go(p, "court"); await p.getByRole("button", { name: "Tendencies", exact: true }).click(); await p.waitForTimeout(500);
+    ok("heat map: a true heat map from the ball spots, with its key", (await p.locator("image.court-heat").count()) === 1 && (await p.locator(".heat-key").count()) === 1);
+    await go(p, "stats"); await p.getByRole("button", { name: "Playing time", exact: true }).click(); await p.waitForTimeout(400);
+    ok("jumps: playing time counts each player's jumps", /Jumps/.test(await p.locator(".pt-t thead").innerText()) && (await p.locator(".pt-t tbody td:last-child").allInnerTexts()).some((x) => +x > 0));
+    await p.close();
+  },
+
   async helper(browser) {
     // Stats helper: the coach hands tracking to a parent by a link; the parent taps points on their phone with no account
     const C = await newPage(browser, { size: { width: 1366, height: 900 } });

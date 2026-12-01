@@ -29,7 +29,7 @@ export const billingOn = () => BILLING || !!(globalThis as any).__FC_TEST_BILLIN
 /** Free forever vs. the Team plan (once billing is on). A team without a plan, after its trial, keeps the free tier:
  * points-only and basic-stats tracking, FloorCall Live, stats helper links, schedule and calendar, roster and lineups,
  * announcements and notes, and the box score with each player's numbers. The Team (or Club) plan adds the rest. */
-export type Feature = "fullStats" | "deepStats" | "quickAnswers" | "ai" | "scouting" | "film" | "practice" | "exports" | "club";
+export type Feature = "fullStats" | "deepStats" | "quickAnswers" | "ai" | "scouting" | "film" | "practice" | "exports" | "club" | "motion";
 export const PAID: Record<Feature, string> = {
   fullStats: "Full stats tracking: passing grades, every button, rotations and serve receive",
   deepStats: "Rotations, serve and pass, situations, opponent and trend stats",
@@ -40,6 +40,7 @@ export const PAID: Record<Feature, string> = {
   practice: "Practice plans and drills",
   exports: "Spreadsheets, season reports, graphics and videos",
   club: "Club tools for several teams",
+  motion: "Motion lab: jump height, hitting and passing mechanics, and court covered, from video",
 };
 export const FREE_LIST = ["Points only and basic stats tracking", "FloorCall Live for families", "Stats helper links for parents", "Schedule, calendar, roster and lineups", "Announcements and notes", "Box score and each player's numbers"];
 /** Whether a team may use a feature: everything while billing is off, during the trial and on a plan; afterwards only the free tier. */

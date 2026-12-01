@@ -199,7 +199,7 @@ function Tendency({ A, name }: { A: Agg; name: string }) {
   const byZone: Record<string, number> = {}; for (const z of ALL_ZONES) byZone[z] = T.zones[z]?.total || 0;
   return <Card title="Where the points go" actions={<Seg value={view} onChange={setView} options={[["theirAttack", "Their attacks"], ["theirServe", "Their serves"], ["ourAttack", "Our attacks"], ["ourServe", "Our serves"]]} />}>
     <div className="mu-tend">
-      <CourtSvg half={half} counts={{ half, byZone, total: T.total, heat: true }} labels={half === "us" ? { bottom: team()!.name } : { top: name }} label="Zone heat map" />
+      <CourtSvg half={half} counts={{ half, byZone, total: T.total, heat: true, spots: T.points.filter((l) => l.x != null).map((l) => [l.x as number, l.y as number]) }} labels={half === "us" ? { bottom: team()!.name } : { top: name }} label="Zone heat map" />
       <div className="stack"><p className="small muted">{T.total} marked against {name}.</p><ul className="recs">{T.recs.map((r, i) => <li key={i}>{r}</li>)}</ul></div>
     </div>
   </Card>;

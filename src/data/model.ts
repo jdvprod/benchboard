@@ -106,11 +106,18 @@ export interface Season { id: string; teamId: string; name: string; createdAt: n
 export type GoalMetric = "hitting" | "passAvg" | "serveIn" | "killsPerSet" | "digsPerSet" | "acesPerSet" | "blocksPerSet" | "assistsPerSet" | "perfectPass" | "serveEff";
 export interface Goal { id: string; metric: GoalMetric; target: number; note?: string }
 
+/** One rep from the motion lab: technique (skill) or movement ("move"). Jump in meters, distance in meters, speed in m/s. */
+export interface MotionRep { id: string; at: string; skill: string; score: number | null; jump: number | null; m: Record<string, number | null>; dist?: number; top?: number; jumps?: number }
+
 export interface Player {
   id: string; teamId: string;
   num: string; first: string; last: string; pos: string;
   grad: number | null;     // graduation year (recruiting)
   height: string;          // e.g. 5'10"
+  /** Jump serves, so her serves count toward jumps. */
+  jumpServe?: boolean;
+  /** Motion lab reps: the numbers only (the video stays on the device). Newest first, at most 60. */
+  motion?: MotionRep[];
   active: boolean;
   goals: Goal[];
   notes: string;
