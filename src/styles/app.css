@@ -1291,7 +1291,7 @@ h1{font-weight:700;letter-spacing:-.02em}
 .seg{border-radius:12px}.pick button{border-radius:10px;transition:transform .12s ease,background .2s ease}
 .pick button:active{transform:scale(.97)}
 .seg button[aria-pressed="true"],.pick button[aria-pressed="true"],.btn[aria-pressed="true"]{background-color:var(--accent);background-image:var(--grad);border-color:transparent;color:var(--accent-ink)}
-.nav .tab{border-radius:12px;transition:background .2s ease,color .2s ease}
+.nav .tab{border-radius:12px}
 .nav .tab[aria-current="page"]{box-shadow:none;background:linear-gradient(135deg,rgba(155,211,255,.18),rgba(79,143,240,.12));color:#fff}
 .nav .tab[aria-current="page"] svg{stroke:var(--us-bright)}
 @keyframes fcRise{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
