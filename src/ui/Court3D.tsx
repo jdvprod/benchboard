@@ -2,7 +2,8 @@
  * Drag to move the camera around. Drawn as SVG with its own perspective math (no WebGL), so it scales, prints and works offline. */
 import { useEffect, useMemo, useRef, useState, type PointerEvent as RPE } from "react";
 
-export interface Peg { num: string; name: string; x: number; y: number; lib?: boolean; hl?: boolean; ball?: boolean; /** where this player moves to: drawn as a dashed arrow on the floor */ to?: [number, number] | null; /** a point the route bends through, for curved runs */ via?: [number, number] | null }
+export interface Peg { num: string; name: string; x: number; y: number; lib?: boolean; hl?: boolean; ball?: boolean; /** where this player moves to: drawn as a dashed arrow on the floor */ to?: [number, number] | null; /** a point the route bends through, for curved runs */ via?: [number, number] | null;
+  /** her whole route as floor points (overrides to/via for drawing) */ route?: [number, number][] | null; /** height off the floor in meters (jumping) */ z?: number; /** running: stride phase in radians */ stride?: number | null }
 
 /** A point along a route: straight, or a curve that passes through `via` halfway. k runs 0 (start) to 1 (end). */
 export function along(x: number, y: number, to: [number, number], via: [number, number] | null | undefined, k: number): [number, number] {
@@ -41,13 +42,16 @@ const VIEWS: [string, number, number][] = [["Behind", 0, 24], ["Corner", -38, 22
 const NET = 2.24, XMIN = -7, XMAX = 16, YMIN = -6, YMAX = 24, WALL = 7.5;
 
 /** A player as a simple figure in a ready stance, drawn upright at a floor spot. u = pixels per meter there. */
-function Figure({ x, y, u, k, cls, num, back }: { x: number; y: number; u: number; k: number; cls: string; num?: string; back: boolean }) {
+function Figure({ x, y, u, k, cls, num, back, stride, air }: { x: number; y: number; u: number; k: number; cls: string; num?: string; back: boolean; stride?: number | null; air?: boolean }) {
   // k squashes height as the camera climbs, so figures foreshorten instead of lying flat on the floor
   const p = (dx: number, h: number) => `${(x + dx * u).toFixed(1)} ${(y - h * u * k).toFixed(1)}`;
   const limb = u * 0.105;
+  // running: feet alternate lifting and swinging; in the air: knees tucked a little
+  const sw = stride != null ? Math.sin(stride) : 0, lf = stride != null ? Math.max(0, sw) * 0.16 : air ? 0.12 : 0, rf = stride != null ? Math.max(0, -sw) * 0.16 : air ? 0.12 : 0;
+  const lx = -0.2 + (stride != null ? sw * 0.06 : 0), rx = 0.2 - (stride != null ? sw * 0.06 : 0);
   return <g className={"c3d-fig " + cls}>
-    <path d={`M${p(-0.2, 0.03)} L${p(-0.17, 0.5)} L${p(-0.1, 0.92)} M${p(0.2, 0.03)} L${p(0.17, 0.5)} L${p(0.1, 0.92)}`} className="c3d-limb" strokeWidth={limb} />
-    <path d={`M${p(-0.24, 0.02)} L${p(-0.14, 0.02)} M${p(0.14, 0.02)} L${p(0.24, 0.02)}`} className="c3d-shoe" strokeWidth={limb * 1.15} />
+    <path d={`M${p(lx, 0.03 + lf)} L${p(-0.17, 0.5 + lf * 0.5)} L${p(-0.1, 0.92)} M${p(rx, 0.03 + rf)} L${p(0.17, 0.5 + rf * 0.5)} L${p(0.1, 0.92)}`} className="c3d-limb" strokeWidth={limb} />
+    <path d={`M${p(lx - 0.04, 0.02 + lf)} L${p(lx + 0.06, 0.02 + lf)} M${p(rx - 0.06, 0.02 + rf)} L${p(rx + 0.04, 0.02 + rf)}`} className="c3d-shoe" strokeWidth={limb * 1.15} />
     <path d={`M${p(-0.2, 0.98)} L${p(0.2, 0.98)} L${p(0.21, 0.7)} L${p(0.04, 0.68)} L${p(0, 0.8)} L${p(-0.04, 0.68)} L${p(-0.21, 0.7)} Z`} className="c3d-shorts" />
     <path d={`M${p(-0.23, 1.4)} L${p(-0.34, 1.16)} L${p(-0.3, 0.98)} M${p(0.23, 1.4)} L${p(0.34, 1.16)} L${p(0.3, 0.98)}`} className="c3d-limb" strokeWidth={limb * 0.85} />
     <path d={`M${p(-0.25, 1.46)} Q${p(0, 1.52)} ${p(0.25, 1.46)} L${p(0.19, 0.95)} Q${p(0, 0.92)} ${p(-0.19, 0.95)} Z`} className="c3d-jersey" />
@@ -100,17 +104,9 @@ export function Court3D({ pegs, label, ball, tool = "move", onMove, onRoute }: {
     } return; }
     const d = drag.current; if (!d) return; setAz(Math.max(-85, Math.min(85, d.az - (e.clientX - d.x) * 0.35))); setEl(Math.max(10, Math.min(64, d.el + (e.clientY - d.y) * 0.25))); };
 
-  return <div className="c3d-box">
-    <svg ref={svg} className={"c3d" + (edit ? " edit" : "")} viewBox={`${vx} 0 ${vw} ${H}`} role="img" aria-label={label}
-      onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}>
-      <defs>
-        <linearGradient id="c3d-wall" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#141C24" /><stop offset="1" stopColor="#2A3642" /></linearGradient>
-        <linearGradient id="c3d-wood" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#B4844D" /><stop offset="1" stopColor="#E6BA80" /></linearGradient>
-        <radialGradient id="c3d-light" cx="50%" cy="58%" r="75%"><stop offset="0" stopColor="#fff" stopOpacity="0.16" /><stop offset="0.5" stopColor="#fff" stopOpacity="0" /><stop offset="1" stopColor="#000" stopOpacity="0.5" /></radialGradient>
-        <radialGradient id="c3d-sh"><stop offset="0" stopColor="#000" stopOpacity="0.5" /><stop offset="0.6" stopColor="#000" stopOpacity="0.2" /><stop offset="1" stopColor="#000" stopOpacity="0" /></radialGradient>
-        <filter id="c3d-soft" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="6" /></filter>
-        <filter id="c3d-drop" x="-50%" y="-50%" width="200%" height="200%"><feDropShadow dx="0" dy="1" stdDeviation="1.2" floodOpacity="0.5" /></filter>
-      </defs>
+  // the gym, floor, court, net and the other team only change when the camera moves, so they are drawn once per angle
+  // and players run on top without redrawing hundreds of lines every frame
+  const scene = useMemo(() => <>
       <rect width={W} height={H} fill="#0B1117" />
       {/* the gym: far wall with a band of bleachers, side walls when the camera is inside them */}
       <polygon points={poly([[XMIN, YMAX, 0], [XMAX, YMAX, 0], [XMAX, YMAX, WALL], [XMIN, YMAX, WALL]])} fill="url(#c3d-wall)" />
@@ -149,12 +145,25 @@ export function Court3D({ pegs, label, ball, tool = "move", onMove, onRoute }: {
       <line {...seg([0, 9, NET - 1], [9, 9, NET - 1])} stroke="#FBFBF6" strokeWidth={Math.max(1.5, pr(4.5, 9, NET)[2] * 0.035)} />
       {[0, 9].map((x) => <g key={x}><line {...seg([x, 9, NET - 1], [x, 9, NET])} stroke="#FBFBF6" strokeWidth={Math.max(2, pr(x, 9, NET)[2] * 0.05)} />
         <line {...seg([x, 9, NET - 1], [x, 9, NET + 0.8])} stroke="#F4F4F0" strokeWidth={2.2} /><line {...seg([x, 9, NET - 1], [x, 9, NET + 0.8])} stroke="#D7263D" strokeWidth={2.2} strokeDasharray="5 5" /></g>)}
+  </>, [az, el]);
+  return <div className="c3d-box">
+    <svg ref={svg} className={"c3d" + (edit ? " edit" : "")} viewBox={`${vx} 0 ${vw} ${H}`} role="img" aria-label={label}
+      onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}>
+      <defs>
+        <linearGradient id="c3d-wall" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#141C24" /><stop offset="1" stopColor="#2A3642" /></linearGradient>
+        <linearGradient id="c3d-wood" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#B4844D" /><stop offset="1" stopColor="#E6BA80" /></linearGradient>
+        <radialGradient id="c3d-light" cx="50%" cy="58%" r="75%"><stop offset="0" stopColor="#fff" stopOpacity="0.16" /><stop offset="0.5" stopColor="#fff" stopOpacity="0" /><stop offset="1" stopColor="#000" stopOpacity="0.5" /></radialGradient>
+        <radialGradient id="c3d-sh"><stop offset="0" stopColor="#000" stopOpacity="0.5" /><stop offset="0.6" stopColor="#000" stopOpacity="0.2" /><stop offset="1" stopColor="#000" stopOpacity="0" /></radialGradient>
+        <filter id="c3d-soft" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="6" /></filter>
+        <filter id="c3d-drop" x="-50%" y="-50%" width="200%" height="200%"><feDropShadow dx="0" dy="1" stdDeviation="1.2" floodOpacity="0.5" /></filter>
+      </defs>
+      {scene}
       {/* routes: a dashed path on the floor, an arrowhead, and a ring where she ends up */}
-      {pegs.map((p, i) => { if (!p.to) return null; const [tx, ty] = p.to; if (Math.hypot(tx - p.x, ty - p.y) < 0.3) return null;
-        const N = p.via ? 18 : 2, pts: [number, number][] = []; for (let n = 0; n <= N; n++) pts.push(along(p.x, p.y, p.to, p.via, n / N));
+      {pegs.map((p, i) => { const R = p.route && p.route.length > 1 ? p.route : null; if (!p.to && !R) return null; const [tx, ty] = R ? R[R.length - 1] : p.to!; const sx = R ? R[0][0] : p.x, sy = R ? R[0][1] : p.y; if (Math.hypot(tx - sx, ty - sy) < 0.3) return null;
+        const N = R ? R.length - 1 : p.via ? 18 : 2, pts: [number, number][] = R ? R : []; if (!R) for (let n = 0; n <= N; n++) pts.push(along(p.x, p.y, p.to!, p.via, n / N));
         // start just clear of her feet, stop where the arrowhead begins
         const [qx, qy] = pts[N - 1], dl = Math.hypot(tx - qx, ty - qy) || 1, ux = (tx - qx) / dl, uy = (ty - qy) / dl, hx = tx - ux * 0.55, hy = ty - uy * 0.55, c = pr(tx, ty, 0);
-        const line = pts.filter(([x, y], n) => n === 0 || Math.hypot(tx - x, ty - y) > 0.55).map(([x, y], n) => n === 0 && !p.via ? [x + ux * 0.3, y + uy * 0.3] : [x, y]).concat([[hx, hy]]);
+        const line = pts.filter(([x, y], n) => n === 0 || Math.hypot(tx - x, ty - y) > 0.55).map(([x, y], n) => n === 0 && !p.via && !R ? [x + ux * 0.3, y + uy * 0.3] : [x, y]).concat([[hx, hy]]);
         return <g key={"r" + i} className={"c3d-route" + (p.lib ? " lib" : "")}>
           <ellipse cx={c[0]} cy={c[1]} rx={c[2] * 0.36} ry={Math.max(2, c[2] * 0.36 * Math.sin(rad(el)))} />
           <polyline points={line.map(([x, y]) => pt(x, y)).join(" ")} strokeDasharray="9 7" />
@@ -164,10 +173,10 @@ export function Court3D({ pegs, label, ball, tool = "move", onMove, onRoute }: {
         <ellipse cx={g[0]} cy={g[1]} rx={g[2] * 0.14} ry={Math.max(1.5, g[2] * 0.14 * Math.sin(rad(el)))} fill="#000" opacity={0.35} />
         <circle cx={b[0]} cy={b[1]} r={b[2] * 0.11} fill="#FDFBF4" stroke="#1E2A33" strokeWidth={0.8} /><path d={`M${b[0] - b[2] * 0.11} ${b[1]} Q${b[0]} ${b[1] - b[2] * 0.07} ${b[0] + b[2] * 0.11} ${b[1]}`} fill="none" stroke="#2B79B0" strokeWidth={1} /></g>; })()}
       {/* our six */}
-      {ours.map((p) => { const q = pr(p.x, p.y, 0), u = q[2], top = q[1] - 1.92 * u * k, tag = p.name.toUpperCase().slice(0, 10), tw = tag.length * 7 + 14;
+      {ours.map((p) => { const g0 = pr(p.x, p.y, 0), z = p.z || 0, q = z ? pr(p.x, p.y, z) : g0, u = q[2], top = q[1] - 1.92 * u * k, tag = p.name.slice(0, 12), tw = tag.length * 6.6 + 16, sh = 1 / (1 + z * 0.9);
         return <g key={p.i} data-i={p.i} className={edit ? "c3d-grab" : undefined}>
-          <ellipse cx={q[0]} cy={q[1]} rx={u * 0.46} ry={Math.max(2, u * 0.46 * Math.sin(rad(el)))} fill="url(#c3d-sh)" />
-          <Figure x={q[0]} y={q[1]} u={u} k={k} cls={(p.lib ? "lib" : "us") + (p.hl ? " hl" : "")} num={p.num} back={Math.abs(az) < 60} />
+          <ellipse cx={g0[0]} cy={g0[1]} rx={g0[2] * 0.46 * sh} ry={Math.max(2, g0[2] * 0.46 * sh * Math.sin(rad(el)))} fill="url(#c3d-sh)" opacity={sh} />
+          <Figure x={q[0]} y={q[1]} u={u} k={k} cls={(p.lib ? "lib" : "us") + (p.hl ? " hl" : "")} num={p.num} back={Math.abs(az) < 60} stride={p.stride} air={z > 0.05} />
           {p.ball && <g transform={`translate(${q[0] + u * 0.36} ${q[1] - u * 1.05 * k})`}><circle r={u * 0.105} fill="#FDFBF4" stroke="#1E2A33" strokeWidth={0.8} /><path d={`M${-u * 0.105} 0 Q0 ${-u * 0.06} ${u * 0.105} 0`} fill="none" stroke="#2B79B0" strokeWidth={1} /></g>}
           {edit && <rect x={q[0] - u * 0.5} y={q[1] - 2.1 * u * k} width={u} height={2.2 * u * k} fill="transparent" />}
           <g transform={`translate(${q[0]} ${top})`} filter="url(#c3d-drop)"><rect x={-tw / 2} y={-9} width={tw} height={18} rx={9} className={"c3d-tag" + (p.hl ? " hl" : "")} /><text textAnchor="middle" dominantBaseline="central" className="c3d-name">{tag}</text></g>

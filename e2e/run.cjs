@@ -951,7 +951,7 @@ const scenarios = {
     ok("a saved play can be shared with the team", /Slide vs Central · shared/.test(await A.locator(".pb-group").first().innerText()));
     await P.goto(teamUrl + "/plays"); await P.waitForTimeout(1000);
     ok("the shared play shows on the team's Live page on the 3D court", (await P.locator(".lv-play-pick button").allInnerTexts()).join("|") === "Slide vs Central" && (await P.locator(".lv-plays .c3d").count()) === 1 && (await P.locator(".lv-plays .c3d-route").count()) === 3 && /one foot/.test(await P.locator(".lv-play-note").innerText()));
-    await P.getByRole("button", { name: "Run it" }).click(); await P.waitForTimeout(600);
+    await P.locator(".lv-plays .pb-clock").getByRole("button", { name: "Play", exact: true }).click(); await P.waitForTimeout(600);
     ok("a player can run the movement", (await P.locator(".lv-plays .c3d-route").count()) === 0);
     await P.waitForTimeout(2200);
     { const f = await download(P, () => P.getByRole("button", { name: "Save picture" }).click(), 10000); ok("a player can save the play as a picture", /Slide vs Central\.png$/.test(f.name) && f.size > 20000, f.name + " " + f.size); }
@@ -2600,7 +2600,7 @@ Match 4  11:00 AM  Legacy 16 Red (SC)  vs  SCVC 16 Black (SC)  W: Mavericks 16-1
     // playbook: the 3D court as a board
     await go(A, "court"); await A.waitForTimeout(500);
     await A.getByRole("button", { name: "Playbook", exact: true }).click(); await A.waitForTimeout(300);
-    ok("playbook lists defenses, blocking, serve receive and hitting plays", (await A.locator(".pb-group").count()) === 4 && (await A.locator(".pb-item").count()) > 20);
+    ok("playbook lists full plays, hitting, receive, all six rotations, defenses, blocking and coverage", (await A.locator(".pb-group").count()) === 7 && (await A.locator(".pb-item").count()) > 55, String(await A.locator(".pb-item").count()));
     ok("a defense shows six players and their routes", (await A.locator(".pb .c3d-grab").count()) === 6 && (await A.locator(".pb .c3d-route").count()) === 6);
     await A.getByRole("button", { name: "Slide", exact: true }).click(); await A.waitForTimeout(200);
     ok("a hitting play loads with its note", (await A.locator(".pb-note").inputValue()).includes("one foot") && (await A.locator(".pb .c3d-route").count()) === 3);
@@ -2622,10 +2622,21 @@ Match 4  11:00 AM  Legacy 16 Red (SC)  vs  SCVC 16 Black (SC)  W: Mavericks 16-1
       if (process.env.QASHOT9) fs.copyFileSync(f.path, process.env.QASHOT9); }
     await A.locator("input[aria-label='Play name']").fill("Slide vs Ridgeview"); await A.getByRole("button", { name: "Save to my plays" }).click(); await A.waitForTimeout(200);
     ok("a play saves under My plays", (await A.locator(".pb-group").first().innerText()).includes("Slide vs Ridgeview"));
-    await A.getByRole("button", { name: "Run it" }).click(); await A.waitForTimeout(600);
-    ok("Run it hides the arrows while players move", (await A.locator(".pb .c3d-route").count()) === 0);
-    await A.waitForTimeout(2200);
-    ok("and they come back after", (await A.locator(".pb .c3d-route").count()) === 4);
+    await A.locator(".pb-clock").getByRole("button", { name: "Play", exact: true }).click(); await A.waitForTimeout(600);
+    ok("Play hides the arrows while players move", (await A.locator(".pb .c3d-route").count()) === 0);
+    await A.waitForTimeout(1600);
+    ok("the play stops at the end, ready to replay", (await A.locator(".pb-clock").getByRole("button", { name: "Replay" }).count()) === 1);
+    await A.getByRole("button", { name: "Back to start" }).click(); await A.waitForTimeout(200);
+    ok("and back to the start shows the routes again", (await A.locator(".pb .c3d-route").count()) === 4);
+    // a full play: serve, pass, set, kill, with the hitter in the air when the ball gets there
+    await A.getByRole("button", { name: "Pass, set the outside", exact: true }).click(); await A.waitForTimeout(200);
+    ok("a full play draws everyone's run", (await A.locator(".pb .c3d-route").count()) >= 5, String(await A.locator(".pb .c3d-route").count()));
+    const scrub = A.locator('input[aria-label="Step through the play"]');
+    const ballAt = async (v) => { await scrub.evaluate((el, v) => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(el, String(v)); el.dispatchEvent(new Event("input", { bubbles: true })); }, v); await A.waitForTimeout(120); return A.locator(".pb .c3d > g circle[fill='#FDFBF4']").first().boundingBox(); };
+    const b1 = await ballAt(0.1), b2 = await ballAt(0.5);
+    ok("scrubbing moves the ball through the play", b1 && b2 && Math.hypot(b1.x - b2.x, b1.y - b2.y) > 30);
+    await A.locator(".pb-clock").getByRole("button", { name: "Half speed" }).click();
+    ok("plays run at half speed for teaching", (await A.locator(".pb-clock").getByRole("button", { name: "Half speed" }).getAttribute("aria-pressed")) === "true");
     await go(A, "stats"); await A.waitForTimeout(400); await A.getByRole("button", { name: "Rotations", exact: true }).click(); await A.waitForTimeout(300);
     ok("the rotation court is flat, from above", (await A.locator(".c2d .c2d-p").count()) === 6 && (await A.locator(".c3d").count()) === 0);
     await go(A, "track"); await A.waitForTimeout(500);

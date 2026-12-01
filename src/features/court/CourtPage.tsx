@@ -147,7 +147,7 @@ function Boards() {
       for (const h of ["them", "us"] as const) for (const z in ZONE_POS[h]) x.fillText(z, ZONE_POS[h][z][0], ZONE_POS[h][z][1]); x.restore();
     }
     x.strokeStyle = ink; x.lineWidth = 0.07; x.strokeRect(0, 0, 9, 18); x.beginPath(); x.moveTo(0, 6); x.lineTo(9, 6); x.moveTo(0, 12); x.lineTo(9, 12); x.stroke();
-    x.save(); x.shadowColor = us; x.shadowBlur = 12 * dpr; x.lineWidth = 0.16; x.beginPath(); x.moveTo(-0.6, 9); x.lineTo(9.6, 9); x.stroke(); x.restore();
+    x.save(); x.lineWidth = 0.16; x.beginPath(); x.moveTo(-0.6, 9); x.lineTo(9.6, 9); x.stroke(); x.restore();
     x.font = `600 .55px ${font}`; x.textAlign = "center"; x.textBaseline = "middle";
     x.fillStyle = cssv("--them"); x.fillText("OPPONENT", 4.5, -0.75); x.fillStyle = cssv("--us"); x.fillText(t.name.toUpperCase(), 4.5, 18.75);
     for (const s of strokes.current) drawStroke(x, s);
@@ -212,7 +212,7 @@ function Boards() {
 function drawStroke(x: CanvasRenderingContext2D, s: Stroke) {
   const c = penColor(s.color), p = s.pts; if (!p || !p.length) return;
   x.save(); x.lineCap = "round"; x.lineJoin = "round"; x.strokeStyle = c; x.fillStyle = c;
-  if (s.tool === "dot") { x.shadowColor = c; x.shadowBlur = 10; x.beginPath(); x.arc(p[0][0], p[0][1], 0.3, 0, 7); x.fill(); x.shadowBlur = 0; x.lineWidth = 0.06; x.strokeStyle = "rgba(255,255,255,.85)"; x.stroke(); x.restore(); return; }
+  if (s.tool === "dot") { x.beginPath(); x.arc(p[0][0], p[0][1], 0.3, 0, 7); x.fill(); x.lineWidth = 0.06; x.strokeStyle = "rgba(255,255,255,.85)"; x.stroke(); x.restore(); return; }
   if (s.tool === "hl") { x.globalAlpha = 0.32; x.lineWidth = 1.1; } else x.lineWidth = 0.13;
   x.beginPath(); x.moveTo(p[0][0], p[0][1]); for (let i = 1; i < p.length; i++) x.lineTo(p[i][0], p[i][1]); if (p.length === 1) x.lineTo(p[0][0] + 0.001, p[0][1]); x.stroke();
   if (s.tool === "arrow" && p.length > 1) { const a = p[0], b = p[p.length - 1], ang = Math.atan2(b[1] - a[1], b[0] - a[0]), L = 0.6; x.beginPath(); x.moveTo(b[0], b[1]); x.lineTo(b[0] - L * Math.cos(ang - 0.45), b[1] - L * Math.sin(ang - 0.45)); x.lineTo(b[0] - L * Math.cos(ang + 0.45), b[1] - L * Math.sin(ang + 0.45)); x.closePath(); x.fill(); }

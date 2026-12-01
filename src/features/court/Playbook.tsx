@@ -1,10 +1,12 @@
 /** Playbook: the 3D court as a board. Pick a defense, blocking scheme, serve-receive shape or hitting play, drag players, draw routes, run it, and save your own. */
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { patch, team, toast, uid } from "../../data/store";
 import { cloudAvailable, currentUser, rpc } from "../../cloud/client";
 import { isLinked, roleOn } from "../../cloud/sync";
 import { blankPlay, KIND_LABEL, LIBRARY, Play, PlayKind } from "../../sports/volleyball/playbook";
-import { along, Court3D } from "../../ui/Court3D";
+import { Court3D } from "../../ui/Court3D";
+import { ballFor, hasMotion, pegsAt, usePlayClock } from "../../ui/playClock";
+import { PlayBar } from "../../ui/PlayBar";
 import { Card, download, Seg } from "../../ui/kit";
 import { svgToPng } from "../../lib/svgPng";
 
@@ -15,19 +17,14 @@ export function Playbook() {
   const [play, setPlay] = useState<Play>(() => copy(LIBRARY[1]));
   const [src, setSrc] = useState(LIBRARY[1].id), [dirty, setDirty] = useState(false);
   const [tool, setTool] = useState<"move" | "route">("move");
-  const [k, setK] = useState(0), raf = useRef(0); // 0 = start spots, 1 = everyone at the end of her route
-  useEffect(() => () => cancelAnimationFrame(raf.current), []);
+  const clock = usePlayClock(play), { k } = clock; // 0 = start spots, 1 = the end of the play
 
-  const open = (p: Play) => { cancelAnimationFrame(raf.current); setK(0); setPlay(copy(p)); setSrc(p.id); setDirty(false); };
+  const open = (p: Play) => { clock.reset(); setPlay(copy(p)); setSrc(p.id); setDirty(false); };
+  // moving someone or drawing a route turns a timed play back into a simple one for her
   const edit = (f: (p: Play) => void) => { const n = copy(play); f(n); setPlay(n); setDirty(true); };
-  const hasRoutes = play.spots.some((s) => s.to);
-  const run = () => {
-    cancelAnimationFrame(raf.current); const t0 = performance.now();
-    const step = (now: number) => { const e = now - t0; setK(e < 1100 ? e / 1100 : e < 2300 ? 1 : 0); if (e < 2300) raf.current = requestAnimationFrame(step); };
-    raf.current = requestAnimationFrame(step);
-  };
-  const ease = k * k * (3 - 2 * k), running = k > 0;
-  const pegs = play.spots.map((s) => { const [x, y] = s.to ? along(s.x, s.y, s.to, s.via, ease) : [s.x, s.y]; return { num: s.r, name: s.name, lib: s.lib, x, y, to: running ? null : s.to, via: s.via }; });
+  const hasRoutes = hasMotion(play);
+  const running = k > 0;
+  const pegs = pegsAt(play, k, !running);
   const saved = mine.some((m) => m.id === src);
   const save = () => {
     const name = play.name.trim() || "My play";
@@ -37,7 +34,7 @@ export function Playbook() {
   };
   // sharing: the plays marked shared are what players see on FloorCall Live (signed in, by the team page)
   const role = roleOn(t.id), canShare = cloudAvailable() && !!currentUser() && isLinked(t.id) && (role === "owner" || role === "coach");
-  const publish = (list: Play[]) => { if (canShare) rpc("plays_publish", { t: t.id, d: list.filter((p) => p.shared).map((p) => ({ id: p.id, name: p.name, note: p.note, spots: p.spots, ball: p.ball || null })) }).catch((e) => toast(e?.message || "Couldn't update the team's plays. Check your connection.")); };
+  const publish = (list: Play[]) => { if (canShare) rpc("plays_publish", { t: t.id, d: list.filter((p) => p.shared).map((p) => ({ id: p.id, name: p.name, note: p.note, spots: p.spots, ball: p.ball || null, ...(p.flight ? { flight: p.flight } : {}), ...(p.dur ? { dur: p.dur } : {}) })) }).catch((e) => toast(e?.message || "Couldn't update the team's plays. Check your connection.")); };
   const setMine = (list: Play[]) => { patch("teams", t.id, { plays: list }); if (list.some((p) => p.shared) || mine.some((p) => p.shared)) publish(list); };
   // a picture of the play as it's shown (camera angle included) to text the team or drop in a slide
   const picture = async () => {
@@ -50,16 +47,16 @@ export function Playbook() {
   const remove = () => { setMine(mine.filter((m) => m.id !== src)); open(LIBRARY[0]); };
   const cur = mine.find((m) => m.id === src);
   const share = (on: boolean) => { setMine(mine.map((m) => (m.id === src ? { ...m, shared: on } : m))); toast(on ? "Shared. Players see it under Plays on your team's Live page, signed in." : "No longer shared with the team."); };
-  const groups: [PlayKind, Play[]][] = [["mine", mine], ...(["defense", "block", "receive", "attack"] as PlayKind[]).map((g): [PlayKind, Play[]] => [g, LIBRARY.filter((p) => p.kind === g)])];
+  const groups: [PlayKind, Play[]][] = [["mine", mine], ...(["rally", "attack", "receive", "rotation", "defense", "block", "transition"] as PlayKind[]).map((g): [PlayKind, Play[]] => [g, LIBRARY.filter((p) => p.kind === g)])];
 
   return <div className="pb">
     <Card title={play.name + (dirty ? " (edited)" : "")} actions={<Seg value={tool} onChange={setTool} options={[["move", "Move players"], ["route", "Draw routes"]]} label="Tool" />}>
-      <Court3D pegs={pegs} ball={play.ball} tool={tool} label={`${play.name}: ${play.spots.map((s) => s.name).join(", ")}`}
-        onMove={running ? undefined : (i, x, y) => edit((p) => { p.spots[i].x = x; p.spots[i].y = y; })}
-        onRoute={running ? undefined : (i, to, via) => edit((p) => { p.spots[i].to = to; p.spots[i].via = to ? via || null : null; })} />
+      <Court3D pegs={pegs} ball={ballFor(play, k)} tool={tool} label={`${play.name}: ${play.spots.map((s) => s.name).join(", ")}`}
+        onMove={running ? undefined : (i, x, y) => edit((p) => { const s = p.spots[i]; if (s.keys?.length) { const dx = x - s.x, dy = y - s.y; s.keys = s.keys.map(([a, b, t]) => [a + dx, b + dy, t]); } s.x = x; s.y = y; })}
+        onRoute={running ? undefined : (i, to, via) => edit((p) => { const s = p.spots[i]; s.keys = undefined; s.jump = undefined; s.t0 = undefined; s.to = to; s.via = to ? via || null : null; })} />
+      <PlayBar clock={clock} disabled={!hasRoutes} />
       <div className="pb-bar">
-        <button className="btn primary" onClick={run} disabled={!hasRoutes || running}>Run it</button>
-        <button className="btn" onClick={() => edit((p) => p.spots.forEach((s) => { s.to = null; s.via = null; }))} disabled={!hasRoutes}>Clear routes</button>
+        <button className="btn" onClick={() => { clock.reset(); edit((p) => { p.flight = undefined; p.spots.forEach((s) => { s.to = null; s.via = null; s.keys = undefined; s.jump = undefined; s.t0 = undefined; }); }); }} disabled={!hasRoutes}>Clear routes</button>
         <button className="btn" onClick={picture} disabled={running}>Save picture</button>
         <button className="btn" onClick={() => open([...mine, ...LIBRARY].find((p) => p.id === src) || blankPlay())} disabled={!dirty}>Reset</button>
         <span className="pb-gap" />
@@ -70,7 +67,7 @@ export function Playbook() {
       {saved && (canShare ? <label className="pb-share"><input type="checkbox" checked={!!cur?.shared} onChange={(e) => share(e.target.checked)} /> Share with the team on FloorCall Live <span className="muted">(players and families who are signed in)</span></label>
         : <p className="keys pb-share">To share plays with your players, sign in and sync this team (Team → Account).</p>)}
       <textarea className="input pb-note" rows={2} value={play.note} placeholder="Notes for this play: who has tips, what to call, when to use it." onChange={(e) => edit((p) => { p.note = e.target.value; })} aria-label="Notes" />
-      <p className="keys">Dashed arrows show where a player goes; Run it plays the movement. These are the common textbook shapes. Move anyone to match how your team plays it, then save your version.</p>
+      <p className="keys">Dashed arrows show where a player goes; Play runs it, and the slider steps through it at any speed. These are the common textbook shapes. Move anyone to match how your team plays it, then save your version.</p>
     </Card>
     <Card title="Playbook">
       <div className="pb-lib">
@@ -83,3 +80,4 @@ export function Playbook() {
     </Card>
   </div>;
 }
+

@@ -4,7 +4,7 @@
 import { ChangeEvent, PointerEvent as RPointerEvent, useEffect, useRef, useState } from "react";
 import { activePlayers, patch, player, playerName, todayISO, uid } from "../../data/store";
 import type { MotionRep } from "../../data/model";
-import { analyze, Analysis, BONES, heightMeters, inches, PoseFrame, Pt, Skill, SKILLS, View } from "../../motion/mechanics";
+import { analyze, Analysis, BONES, heightMeters, inches, Mark, PoseFrame, Pt, Skill, SKILLS, View } from "../../motion/mechanics";
 import { follow, homography, movement, MFrame, MoveStats } from "../../motion/movement";
 import { PoseSource, readPoses, testSource, videoSource } from "../../motion/pose";
 import { Card, Seg } from "../../ui/kit";
@@ -29,10 +29,11 @@ export function MotionPage() {
   const [dims, setDims] = useState<[number, number]>([16, 9]);
   const [corners, setCorners] = useState<[number, number][]>([]), [tap, setTap] = useState<[number, number] | null>(null), [tapT, setTapT] = useState(0);
   const [saved, setSaved] = useState(false);
+  const [trim, setTrim] = useState<[number, number] | null>(null), [srcFps, setSrcFps] = useState<number | null>(null), [strip, setStrip] = useState<{ id: string; label: string; t: number; img: string }[]>([]);
   const vid = useRef<HTMLVideoElement>(null), stopRef = useRef(false);
   const ps = activePlayers(), p = player(who);
 
-  const reset = () => { setFrames(null); setMframes(null); setRes(null); setMv(null); setTrack(null); setErr(""); setCorners([]); setTap(null); setSaved(false); };
+  const reset = () => { setTrim(null); setSrcFps(null); setStrip([]); setFrames(null); setMframes(null); setRes(null); setMv(null); setTrack(null); setErr(""); setCorners([]); setTap(null); setSaved(false); };
   useEffect(() => () => { if (url) URL.revokeObjectURL(url); }, [url]);
   const pick = (e: ChangeEvent<HTMLInputElement>) => { const f = e.target.files?.[0]; e.target.value = ""; if (!f) return; if (url) URL.revokeObjectURL(url); reset(); setDemo(false); setUrl(URL.createObjectURL(f)); };
   const tryDemo = () => { if (url) URL.revokeObjectURL(url); setUrl(null); reset(); setDemo(true); setDims([3200, 1100]); if (mode === "technique") setSkill(skill === "pass" ? "pass" : "attack"); };
@@ -42,12 +43,19 @@ export function MotionPage() {
     setErr(""); setBusy(0); stopRef.current = false;
     try {
       const src = await source(mode === "move" ? 4 : 1); setDims([src.w, src.h]);
-      const fps = mode === "move" ? 15 : src.duration <= 8 ? 60 : 30;
-      if (mode === "technique" && src.duration > 20) { setErr("That clip is long. Trim it to the one rep (a few seconds) and try again."); setBusy(null); return; }
-      const raw = await readPoses(src, { fps, onProgress: (f) => setBusy(f), stop: () => stopRef.current });
+      const a = trim ? trim[0] : 0, b = trim ? trim[1] : src.duration, span = b - a;
+      const fps = mode === "move" ? 15 : span <= 8 ? 60 : 30;
+      if (mode === "technique" && span > 20) { setErr("That clip is long. Play it to just before the rep and tap Rep starts here, then to just after the landing and tap Rep ends here."); setBusy(null); return; }
+      const raw = await readPoses(src, { fps, start: a, end: b, onProgress: (f) => setBusy(f), stop: () => stopRef.current });
       if (mode === "technique") {
         const fr: PoseFrame[] = raw.map((r) => ({ t: r.t, k: r.poses[0] || [] }));
-        setFrames(fr); setRes(analyze(fr, skill, { heightM: heightMeters(p?.height), view }));
+        // the video's own frame rate shows up as repeated frames when we sample faster than it was filmed
+        const same = (x: (Pt | null)[], y: (Pt | null)[]) => x.length > 0 && x.every((q, j) => { const w = y[j]; return (!q && !w) || (!!q && !!w && Math.abs(q[0] - w[0]) < 0.5 && Math.abs(q[1] - w[1]) < 0.5); });
+        let dup = 0; for (let i = 1; i < fr.length; i++) if (same(fr[i].k, fr[i - 1].k)) dup++;
+        setSrcFps(Math.round((fps * (1 - dup / Math.max(1, fr.length - 1))) / 5) * 5);
+        const an = analyze(fr, skill, { heightM: heightMeters(p?.height), view });
+        setFrames(fr); setRes(an);
+        if (an.ok) setStrip(await phaseStrip(fr, an, demo ? null : vid.current, [src.w, src.h]));
       } else setMframes(raw);
     } catch (e: any) {
       setErr("Couldn't load the body tracking on this device" + (e?.message ? ` (${String(e.message).slice(0, 80)})` : "") + ". Try Chrome or Safari, on Wi-Fi the first time.");
@@ -93,13 +101,13 @@ export function MotionPage() {
             <label className="btn primary mo-file">Choose or film a video<input type="file" accept="video/*" onChange={pick} aria-label="Choose or film a video" /></label>
             <button className="btn" onClick={tryDemo}>Try a sample rep</button>
           </div>
-          {p && !heightMeters(p.height) && mode === "technique" && <p className="small muted">Add {p.first || "her"} height on the Team page so speeds and reach are scaled to her.</p>}
+          {p && !heightMeters(p.height) && mode === "technique" && <p className="small muted">Add {p.first ? p.first + "'s" : "her"} height on the Team page so speeds and reach are scaled to her.</p>}
         </div>
       </Card>
 
       <Card title={mode === "move" && (url || demo) && mframes && (corners.length < 4 || !tap) ? (corners.length < 4 ? `2. Tap the ${["left net corner", "right net corner", "right back corner", "left back corner"][corners.length]}` : "2. Tap the player") : "2. Watch it back"} className="mo-view">
         {!url && !demo ? <p className="empty">Choose a video, or try the sample rep to see how it works.</p> : <>
-          <Viewer url={url} vid={vid} dims={dims} frames={mode === "technique" ? frames : null} mframes={mframes} track={track} res={res}
+          <Viewer url={url} vid={vid} dims={dims} frames={mode === "technique" ? frames : null} mframes={mframes} track={track} res={res} trim={url && !frames && !mframes && busy == null ? { range: trim, set: setTrim } : undefined}
             onTap={mode === "move" && mframes && (corners.length < 4 || !tap) ? (x, y, at) => { if (corners.length < 4) setCorners([...corners, [x, y]]); else { setTapT(at); setTap([x, y]); } } : undefined} corners={corners} tapAt={tap} onDims={setDims} />
           {busy == null && !frames && !mframes && <button className="btn primary" onClick={run}>{mode === "technique" ? "Analyze the rep" : "Find the players"}</button>}
           {busy != null && <div className="mo-busy" role="status"><div className="mo-bar"><i style={{ width: Math.round(busy * 100) + "%" }} /></div><span>{busy === 0 ? "Loading body tracking…" : `Finding the body, frame by frame… ${Math.round(busy * 100)}%`}</span><button className="btn sm ghost" onClick={() => { stopRef.current = true; }}>Stop</button></div>}
@@ -109,16 +117,17 @@ export function MotionPage() {
       </Card>
     </div>
 
-    {mode === "technique" && res && (res.ok ? <Results res={res} prev={prev || null} canSave={!!p} saved={saved} onSave={saveRep} name={p?.first || ""} /> : <p className="banner warn" role="alert">{res.reason}</p>)}
+    {mode === "technique" && res && (res.ok ? <Results res={res} prev={prev || null} canSave={!!p} saved={saved} onSave={saveRep} name={p?.first || ""} fps={srcFps} strip={strip} /> : <p className="banner warn" role="alert">{res.reason}</p>)}
     {mode === "move" && mv && (mv.ok ? <MoveResults mv={mv} canSave={!!p} saved={saved} onSave={saveRep} /> : <p className="banner warn" role="alert">{mv.reason}</p>)}
     {p && (p.motion || []).length > 0 && <History reps={p.motion!} name={playerName(p.id)} />}
   </div>;
 }
 
 /** The video (or the sample athlete) with the skeleton drawn over it, a scrubber and the phase markers. */
-function Viewer({ url, vid, dims, frames, mframes, track, res, onTap, corners, tapAt, onDims }: {
+function Viewer({ url, vid, dims, frames, mframes, track, res, onTap, corners, tapAt, onDims, trim }: {
   url: string | null; vid: { current: HTMLVideoElement | null }; dims: [number, number]; frames: PoseFrame[] | null; mframes: MFrame[] | null; track: ((Pt | null)[] | null)[] | null; res: Analysis | null;
   onTap?: (x: number, y: number, t: number) => void; corners: [number, number][]; tapAt: [number, number] | null; onDims: (d: [number, number]) => void;
+  trim?: { range: [number, number] | null; set: (r: [number, number] | null) => void };
 }) {
   const cv = useRef<HTMLCanvasElement>(null), [t, setT] = useState(0), [play, setPlay] = useState(false), [slow, setSlow] = useState(true);
   const dur = frames?.length ? frames[frames.length - 1].t : mframes?.length ? mframes[mframes.length - 1].t : vid.current?.duration || 0;
@@ -133,19 +142,8 @@ function Viewer({ url, vid, dims, frames, mframes, track, res, onTap, corners, t
     const k = Math.min(c.width / dims[0], c.height / dims[1]), ox = (c.width - dims[0] * k) / 2, oy = (c.height - dims[1] * k) / 2;
     x.setTransform(k, 0, 0, k, ox, oy);
     const lw = 3.2 * dpr / k;
-    const skel = (pts: (Pt | null)[], main: boolean) => {
-      x.lineCap = "round"; x.lineJoin = "round";
-      for (const [a, b] of BONES) {
-        const p = pts[a], q = pts[b]; if (!p || !q || (p[2] ?? 1) < 0.3 || (q[2] ?? 1) < 0.3) continue;
-        const hot = main && hand.includes(a) && hand.includes(b);
-        x.strokeStyle = main ? (hot ? "#FFC23D" : "#9BD3FF") : "rgba(255,255,255,.35)"; x.lineWidth = main ? lw * (hot ? 1.3 : 1) : lw * 0.6;
-        x.shadowColor = hot ? "#FFC23D" : "#4F8FF0"; x.shadowBlur = main ? 14 * dpr : 0;
-        x.beginPath(); x.moveTo(p[0], p[1]); x.lineTo(q[0], q[1]); x.stroke();
-      }
-      x.shadowBlur = 0;
-      if (main) for (const j of [0, 11, 12, 13, 14, 15, 16, 23, 24, 25, 26, 27, 28]) { const p = pts[j]; if (!p || (p[2] ?? 1) < 0.3) continue; x.fillStyle = "#fff"; x.beginPath(); x.arc(p[0], p[1], lw * 0.9, 0, 7); x.fill(); }
-    };
-    if (frames) { const i = near(frames, at); if (i >= 0) skel(frames[i].k, true); }
+    const skel = (pts: (Pt | null)[], main: boolean) => drawSkeleton(x, pts, main, hand, lw);
+    if (frames) { const i = near(frames, at); if (i >= 0) { skel(frames[i].k, true); for (const m of res?.marks || []) if (Math.abs(m.i - i) <= 1) drawAngle(x, frames[m.i].k, m, lw); } }
     if (mframes) { const i = near(mframes, at); if (i >= 0) { const me = track?.[i]; for (const k of mframes[i].poses) skel(k, k === me); } }
     // corner and player taps
     x.font = `700 ${14 * dpr / k}px sans-serif`;
@@ -177,7 +175,7 @@ function Viewer({ url, vid, dims, frames, mframes, track, res, onTap, corners, t
       {url && <video ref={vid} src={url} playsInline muted preload="auto" onLoadedMetadata={(e) => onDims([e.currentTarget.videoWidth || 16, e.currentTarget.videoHeight || 9])} onEnded={() => setPlay(false)} />}
       <canvas ref={cv} onPointerDown={tapIt} className={onTap ? "tapping" : ""} aria-label={onTap ? "Tap on the video" : "Body tracking"} />
     </div>
-    {(frames || mframes) && <>
+    {(frames || mframes || trim) && <>
       <div className="mo-scrub">
         <button className="btn sm" onClick={() => setPlay(!play)} aria-label={play ? "Pause" : "Play"}>{play ? "Pause" : "Play"}</button>
         <button className="btn sm ghost" onClick={() => step(-1)} aria-label="Back one frame">‹</button>
@@ -185,6 +183,12 @@ function Viewer({ url, vid, dims, frames, mframes, track, res, onTap, corners, t
         <button className="btn sm ghost" onClick={() => step(1)} aria-label="Forward one frame">›</button>
         <button className="btn sm ghost" aria-pressed={slow} onClick={() => setSlow(!slow)}>Slow</button>
       </div>
+      {trim && <div className="mo-trim">
+        <button className="btn sm" onClick={() => trim.set([t, Math.max(t + 0.5, trim.range?.[1] ?? dur)])}>Rep starts here</button>
+        <button className="btn sm" onClick={() => trim.set([Math.min(trim.range?.[0] ?? 0, Math.max(0, t - 0.5)), t])}>Rep ends here</button>
+        <span className="small muted">{trim.range ? `Analyzing ${trim.range[0].toFixed(1)}–${trim.range[1].toFixed(1)} s` : "Long clip? Mark where the rep starts and ends."}</span>
+        {trim.range && <button className="linkish small" onClick={() => trim.set(null)}>Use the whole clip</button>}
+      </div>}
       {res?.ok && <>
         <div className="mo-ticks" aria-hidden="true">{res.phases.map((ph) => <i key={ph.id} style={{ left: `${(100 * ph.t) / (dur || 1)}%` }} />)}</div>
         <div className="mo-phases" role="group" aria-label="Jump to a phase">{res.phases.map((ph) => <button key={ph.id} className="mo-ph" aria-pressed={Math.abs(ph.t - t) < 0.02} onClick={() => { setPlay(false); seekTo(ph.t); }}>{ph.label}</button>)}</div>
@@ -193,9 +197,59 @@ function Viewer({ url, vid, dims, frames, mframes, track, res, onTap, corners, t
   </div>;
 }
 
+/** A picture of each phase: the video frame (when there is one) with the skeleton and the measured angles on it. */
+async function phaseStrip(fr: PoseFrame[], an: Analysis, v: HTMLVideoElement | null, dims: [number, number]) {
+  const out: { id: string; label: string; t: number; img: string }[] = [];
+  const hand = an.hand === "L" ? [11, 13, 15] : [12, 14, 16];
+  for (const ph of an.phases) {
+    const c = document.createElement("canvas"); c.width = 300; c.height = 400; const x = c.getContext("2d"); if (!x) break;
+    x.fillStyle = "#0A111D"; x.fillRect(0, 0, c.width, c.height);
+    // frame the player: crop around her body so small players still read
+    const k = fr[ph.i].k.filter((p): p is Pt => !!p && (p[2] ?? 1) >= 0.3);
+    if (!k.length) continue;
+    let x0 = Math.min(...k.map((p) => p[0])), x1 = Math.max(...k.map((p) => p[0])), y0 = Math.min(...k.map((p) => p[1])), y1 = Math.max(...k.map((p) => p[1]));
+    const pad = Math.max(x1 - x0, y1 - y0) * 0.35; x0 -= pad; x1 += pad; y0 -= pad; y1 += pad;
+    const sc = Math.min(c.width / (x1 - x0), c.height / (y1 - y0)), ox = (c.width - (x1 - x0) * sc) / 2 - x0 * sc, oy = (c.height - (y1 - y0) * sc) / 2 - y0 * sc;
+    if (v) { await new Promise<void>((r) => { const on = () => { v.removeEventListener("seeked", on); r(); }; v.addEventListener("seeked", on); v.currentTime = ph.t; }); x.drawImage(v, ox, oy, dims[0] * sc, dims[1] * sc); }
+    x.setTransform(sc, 0, 0, sc, ox, oy);
+    const lw = 3 / sc;
+    drawSkeleton(x, fr[ph.i].k, true, hand, lw);
+    for (const m of an.marks || []) if (m.phase === ph.id) drawAngle(x, fr[m.i].k, m, lw);
+    try { out.push({ id: ph.id, label: ph.label, t: ph.t, img: c.toDataURL("image/jpeg", 0.82) }); } catch { /* a tainted frame can't be saved */ }
+  }
+  if (v) v.currentTime = 0;
+  return out;
+}
+
+/** Bones over the video: ours in blue with the hitting arm in yellow, other players faint. lw is the line width in video pixels. */
+function drawSkeleton(x: CanvasRenderingContext2D, pts: (Pt | null)[], main: boolean, hand: number[], lw: number) {
+  x.lineCap = "round"; x.lineJoin = "round";
+  for (const [a, b] of BONES) {
+    const p = pts[a], q = pts[b]; if (!p || !q || (p[2] ?? 1) < 0.3 || (q[2] ?? 1) < 0.3) continue;
+    const hot = main && hand.includes(a) && hand.includes(b);
+    x.strokeStyle = "rgba(0,0,0,.55)"; x.lineWidth = (main ? lw * (hot ? 1.3 : 1) : lw * 0.6) + lw * 0.8;
+    x.beginPath(); x.moveTo(p[0], p[1]); x.lineTo(q[0], q[1]); x.stroke();
+    x.strokeStyle = main ? (hot ? "#FFC72C" : "#7DB4FF") : "rgba(255,255,255,.35)"; x.lineWidth = main ? lw * (hot ? 1.3 : 1) : lw * 0.6;
+    x.beginPath(); x.moveTo(p[0], p[1]); x.lineTo(q[0], q[1]); x.stroke();
+  }
+  if (main) for (const j of [0, 11, 12, 13, 14, 15, 16, 23, 24, 25, 26, 27, 28]) { const p = pts[j]; if (!p || (p[2] ?? 1) < 0.3) continue; x.fillStyle = "#fff"; x.beginPath(); x.arc(p[0], p[1], lw * 0.9, 0, 7); x.fill(); }
+}
+/** The measured angle at a joint: an arc between the two bones and the number of degrees. */
+function drawAngle(x: CanvasRenderingContext2D, pts: (Pt | null)[], m: Mark, lw: number) {
+  const a = pts[m.pts[0]], b = pts[m.pts[1]], c = pts[m.pts[2]]; if (!a || !b || !c) return;
+  const r = Math.max(lw * 9, Math.min(Math.hypot(a[0] - b[0], a[1] - b[1]), Math.hypot(c[0] - b[0], c[1] - b[1])) * 0.35);
+  let a1 = Math.atan2(a[1] - b[1], a[0] - b[0]), a2 = Math.atan2(c[1] - b[1], c[0] - b[0]); let d = a2 - a1; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI;
+  x.save(); x.fillStyle = "rgba(255,199,44,.22)"; x.strokeStyle = "#FFC72C"; x.lineWidth = lw * 0.7;
+  x.beginPath(); x.moveTo(b[0], b[1]); x.arc(b[0], b[1], r, a1, a1 + d, d < 0); x.closePath(); x.fill(); x.stroke();
+  const mid = a1 + d / 2, tx = b[0] + Math.cos(mid) * (r + lw * 7), ty = b[1] + Math.sin(mid) * (r + lw * 7);
+  x.font = `800 ${lw * 5.5}px Archivo, sans-serif`; x.textAlign = "center"; x.textBaseline = "middle";
+  x.lineWidth = lw * 1.4; x.strokeStyle = "#0A111D"; x.strokeText(m.deg + "°", tx, ty); x.fillStyle = "#FFC72C"; x.fillText(m.deg + "°", tx, ty);
+  x.restore();
+}
+
 const STATUS: Record<string, string> = { good: "Good", ok: "Close", work: "Work on it", info: "" };
 
-function Results({ res, prev, canSave, saved, onSave, name }: { res: Analysis; prev: MotionRep | null; canSave: boolean; saved: boolean; onSave: () => void; name: string }) {
+function Results({ res, prev, canSave, saved, onSave, name, fps, strip }: { res: Analysis; prev: MotionRep | null; canSave: boolean; saved: boolean; onSave: () => void; name: string; fps: number | null; strip: { id: string; label: string; t: number; img: string }[] }) {
   const graded = res.metrics.filter((m) => m.status !== "info"), info = res.metrics.filter((m) => m.status === "info" && m.value != null);
   const delta = (id: string, v: number | null) => { const pv = prev?.m[id]; if (pv == null || v == null) return null; const d = v - pv; return Math.abs(d) < 1e-6 ? null : d; };
   return <div className="mo-results">
@@ -206,6 +260,7 @@ function Results({ res, prev, canSave, saved, onSave, name }: { res: Analysis; p
       {res.cues.length > 0 && <div className="mo-fix"><h3>Fix first</h3><ol>{res.cues.map((c, i) => <li key={i}>{c}</li>)}</ol></div>}
       {res.cues.length === 0 && <div className="mo-fix"><h3>Clean rep</h3><p className="small">Everything measured is in range. Save it as a reference to compare later reps against.</p></div>}
     </div>
+    {strip.length > 0 && <div className="mo-strip" role="list" aria-label="The rep, phase by phase">{strip.map((f) => <figure key={f.id} role="listitem"><img src={f.img} alt={`${f.label} at ${f.t.toFixed(2)} s`} /><figcaption><b>{f.label}</b><span>{f.t.toFixed(2)} s</span></figcaption></figure>)}</div>}
     <div className="mo-metrics">{graded.map((m) => <div key={m.id} className={"mo-m " + m.status}>
       <div className="mo-m-hd"><span>{m.label}</span><i>{STATUS[m.status]}</i></div>
       <b>{m.text}</b>
@@ -214,6 +269,7 @@ function Results({ res, prev, canSave, saved, onSave, name }: { res: Analysis; p
     </div>)}</div>
     {info.length > 0 && <div className="mo-info">{info.filter((m) => m.id !== "jump").map((m) => <div key={m.id}><span className="small muted">{m.label}</span><b>{m.text}</b><span className="small muted">{m.cue}</span></div>)}</div>}
     <div className="row">{canSave ? <button className="btn primary" disabled={saved} onClick={onSave}>{saved ? `Saved to ${name || "her"} history` : `Save to ${name || "the player"}'s history`}</button> : <span className="small muted">Pick a player above to save this rep and track it over time.</span>}</div>
+    {fps != null && fps < 50 && <p className="banner mo-fps">This clip was filmed at about {fps} frames a second, so jump height is good to about {fps <= 30 ? 2 : 1} inches and fast arms blur. Filming in slow motion (120 or 240) sharpens every number.</p>}
     <p className="keys">Measured from the video with a body-tracking model, {res.view === "side" ? "side view" : "front view"}, {res.hand === "L" ? "left" : "right"} hand. Jump height comes from hang time; speeds and reach are scaled from the player's height. Use it to compare reps and track progress, alongside your own eye.</p>
   </div>;
 }
@@ -227,9 +283,8 @@ function MoveResults({ mv, canSave, saved, onSave }: { mv: MoveStats; canSave: b
       <div className="mo-big"><b>{mv.top.toFixed(1)}<small> m/s</small></b><span>Top speed · {(mv.top * 2.237).toFixed(1)} mph</span></div>
       <div className="mo-big"><b>{mv.jumps.length}</b><span>Jumps{best != null ? ` · highest ${inches(best)} in` : ""}</span></div>
       <svg className="mo-path" viewBox="-10 -10 200 200" role="img" aria-label="Where she moved on the half court">
-        <defs><linearGradient id="mo-pg" x1="0" x2="1"><stop offset="0" stopColor="#4F8FF0" /><stop offset="1" stopColor="#9BD3FF" /></linearGradient></defs>
-        <rect x={0} y={0} width={180} height={180} className="mo-court" /><line x1={0} y1={60} x2={180} y2={60} className="mo-line" /><line x1={-6} y1={0} x2={186} y2={0} className="mo-net" />
-        {d && <path d={d} className="mo-trail" stroke="url(#mo-pg)" />}
+                <rect x={0} y={0} width={180} height={180} className="mo-court" /><line x1={0} y1={60} x2={180} y2={60} className="mo-line" /><line x1={-6} y1={0} x2={186} y2={0} className="mo-net" />
+        {d && <path d={d} className="mo-trail" stroke="#FFC72C" />}
       </svg>
     </div>
     <div className="row">{canSave ? <button className="btn primary" disabled={saved} onClick={onSave}>{saved ? "Saved" : "Save to her history"}</button> : <span className="small muted">Pick a player above to save this and track it over time.</span>}</div>

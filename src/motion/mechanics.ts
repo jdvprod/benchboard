@@ -16,8 +16,10 @@ export const SKILLS: [Skill, string][] = [["attack", "Attack"], ["serve", "Serve
 
 export interface Metric { id: string; label: string; value: number | null; text: string; target: string; status: Status; cue: string }
 export interface Phase { id: string; label: string; i: number; t: number }
+/** An angle to draw on the frame: the joint (three landmarks, angle at the middle one) at a phase. */
+export interface Mark { phase: string; i: number; pts: [number, number, number]; deg: number }
 export interface Analysis {
-  ok: boolean; reason?: string; skill: Skill; view: View;
+  ok: boolean; reason?: string; skill: Skill; view: View; marks?: Mark[];
   phases: Phase[]; metrics: Metric[]; score: number | null;
   hand: "L" | "R"; jump: number | null; flight: number | null; scale: number; cues: string[];
 }
@@ -246,8 +248,19 @@ export function analyze(raw: PoseFrame[], skill: Skill, opt: { heightM?: number 
     }
   }
   phases.sort((a, b) => a.i - b.i);
+  // the angles behind the numbers, to draw on the frame at each phase
+  const marks: Mark[] = [];
+  const mk = (phase: string, i: number | undefined, pts: [number, number, number]) => { if (i == null) return; const d = angle(at(i, pts[0]), at(i, pts[1]), at(i, pts[2])); if (d != null) marks.push({ phase, i, pts, deg: Math.round(d) }); };
+  const kneeSide = (i: number): [number, number, number] => { const a = angle(at(i, L.lHip), at(i, L.lKn), at(i, L.lAn)), b = angle(at(i, L.rHip), at(i, L.rKn), at(i, L.rAn)); return a != null && (b == null || a <= b) ? [L.lHip, L.lKn, L.lAn] : [L.rHip, L.rKn, L.rAn]; };
+  const pI = (id: string) => phases.find((x) => x.id === id)?.i;
+  const elbow: [number, number, number] = [S.sh, S.el, S.wr];
+  for (const id of ["plant"]) { const i = pI(id); if (i != null) mk(id, i, kneeSide(i)); }
+  if (skill === "attack" || skill === "serve") mk("contact", pI("contact"), elbow);
+  if (skill === "set") { const i = pI("contact"); mk("contact", i, [L.lSh, L.lEl, L.lWr]); mk("contact", i, [L.rSh, L.rEl, L.rWr]); }
+  if (skill === "pass") { const i = pI("contact"); if (i != null) { mk("contact", i, kneeSide(i)); mk("contact", i, hand === "L" ? [L.lSh, L.lEl, L.lWr] : [L.rSh, L.rEl, L.rWr]); } }
+  if (landing != null) { const after = range(landing, landing + secs(0.35)), i = argBy(after, (x) => knee(x) ?? NaN, "min"); if (i != null) { mk("landing", i, kneeSide(i)); const lp = phases.find((x) => x.id === "landing"); if (lp) { lp.i = i; lp.t = T[i]; } } }
   const graded = metrics.filter((m) => m.status !== "info");
   const score = graded.length ? Math.round((100 * graded.reduce((s, m) => s + (m.status === "good" ? 1 : m.status === "ok" ? 0.55 : 0), 0)) / graded.length) : null;
   const cues = [...graded.filter((m) => m.status === "work"), ...graded.filter((m) => m.status === "ok")].slice(0, 3).map((m) => m.cue);
-  return { ok: true, skill, view, phases, metrics, score, hand, jump, flight, scale, cues };
+  return { ok: true, skill, view, phases, metrics, score, hand, jump, flight, scale, cues, marks };
 }
