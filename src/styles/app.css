@@ -1262,3 +1262,62 @@ body.nav-mini .sm-btn span{display:none}
 .gr-chart g:focus{outline:none}.gr-chart g:focus-visible rect{stroke:var(--ink);stroke-width:2}
 .gr-tip{position:absolute;top:0;right:0;background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:6px 10px;font-size:13px;box-shadow:0 2px 8px rgba(0,0,0,.08)}
 .gr-t td{white-space:nowrap}
+
+/* ================= 2026 look: dark glow, glass and motion (approved redesign) =================
+   Space Grotesk for headings and numbers, Inter for text. Dark is the default; light stays available in Settings.
+   Every animation here is short, runs once on mount or on touch, and turns off with "reduce motion". */
+:root{--display:"Space Grotesk","Arial Narrow",system-ui,sans-serif;--body:"Inter","Segoe UI",system-ui,-apple-system,sans-serif;
+  --grad:linear-gradient(135deg,#2670A5,#1A5285);--glow:0 10px 28px -12px rgba(38,112,165,.55);--ease:cubic-bezier(.2,.7,.2,1)}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#05060A;--surface:#0C1018;--surface-2:#121722;--ink:#F2F5F8;--muted:#9AA6B4;--line:#1D2430;
+  --us:#9BD3FF;--us-soft:#0F2236;--them:#A9B3BF;--them-soft:#171C25;--good:#9BD3FF;--accent:#9BD3FF;--accent-ink:#05060A;
+  --bar:#05060A;--bar-2:#121722;--bar-line:#1D2430;--bar-muted:#8F9BAA;--us-bright:#9BD3FF;
+  --grad:linear-gradient(135deg,#9BD3FF,#4F8FF0);--glow:0 10px 30px -10px rgba(108,172,228,.75);--shadow:0 1px 2px rgba(0,0,0,.6)}}
+:root[data-theme="dark"]{
+  --bg:#05060A;--surface:#0C1018;--surface-2:#121722;--ink:#F2F5F8;--muted:#9AA6B4;--line:#1D2430;
+  --us:#9BD3FF;--us-soft:#0F2236;--them:#A9B3BF;--them-soft:#171C25;--good:#9BD3FF;--accent:#9BD3FF;--accent-ink:#05060A;
+  --bar:#05060A;--bar-2:#121722;--bar-line:#1D2430;--bar-muted:#8F9BAA;--us-bright:#9BD3FF;
+  --grad:linear-gradient(135deg,#9BD3FF,#4F8FF0);--glow:0 10px 30px -10px rgba(108,172,228,.75);--shadow:0 1px 2px rgba(0,0,0,.6)}
+:root[data-theme="dark"] body,:root:not([data-theme="light"]) body{font-feature-settings:"cv11","ss01"}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]) body{background:radial-gradient(1100px 520px at 70% -120px,rgba(79,143,240,.16),transparent 70%) fixed,var(--bg)}}
+:root[data-theme="dark"] body{background:radial-gradient(1100px 520px at 70% -120px,rgba(79,143,240,.16),transparent 70%) fixed,var(--bg)}
+h1{font-weight:700;letter-spacing:-.02em}
+.card,.kpi{border-radius:18px}
+.btn{border-radius:12px;transition:transform .12s ease,box-shadow .2s ease,background .2s ease,border-color .2s ease}
+.btn.sm{border-radius:10px}
+.btn:active:not(:disabled){transform:scale(.97)}
+.btn.primary{background-color:var(--accent);background-image:var(--grad);border-color:transparent;box-shadow:var(--glow);font-weight:700}
+.btn.primary:hover:not(:disabled){box-shadow:0 14px 36px -10px rgba(108,172,228,.9)}
+.seg{border-radius:12px}.pick button{border-radius:10px;transition:transform .12s ease,background .2s ease}
+.pick button:active{transform:scale(.97)}
+.seg button[aria-pressed="true"],.pick button[aria-pressed="true"],.btn[aria-pressed="true"]{background-color:var(--accent);background-image:var(--grad);border-color:transparent;color:var(--accent-ink)}
+.nav .tab{border-radius:12px;transition:background .2s ease,color .2s ease}
+.nav .tab[aria-current="page"]{box-shadow:none;background:linear-gradient(135deg,rgba(155,211,255,.18),rgba(79,143,240,.12));color:#fff}
+.nav .tab[aria-current="page"] svg{stroke:var(--us-bright)}
+@keyframes fcRise{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+@keyframes fcPop{0%{transform:scale(1)}35%{transform:scale(1.16)}100%{transform:scale(1)}}
+@keyframes fcSlideIn{from{opacity:0;transform:translateY(-8px)}to{opacity:1;transform:none}}
+.page > .card,.page > * > .card,.page .kpis > .kpi{animation:fcRise .38s var(--ease) both}
+.page > .card:nth-child(2),.page > * > .card:nth-child(2){animation-delay:.04s}
+.page > .card:nth-child(3),.page > * > .card:nth-child(3){animation-delay:.08s}
+.page > .card:nth-child(n+4),.page > * > .card:nth-child(n+4){animation-delay:.12s}
+.fc-pop{animation:fcPop .42s ease}
+@media (hover:hover){.card.clickable:hover,a.card:hover{transform:translateY(-2px);border-color:color-mix(in srgb,var(--us) 45%,var(--line));transition:transform .25s var(--ease),border-color .25s}}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.001ms!important;animation-delay:0s!important;transition-duration:.001ms!important}}
+/* the tracker: glass scoreboard with glowing numbers that pop, glowing selection, buttons that press */
+.board{background:rgba(5,6,10,.78);-webkit-backdrop-filter:blur(16px) saturate(160%);backdrop-filter:blur(16px) saturate(160%);border-bottom:1px solid var(--bar-line)}
+.board .side.us .pts{color:var(--us-bright);text-shadow:0 0 30px rgba(108,172,228,.45)}
+.pts .fc-pop{display:inline-block}
+.board .chip{border-radius:12px}
+.pl{border-radius:16px;transition:transform .12s ease,background .2s ease,box-shadow .2s ease,border-color .2s ease}
+.pl:active{transform:scale(.95)}
+.pl[aria-pressed="true"]{background-color:var(--accent);background-image:var(--grad);border-color:transparent;box-shadow:var(--glow)}
+.act{border-radius:14px;transition:transform .12s ease,background .2s ease,box-shadow .2s ease}
+.act:active{transform:scale(.95)}
+.act.us{background:color-mix(in srgb,var(--us) 14%,var(--surface));border-color:color-mix(in srgb,var(--us) 40%,var(--line))}
+.act.us:hover:not([aria-disabled="true"]){box-shadow:0 8px 22px -12px rgba(108,172,228,.8);filter:none}
+.toast{border-radius:16px;background:rgba(20,26,38,.92);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);border:1px solid rgba(155,211,255,.3);box-shadow:0 16px 40px -14px rgba(0,0,0,.6);animation:fcToast .35s var(--ease) both}
+@keyframes fcToast{from{opacity:0;transform:translate(-50%,14px) scale(.97)}to{opacity:1;transform:translate(-50%,0)}}
+.libslot{border-radius:14px}
+@media (max-width:760px){.actsheet{border-radius:24px 24px 0 0;border-top-color:rgba(155,211,255,.3);animation:fcSheet .32s var(--ease) both}}
+@keyframes fcSheet{from{transform:translateY(40px);opacity:.4}to{transform:none;opacity:1}}

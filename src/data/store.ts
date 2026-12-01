@@ -44,8 +44,8 @@ export const isMine = (id: string) => id.startsWith(DEVICE + "-");
 /* ---------- prefs (per device) ---------- */
 function loadPrefs(): Prefs {
   // Light or dark only (light to start). The sidebar starts folded each time the app opens.
-  try { const p = Object.assign({ theme: "light", size: "normal", teamId: null }, JSON.parse(localStorage.getItem("bs-prefs") || "{}")); if (p.theme !== "dark") p.theme = "light"; p.navMini = true; return p; }
-  catch { return { theme: "light", size: "normal", teamId: null, navMini: true }; }
+  try { const p = Object.assign({ theme: "dark", size: "normal", teamId: null }, JSON.parse(localStorage.getItem("bs-prefs") || "{}")); if (p.theme !== "light") p.theme = "dark"; p.navMini = true; return p; }
+  catch { return { theme: "dark", size: "normal", teamId: null, navMini: true }; }
 }
 export function setPrefs(p: Partial<Prefs>) {
   state.prefs = { ...state.prefs, ...p };

@@ -25,7 +25,7 @@ export function GameScore({ R, us, them, live: liveMatch, server, unit = "Set", 
     return <div className={`gs-row ${side}${won ? " won" : ""}`}>
       <span className="gs-nm">{withLogos && <TeamLogo src={logos![side]} name={name} size={30} className="gs-logo" />}<span className="gs-tn">{name}</span>{serving === side && <span className="gs-srv" title={tr("Serving")} aria-label={tr("serving")}>●</span>}</span>
       <span className="gs-sets" aria-label={`${unit}s`}>{sets.map((s) => <span key={s.n} className={(s.winner === side ? "w" : "") + (s === c && !over && !c.over ? " cur" : "")}>{s === c && !over && !c.over ? "" : s[side]}</span>)}</span>
-      <span className="gs-big" aria-label={between ? (unit === "Set" ? tr("Sets won") : `${unit}s won`) : tr("Points this set")}>{big}</span>
+      <span key={String(big)} className="gs-big fc-pop" aria-label={between ? (unit === "Set" ? tr("Sets won") : `${unit}s won`) : tr("Points this set")}>{big}</span>
     </div>;
   };
   return <section className="gs" aria-label={tr("Score")}>

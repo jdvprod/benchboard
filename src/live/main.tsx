@@ -45,7 +45,7 @@ function Shell({ team, children, home }: { team?: string; children: any; home?: 
 
 function TeamRoute({ code, rest }: { code: string; rest: string[] }) {
   const { d, err, got } = useSeason(code); useTick();
-  useEffect(() => { if (d?.team) { document.title = `${d.team.name} · FloorCall Live`; if (d.team.color) applyTheme(d.team.color, "system", "normal", null); } }, [d?.team?.name, d?.team?.color]);
+  useEffect(() => { if (d?.team) { document.title = `${d.team.name} · FloorCall Live`; if (d.team.color) applyTheme(d.team.color, "system", "normal", "dark"); } }, [d?.team?.name, d?.team?.color]);
   useWakeLock(!!d?.matches.some((m) => m.status === "live") && rest[0] === "m");
   useEffect(() => { if (d?.team) rememberTeam({ code, name: d.team.name, logo: d.team.logo || null }); }, [code, d?.team?.name, d?.team?.logo]);
   if (!d) return <Shell><p className="lv-empty">{err || tr("Loading…")}</p></Shell>;
@@ -55,7 +55,7 @@ function TeamRoute({ code, rest }: { code: string; rest: string[] }) {
 
 function GameRoute({ code }: { code: string }) {
   const { d, err, got } = useWatch(code); useTick();
-  useEffect(() => { if (d?.team) { document.title = `${d.team.name} vs ${d.match.opp} · FloorCall Live`; if (d.team.color) applyTheme(d.team.color, "system", "normal", null); } }, [d?.team?.name, d?.match?.opp]);
+  useEffect(() => { if (d?.team) { document.title = `${d.team.name} vs ${d.match.opp} · FloorCall Live`; if (d.team.color) applyTheme(d.team.color, "system", "normal", "dark"); } }, [d?.team?.name, d?.match?.opp]);
   useWakeLock(d?.match?.status === "live");
   if (!d) return <Shell><p className="lv-empty">{err || tr("Loading the game…")}</p></Shell>;
   const g: Game = { m: d.match, R: replayOf(d.match, d.logs || []) };

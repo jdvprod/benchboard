@@ -1529,7 +1529,7 @@ const scenarios = {
     await go(p, "team"); await p.getByRole("button", { name: "Paste list" }).click(); await p.locator("textarea").first().fill(["4 Jordan Lee OH", "7 Maya Chen OH", "9 Riley Brooks MB", "11 Ava Ramirez S", "12 Zoe Grant OPP", "14 Kenzie Park OH"].join("\n")); await p.getByRole("button", { name: "Add players", exact: true }).click(); await p.waitForTimeout(300);
     // the app opens on Home with the sidebar folded, in the light theme
     await p.goto(U); await p.waitForTimeout(600);
-    ok("the app opens on Home, sidebar folded, light theme", (await p.locator(".hm-head, .home").count()) > 0 && await p.evaluate(() => document.body.classList.contains("nav-mini") && document.documentElement.getAttribute("data-theme") === "light"));
+    ok("the app opens on Home, sidebar folded, dark theme", (await p.locator(".hm-head, .home").count()) > 0 && await p.evaluate(() => document.body.classList.contains("nav-mini") && document.documentElement.getAttribute("data-theme") === "dark"));
     await go(p, "track"); await p.getByPlaceholder("e.g. Buchanan").fill("Modes Prep"); await p.getByRole("button", { name: "Start · we serve first" }).click(); await p.waitForTimeout(300);
     ok("full stats has every button", (await p.locator(".pad .act", { hasText: "Tool" }).count()) === 1);
     await p.locator("button.ctrl", { hasText: /^Tracking/ }).click(); await p.getByRole("button", { name: /^Basic stats/ }).click(); await p.getByRole("button", { name: "Done", exact: true }).click(); await p.waitForTimeout(200);
@@ -2423,7 +2423,7 @@ Match 4  11:00 AM  Legacy 16 Red (SC)  vs  SCVC 16 Black (SC)  W: Mavericks 16-1
     const libText = await A.locator(".page").innerText();
     ok("opening the link adds the drill to the drill library", A.url().endsWith("#/practice") && (await A.locator(".toast").innerText()).includes("Added") && libText.includes(drillName));
     await A.goto(U + hash.replace("#/practice", "#/home")); await A.goto(U + hash); await A.waitForTimeout(700);
-    ok("opening it again doesn't add it twice", (await A.locator(".toast").innerText()).includes("already"));
+    ok("opening it again doesn't add it twice", await A.locator(".toast", { hasText: "already" }).first().waitFor({ timeout: 4000 }).then(() => true, () => false));
     if (process.env.SHOTS) { const d = await newPage(browser, { size: { width: 1280, height: 900 } }); await d.goto(U + "academy/#/coaches"); await d.waitForTimeout(400); await d.screenshot({ path: path.join(process.env.SHOTS, "ac-home-desk.png"), fullPage: true });
       await d.goto(U + "academy/#/players/hitting"); await d.waitForTimeout(400); await d.screenshot({ path: path.join(process.env.SHOTS, "ac-skill-desk.png"), fullPage: true }); await d.context().close(); }
     ok("no errors on the academy site", !p.errors.length && !A.errors.length, [...p.errors, ...A.errors].slice(0, 3).join("; "));
