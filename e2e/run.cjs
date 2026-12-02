@@ -1907,9 +1907,14 @@ const scenarios = {
     await p.locator(".mo-results").waitFor({ timeout: 20000 });
     const jump = +(/(\d+)/.exec(await p.locator(".mo-big b").first().innerText()) || [])[1];
     ok("motion: jump height from hang time (about 18 in for 0.6 s)", jump >= 16 && jump <= 20, String(jump));
-    ok("motion: a mechanics score and graded checks", /\d+/.test(await p.locator(".mo-score b").innerText()) && (await p.locator(".mo-m").count()) >= 7);
+    ok("motion: a mechanics score and graded checks", /\d+/.test(await p.locator(".mo-score b").innerText()) && (await p.locator(".mo-checks li").count()) >= 18);
     const phases = await p.locator(".mo-ph").allInnerTexts();
-    ok("motion: the phases in order", phases.join(",") === "Plant,Takeoff,Peak,Contact,Landing", phases.join(","));
+    ok("motion: the phases of a spike in order", phases.join(",") === "Arms back,Takeoff,Bow and arrow,Contact,Snap,Landing", phases.join(","));
+    await p.locator(".mo-compare .mo-phase img").first().waitFor({ timeout: 8000 }).catch(() => {});
+    ok("motion: her swing next to the model, phase by phase", (await p.locator(".mo-compare .mo-phase").count()) === 6 && (await p.locator(".mo-compare .mo-pics img").count()) >= 10);
+    { const t = await p.locator(".mo-compare").innerText(); ok("motion: the sample's flaws are caught (arms back, elbow, snap)", /Both arms back and low at the plant\s*No/.test(t) && /Level with the shoulder|Below the shoulder/.test(t) && /Wrist snap over the ball\s*\d+° of snap/.test(t) && (await p.locator(".mo-phase.work, .mo-phase.ok").count()) >= 3, t.slice(0, 400)); }
+    ok("motion: names the arm swing style", /Bow and arrow, low/.test(await p.locator(".mo-style").innerText()));
+    ok("motion: the model swing can be drawn over hers", (await p.getByRole("button", { name: "Model", exact: true }).getAttribute("aria-pressed")) === "true");
     await p.getByRole("button", { name: "Contact", exact: true }).click(); await p.waitForTimeout(200);
     ok("motion: tapping a phase jumps there", (await p.getByRole("button", { name: "Contact", exact: true }).getAttribute("aria-pressed")) === "true");
     { const cx = await contrast(p); ok("motion: results have enough contrast", !cx.length, cx.slice(0, 3).join(" | ")); }

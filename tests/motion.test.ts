@@ -16,8 +16,7 @@ test("jump height comes from hang time, at 30 and 60 fps", () => {
 
 test("an attack gets its phases in order and graded mechanics", () => {
   const a = analyze(synthAttack({ fps: 60, speed: 3.6 }), "attack", { heightM: 1.7 });
-  assert.deepEqual(a.phases.map((p) => p.id), ["plant", "takeoff", "peak", "contact", "landing"].filter((id) => a.phases.some((p) => p.id === id)));
-  const ids = a.phases.map((p) => p.id); assert.ok(ids.indexOf("plant") < ids.indexOf("takeoff") && ids.indexOf("takeoff") < ids.indexOf("landing"));
+  assert.deepEqual(a.phases.map((p) => p.id), ["plant", "takeoff", "draw", "contact", "snap", "landing"]);
   const m = Object.fromEntries(a.metrics.map((x) => [x.id, x]));
   assert.equal(a.hand, "R");
   assert.equal(m["arms-back"].status, "good");
@@ -118,4 +117,15 @@ test("jump sensor: walking, a short dip and a phone set down aren't jumps", () =
   for (let i = 0; i < 24; i++) { c.push(t, 0.3); t += 1 / 60; }                            // falls 0.4 s...
   for (let i = 0; i < 60; i++) { c.push(t, G2 * 1.1); t += 1 / 60; }                       // ...onto a couch
   assert.equal(c.jumps.length, 0);
+});
+
+test("the model spike passes every check and each common flaw is caught", () => {
+  const m = analyze(synthAttack({ fps: 60 }), "attack");
+  assert.equal(m.style!.name, "Bow and arrow, high");
+  assert.deepEqual(m.metrics.filter((x) => x.status === "work" || x.status === "ok").map((x) => x.id), []);
+  const bad = (f: Parameters<typeof synthAttack>[0]["flaw"], id: string) => { const a = analyze(synthAttack({ fps: 60, flaw: f }), "attack"); const x = a.metrics.find((q) => q.id === id)!; assert.notEqual(x.status, "good", `${f}: ${id} ${x.text}`); return a; };
+  bad("no-arms-back", "arms-back"); bad("low-elbow", "bow"); bad("no-snap", "snap"); bad("straight-arm", "ear");
+  assert.equal(analyze(synthAttack({ flaw: "low-elbow" }), "attack").style!.name, "Bow and arrow, low");
+  assert.equal(analyze(synthAttack({ flaw: "straight-arm" }), "attack").style!.name, "Straight");
+  assert.equal(analyze(synthAttack({ flaw: "circular" }), "attack").style!.name, "Circular");
 });

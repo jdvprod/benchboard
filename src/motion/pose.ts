@@ -49,7 +49,8 @@ export async function videoSource(v: HTMLVideoElement, numPoses = 1): Promise<Po
 /** The synthetic athlete, for tests and for trying the lab without a video. */
 export async function testSource(kind: string, numPoses = 1): Promise<PoseSource> {
   const { synthAttack, synthPass } = await import("./synth");
-  const fr = kind === "pass" ? synthPass({ fps: 30 }) : synthAttack({ fps: 30, flight: 0.6 });
+  // the sample rep is a typical young hitter: no arm swing back, a low elbow on the draw, no wrist snap
+  const fr = kind === "pass" ? synthPass({ fps: 30 }) : kind === "model" ? synthAttack({ fps: 30, flight: 0.6 }) : synthAttack({ fps: 30, flight: 0.6, flaw: ["no-arms-back", "low-elbow", "no-snap"] });
   const shift = (k: (Pt | null)[], dx: number) => k.map((p) => (p ? [p[0] + dx, p[1], p[2]] as Pt : null));
   return {
     duration: fr[fr.length - 1].t, w: 3200, h: 1100,

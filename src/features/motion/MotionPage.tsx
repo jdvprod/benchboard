@@ -9,6 +9,7 @@ import { follow, homography, movement, MFrame, MoveStats } from "../../motion/mo
 import { takeHandoff } from "../../motion/handoff";
 import { PoseSource, readPoses, testSource, videoSource } from "../../motion/pose";
 import { G as GRAV, JumpCounter, SensorJump, synthSensor } from "../../motion/jumpSensor";
+import { synthAttack } from "../../motion/synth";
 import { Card, Kpi, Seg } from "../../ui/kit";
 
 type Mode = "technique" | "move" | "sensor";
@@ -141,7 +142,7 @@ function Viewer({ url, vid, dims, frames, mframes, track, res, onTap, corners, t
   onTap?: (x: number, y: number, t: number) => void; corners: [number, number][]; tapAt: [number, number] | null; onDims: (d: [number, number]) => void;
   trim?: { range: [number, number] | null; set: (r: [number, number] | null) => void };
 }) {
-  const cv = useRef<HTMLCanvasElement>(null), [t, setT] = useState(0), [play, setPlay] = useState(false), [slow, setSlow] = useState(true);
+  const cv = useRef<HTMLCanvasElement>(null), [t, setT] = useState(0), [play, setPlay] = useState(false), [slow, setSlow] = useState(true), [ghost, setGhost] = useState(true);
   const dur = frames?.length ? frames[frames.length - 1].t : mframes?.length ? mframes[mframes.length - 1].t : vid.current?.duration || 0;
   const near = <F extends { t: number }>(fs: F[] | null, x: number) => { if (!fs?.length) return -1; let lo = 0, hi = fs.length - 1; while (lo < hi) { const m = (lo + hi) >> 1; if (fs[m].t < x) lo = m + 1; else hi = m; } return lo > 0 && Math.abs(fs[lo - 1].t - x) < Math.abs(fs[lo].t - x) ? lo - 1 : lo; };
   const hand = res?.hand === "L" ? [11, 13, 15] : [12, 14, 16];
@@ -155,7 +156,9 @@ function Viewer({ url, vid, dims, frames, mframes, track, res, onTap, corners, t
     x.setTransform(k, 0, 0, k, ox, oy);
     const lw = 3.2 * dpr / k;
     const skel = (pts: (Pt | null)[], main: boolean) => drawSkeleton(x, pts, main, hand, lw);
-    if (frames) { const i = near(frames, at); if (i >= 0) { skel(frames[i].k, true); for (const m of res?.marks || []) if (Math.abs(m.i - i) <= 1) drawAngle(x, frames[m.i].k, m, lw); } }
+    if (frames) { const i = near(frames, at); if (i >= 0) {
+      if (ghost && res?.ok && res.skill === "attack") { const gk = ghostAt(res, frames, i); if (gk) { x.save(); x.globalAlpha = 0.85; x.setLineDash([lw * 2.2, lw * 1.4]); drawSkeleton(x, gk, true, hand, lw * 0.8, MODEL_COLOR); x.restore(); } }
+      skel(frames[i].k, true); for (const m of res?.marks || []) if (Math.abs(m.i - i) <= 1) drawAngle(x, frames[m.i].k, m, lw); } }
     if (mframes) { const i = near(mframes, at); if (i >= 0) { const me = track?.[i]; for (const k of mframes[i].poses) skel(k, k === me); } }
     // corner and player taps
     x.font = `700 ${14 * dpr / k}px sans-serif`;
@@ -194,6 +197,7 @@ function Viewer({ url, vid, dims, frames, mframes, track, res, onTap, corners, t
         <input type="range" min={0} max={dur || 1} step={0.001} value={t} onChange={(e) => { setPlay(false); seekTo(+e.target.value); }} aria-label="Time" />
         <button className="btn sm ghost" onClick={() => step(1)} aria-label="Forward one frame">›</button>
         <button className="btn sm ghost" aria-pressed={slow} onClick={() => setSlow(!slow)}>Slow</button>
+        {res?.ok && res.skill === "attack" && <button className="btn sm ghost" aria-pressed={ghost} onClick={() => setGhost(!ghost)} title="The model swing, lined up with hers, drawn dashed in green">Model</button>}
       </div>
       {trim && <div className="mo-trim">
         <button className="btn sm" onClick={() => trim.set([t, Math.max(t + 0.5, trim.range?.[1] ?? dur)])}>Rep starts here</button>
@@ -210,7 +214,7 @@ function Viewer({ url, vid, dims, frames, mframes, track, res, onTap, corners, t
 }
 
 /** A picture of each phase: the video frame (when there is one) with the skeleton and the measured angles on it. */
-async function phaseStrip(fr: PoseFrame[], an: Analysis, v: HTMLVideoElement | null, dims: [number, number]) {
+async function phaseStrip(fr: PoseFrame[], an: Analysis, v: HTMLVideoElement | null, dims: [number, number], model = false) {
   const out: { id: string; label: string; t: number; img: string }[] = [];
   const hand = an.hand === "L" ? [11, 13, 15] : [12, 14, 16];
   for (const ph of an.phases) {
@@ -225,8 +229,8 @@ async function phaseStrip(fr: PoseFrame[], an: Analysis, v: HTMLVideoElement | n
     if (v) { await new Promise<void>((r) => { const on = () => { v.removeEventListener("seeked", on); r(); }; v.addEventListener("seeked", on); v.currentTime = ph.t; }); x.drawImage(v, ox, oy, dims[0] * sc, dims[1] * sc); }
     x.setTransform(sc, 0, 0, sc, ox, oy);
     const lw = 3 / sc;
-    drawSkeleton(x, fr[ph.i].k, true, hand, lw);
-    for (const m of an.marks || []) if (m.phase === ph.id) drawAngle(x, fr[m.i].k, m, lw);
+    drawSkeleton(x, fr[ph.i].k, true, hand, lw, model ? MODEL_COLOR : undefined);
+    for (const m of an.marks || []) if (m.phase === ph.id) drawAngle(x, fr[m.i].k, m, lw, model ? MODEL_COLOR : undefined);
     try { out.push({ id: ph.id, label: ph.label, t: ph.t, img: c.toDataURL("image/jpeg", 0.82) }); } catch { /* a tainted frame can't be saved */ }
   }
   if (v) v.currentTime = 0;
@@ -235,26 +239,26 @@ async function phaseStrip(fr: PoseFrame[], an: Analysis, v: HTMLVideoElement | n
 
 /** Bones over the video: ours in blue with the hitting arm in yellow, other players faint. lw is the line width in video pixels. */
 const HI = () => getComputedStyle(document.documentElement).getPropertyValue("--hi").trim() || "#7DB4FF";
-function drawSkeleton(x: CanvasRenderingContext2D, pts: (Pt | null)[], main: boolean, hand: number[], lw: number) {
-  const hi = HI();
+function drawSkeleton(x: CanvasRenderingContext2D, pts: (Pt | null)[], main: boolean, hand: number[], lw: number, color?: string) {
+  const hi = color || HI();
   x.lineCap = "round"; x.lineJoin = "round";
   for (const [a, b] of BONES) {
     const p = pts[a], q = pts[b]; if (!p || !q || (p[2] ?? 1) < 0.3 || (q[2] ?? 1) < 0.3) continue;
     const hot = main && hand.includes(a) && hand.includes(b);
     x.strokeStyle = "rgba(0,0,0,.55)"; x.lineWidth = (main ? lw * (hot ? 1.3 : 1) : lw * 0.6) + lw * 0.8;
     x.beginPath(); x.moveTo(p[0], p[1]); x.lineTo(q[0], q[1]); x.stroke();
-    x.strokeStyle = main ? (hot ? hi : "#E8EEF6") : "rgba(255,255,255,.35)"; x.shadowColor = hi; x.shadowBlur = main ? lw * 4 : 0; x.lineWidth = main ? lw * (hot ? 1.3 : 1) : lw * 0.6;
+    x.strokeStyle = main ? (hot || color ? hi : "#E8EEF6") : "rgba(255,255,255,.35)"; x.shadowColor = hi; x.shadowBlur = main ? lw * 4 : 0; x.lineWidth = main ? lw * (hot ? 1.3 : 1) : lw * 0.6;
     x.beginPath(); x.moveTo(p[0], p[1]); x.lineTo(q[0], q[1]); x.stroke();
   }
   x.shadowBlur = 0;
   if (main) for (const j of [0, 11, 12, 13, 14, 15, 16, 23, 24, 25, 26, 27, 28]) { const p = pts[j]; if (!p || (p[2] ?? 1) < 0.3) continue; x.fillStyle = "#fff"; x.beginPath(); x.arc(p[0], p[1], lw * 0.9, 0, 7); x.fill(); }
 }
 /** The measured angle at a joint: an arc between the two bones and the number of degrees. */
-function drawAngle(x: CanvasRenderingContext2D, pts: (Pt | null)[], m: Mark, lw: number) {
+function drawAngle(x: CanvasRenderingContext2D, pts: (Pt | null)[], m: Mark, lw: number, color?: string) {
   const a = pts[m.pts[0]], b = pts[m.pts[1]], c = pts[m.pts[2]]; if (!a || !b || !c) return;
   const r = Math.max(lw * 9, Math.min(Math.hypot(a[0] - b[0], a[1] - b[1]), Math.hypot(c[0] - b[0], c[1] - b[1])) * 0.35);
   let a1 = Math.atan2(a[1] - b[1], a[0] - b[0]), a2 = Math.atan2(c[1] - b[1], c[0] - b[0]); let d = a2 - a1; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI;
-  const hi = HI(); x.save(); x.fillStyle = hi + "40"; x.strokeStyle = hi; x.lineWidth = lw * 0.7;
+  const hi = color || HI(); x.save(); x.fillStyle = hi + "40"; x.strokeStyle = hi; x.lineWidth = lw * 0.7;
   x.beginPath(); x.moveTo(b[0], b[1]); x.arc(b[0], b[1], r, a1, a1 + d, d < 0); x.closePath(); x.fill(); x.stroke();
   const mid = a1 + d / 2, tx = b[0] + Math.cos(mid) * (r + lw * 7), ty = b[1] + Math.sin(mid) * (r + lw * 7);
   x.font = `800 ${lw * 5.5}px Archivo, sans-serif`; x.textAlign = "center"; x.textBaseline = "middle";
@@ -336,7 +340,61 @@ function SensorPanel() {
   </>;
 }
 
+/** The model swing every rep is compared with: arms back low, bow and arrow, high contact, snap, soft landing. */
+const MODEL_COLOR = "#34D399";
+let MODEL: { fr: PoseFrame[]; an: Analysis } | null = null;
+const model = () => (MODEL ||= (() => { const fr = synthAttack({ fps: 60 }); return { fr, an: analyze(fr, "attack", { heightM: 1.7 }) }; })());
+/** The model's skeleton at the same moment of the swing as the player (lined up phase by phase), sized and placed on her. */
+function ghostAt(res: Analysis, frames: PoseFrame[], i: number): (Pt | null)[] | null {
+  const M = model(), ids = ["plant", "takeoff", "draw", "contact", "landing"];
+  const pairs = ids.map((id) => [res.phases.find((p) => p.id === id)?.t, M.an.phases.find((p) => p.id === id)?.t]).filter((x): x is [number, number] => x[0] != null && x[1] != null);
+  if (pairs.length < 2 || !res.bodyPx || !M.an.bodyPx) return null;
+  const t = frames[i].t; let mt: number;
+  if (t <= pairs[0][0]) mt = pairs[0][1] + (t - pairs[0][0]);
+  else if (t >= pairs[pairs.length - 1][0]) mt = pairs[pairs.length - 1][1] + (t - pairs[pairs.length - 1][0]);
+  else { let j = 0; while (t > pairs[j + 1][0]) j++; const [a, b] = [pairs[j], pairs[j + 1]]; mt = a[1] + ((t - a[0]) / (b[0] - a[0] || 1)) * (b[1] - a[1]); }
+  let j = 0; while (j + 1 < M.fr.length && M.fr[j + 1].t <= mt) j++;
+  const mk = M.fr[j].k, pk = frames[i].k, hp = (k: (Pt | null)[]) => { const a = k[23], b = k[24]; return a && b ? [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2] : a || b; };
+  const ph = hp(pk), mh = hp(mk); if (!ph || !mh) return null;
+  const sc = res.bodyPx / M.an.bodyPx, flip = (res.dir || 1) === (M.an.dir || 1) ? 1 : -1;
+  return mk.map((p) => (p ? [ph[0] + (p[0] - mh[0]) * sc * flip, ph[1] + (p[1] - mh[1]) * sc, 1] as Pt : null));
+}
+/** What each phase should look like, and which checks belong to it. */
+const GUIDE: { id: string; title: string; text: string; checks: string[] }[] = [
+  { id: "plant", title: "Approach and plant", text: "Start slow and finish fast. The second-to-last step is the longest; the heels plant out ahead of the hips, knees bend to about 100–130°, and both arms swing back low behind the hips: the bow being drawn.", checks: ["approach", "accel", "brake", "load", "arms-back"] },
+  { id: "takeoff", title: "Takeoff", text: "Both arms whip forward and up together as the ankles, knees and hips straighten all the way. The arm swing alone adds inches.", checks: ["extend", "arms-up"] },
+  { id: "draw", title: "Bow and arrow", text: "The hitting elbow pulls back behind the shoulder and up at ear level, hand by the ear and elbow bent about 90°. The off arm reaches up at the ball. Shoulders turn sideways to the net.", checks: ["bow", "draw", "ear", "lead-arm"] },
+  { id: "contact", title: "High contact", text: "The elbow leads and the forearm whips through. Contact at full reach, a little in front of the hitting shoulder, at the very top of the jump, as the off arm pulls down.", checks: ["whip", "reach", "high", "in-front", "top"] },
+  { id: "snap", title: "Snap and follow-through", text: "The wrist snaps over the top of the ball for topspin, and the arm keeps going down and across the body to the opposite hip.", checks: ["snap", "follow"] },
+  { id: "landing", title: "Landing", text: "Both feet at once, near where she took off, hips back and knees bending to soak it up.", checks: ["land-knee", "two-feet", "valgus", "drift"] },
+];
+
 const STATUS: Record<string, string> = { good: "Good", ok: "Close", work: "Work on it", info: "" };
+
+/** Her rep next to the model, phase by phase: the two pictures, what it should look like, and each check. */
+function ModelCompare({ res, strip }: { res: Analysis; strip: { id: string; label: string; t: number; img: string }[] }) {
+  const [mstrip, setM] = useState<{ id: string; img: string }[]>([]);
+  useEffect(() => { const M = model(); phaseStrip(M.fr, M.an, null, [3200, 1100], true).then(setM); }, []);
+  const byId = Object.fromEntries(res.metrics.map((m) => [m.id, m]));
+  return <div className="mo-compare">
+    <div className="mo-compare-hd"><h3>Her swing next to the model</h3><span className="small muted">Left: her rep. Right: the model swing, at the same phase.</span></div>
+    {GUIDE.map((g) => {
+      const mine = strip.find((f) => f.id === g.id), theirs = mstrip.find((f) => f.id === g.id), checks = g.checks.map((c) => byId[c]).filter((m): m is NonNullable<typeof m> => !!m && m.value != null);
+      const worst = checks.some((m) => m.status === "work") ? "work" : checks.some((m) => m.status === "ok") ? "ok" : checks.length ? "good" : "info";
+      return <section key={g.id} className={"mo-phase " + worst}>
+        <div className="mo-pics">
+          <figure>{mine ? <img src={mine.img} alt={`Her ${g.title.toLowerCase()} at ${mine.t.toFixed(2)} s`} /> : <div className="mo-noimg" />}<figcaption>Her{mine ? ` · ${mine.t.toFixed(2)} s` : ""}</figcaption></figure>
+          <figure>{theirs ? <img src={theirs.img} alt={`The model ${g.title.toLowerCase()}`} /> : <div className="mo-noimg" />}<figcaption>Model</figcaption></figure>
+        </div>
+        <div className="mo-phase-txt">
+          <h4>{g.title}{worst !== "info" && <i className={"mo-tag " + worst}>{STATUS[worst]}</i>}</h4>
+          <p className="small muted">{g.text}</p>
+          <ul className="mo-checks">{checks.map((m) => <li key={m.id} className={m.status}><span>{m.label}</span><b>{m.text}</b>{m.status !== "good" && m.status !== "info" && <em>{m.cue}</em>}</li>)}</ul>
+        </div>
+      </section>;
+    })}
+  </div>;
+}
 
 function Results({ res, prev, canSave, saved, onSave, name, fps, strip }: { res: Analysis; prev: MotionRep | null; canSave: boolean; saved: boolean; onSave: () => void; name: string; fps: number | null; strip: { id: string; label: string; t: number; img: string }[] }) {
   const graded = res.metrics.filter((m) => m.status !== "info"), info = res.metrics.filter((m) => m.status === "info" && m.value != null);
@@ -349,13 +407,15 @@ function Results({ res, prev, canSave, saved, onSave, name, fps, strip }: { res:
       {res.cues.length > 0 && <div className="mo-fix"><h3>Fix first</h3><ol>{res.cues.map((c, i) => <li key={i}>{c}</li>)}</ol></div>}
       {res.cues.length === 0 && <div className="mo-fix"><h3>Clean rep</h3><p className="small">Everything measured is in range. Save it as a reference to compare later reps against.</p></div>}
     </div>
-    {strip.length > 0 && <div className="mo-strip" role="list" aria-label="The rep, phase by phase">{strip.map((f) => <figure key={f.id} role="listitem"><img src={f.img} alt={`${f.label} at ${f.t.toFixed(2)} s`} /><figcaption><b>{f.label}</b><span>{f.t.toFixed(2)} s</span></figcaption></figure>)}</div>}
-    <div className="mo-metrics">{graded.map((m) => <div key={m.id} className={"mo-m " + m.status}>
+    {res.style && <div className="mo-style"><span className="small muted">Arm swing</span><b>{res.style.name}</b><p className="small">{res.style.note} Textbooks teach bow and arrow; a study of Olympic hitters found most actually swing circular or snap. Any of them can work: what matters is a high, fast, in-front contact.</p></div>}
+    {res.skill === "attack" && <ModelCompare res={res} strip={strip} />}
+    {res.skill !== "attack" && strip.length > 0 && <div className="mo-strip" role="list" aria-label="The rep, phase by phase">{strip.map((f) => <figure key={f.id} role="listitem"><img src={f.img} alt={`${f.label} at ${f.t.toFixed(2)} s`} /><figcaption><b>{f.label}</b><span>{f.t.toFixed(2)} s</span></figcaption></figure>)}</div>}
+    {res.skill !== "attack" && <div className="mo-metrics">{graded.map((m) => <div key={m.id} className={"mo-m " + m.status}>
       <div className="mo-m-hd"><span>{m.label}</span><i>{STATUS[m.status]}</i></div>
       <b>{m.text}</b>
       <span className="small muted">Target: {m.target}{(() => { const d = delta(m.id, m.value); return d != null ? ` · ${d > 0 ? "+" : "−"}${Math.abs(d) < 1 ? Math.abs(d).toFixed(2) : Math.round(Math.abs(d))} vs last` : ""; })()}</span>
       {m.status !== "good" && <p className="small">{m.cue}</p>}
-    </div>)}</div>
+    </div>)}</div>}
     {info.length > 0 && <div className="mo-info">{info.filter((m) => m.id !== "jump").map((m) => <div key={m.id}><span className="small muted">{m.label}</span><b>{m.text}</b><span className="small muted">{m.cue}</span></div>)}</div>}
     <div className="row">{canSave ? <button className="btn primary" disabled={saved} onClick={onSave}>{saved ? `Saved to ${name || "her"} history` : `Save to ${name || "the player"}'s history`}</button> : <span className="small muted">Pick a player above to save this rep and track it over time.</span>}</div>
     {fps != null && fps < 50 && <p className="banner mo-fps">This clip was filmed at about {fps} frames a second, so jump height is good to about {fps <= 30 ? 2 : 1} inches and fast arms blur. Filming in slow motion (120 or 240) sharpens every number.</p>}

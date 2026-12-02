@@ -14,18 +14,20 @@ export type Status = "good" | "ok" | "work" | "info";
 
 export const SKILLS: [Skill, string][] = [["attack", "Attack"], ["serve", "Serve"], ["block", "Block"], ["set", "Set"], ["pass", "Pass"]];
 
-export interface Metric { id: string; label: string; value: number | null; text: string; target: string; status: Status; cue: string }
+export interface Metric { id: string; label: string; value: number | null; text: string; target: string; status: Status; cue: string; /** Approach, Arm swing, Contact, Landing */ group?: string }
 export interface Phase { id: string; label: string; i: number; t: number }
 /** An angle to draw on the frame: the joint (three landmarks, angle at the middle one) at a phase. */
 export interface Mark { phase: string; i: number; pts: [number, number, number]; deg: number }
 export interface Analysis {
   ok: boolean; reason?: string; skill: Skill; view: View; marks?: Mark[];
+  /** travel direction (+1 right, -1 left), body height in pixels, and the arm swing style seen (attacks) */
+  dir?: number; bodyPx?: number; style?: { name: string; note: string };
   phases: Phase[]; metrics: Metric[]; score: number | null;
   hand: "L" | "R"; jump: number | null; flight: number | null; scale: number; cues: string[];
 }
 
 /** MediaPipe pose landmark numbers. */
-export const L = { nose: 0, lSh: 11, rSh: 12, lEl: 13, rEl: 14, lWr: 15, rWr: 16, lHip: 23, rHip: 24, lKn: 25, rKn: 26, lAn: 27, rAn: 28, lHeel: 29, rHeel: 30, lToe: 31, rToe: 32 };
+export const L = { nose: 0, lSh: 11, rSh: 12, lEl: 13, rEl: 14, lWr: 15, rWr: 16, lIx: 19, rIx: 20, lHip: 23, rHip: 24, lKn: 25, rKn: 26, lAn: 27, rAn: 28, lHeel: 29, rHeel: 30, lToe: 31, rToe: 32 };
 /** Bones to draw, as landmark pairs. */
 export const BONES: [number, number][] = [[11, 12], [11, 13], [13, 15], [12, 14], [14, 16], [11, 23], [12, 24], [23, 24], [23, 25], [25, 27], [24, 26], [26, 28], [27, 29], [29, 31], [27, 31], [28, 30], [30, 32], [28, 32]];
 export const G = 9.81;
@@ -127,7 +129,7 @@ export function analyze(raw: PoseFrame[], skill: Skill, opt: { heightM?: number 
   const span = takeoff != null ? range(takeoff, landing!) : range(0, n - 1);
   const minL = Math.min(...span.map((i) => wristY(i, "L")).filter(Number.isFinite)), minR = Math.min(...span.map((i) => wristY(i, "R")).filter(Number.isFinite));
   const hand: "L" | "R" = minL < minR ? "L" : "R";
-  const S = hand === "L" ? { sh: L.lSh, el: L.lEl, wr: L.lWr, osh: L.rSh, owr: L.rWr } : { sh: L.rSh, el: L.rEl, wr: L.rWr, osh: L.lSh, owr: L.lWr };
+  const S = hand === "L" ? { sh: L.lSh, el: L.lEl, wr: L.lWr, ix: L.lIx, osh: L.rSh, owr: L.rWr } : { sh: L.rSh, el: L.rEl, wr: L.rWr, ix: L.rIx, osh: L.lSh, owr: L.lWr };
 
   // travel direction (approach) from hip movement over the clip
   const h0 = hip(0), hN = hip(takeoff ?? n - 1), dir = h0 && hN && Math.abs(hN[0] - h0[0]) > 0.05 * bodyPx ? Math.sign(hN[0] - h0[0]) : (() => { const no = at(0, L.nose), sh = mid(at(0, L.lSh), at(0, L.rSh)); return ok(no) && sh ? Math.sign(no[0] - sh[0]) || 1 : 1; })();
@@ -152,7 +154,96 @@ export function analyze(raw: PoseFrame[], skill: Skill, opt: { heightM?: number 
   };
   const jumpMetric = () => metrics.push(metric("jump", "Jump height", jump, `${inches(jump || 0)} in`, "Track it over time", "info", "From hang time, so it's accurate without any calibration. Compare it rep to rep and month to month."));
 
-  if (skill === "attack" || skill === "block" || (skill === "serve" && takeoff != null)) {
+  let style: Analysis["style"];
+  if (skill === "attack") {
+    // ---------- the spike, phase by phase: approach, arms back, takeoff, bow and arrow, contact, snap, landing ----------
+    if (takeoff == null) return { ...empty("Didn't see a jump. Keep the feet in frame through the takeoff and landing."), skill };
+    const add = (g: string, m: Metric) => { m.group = g; metrics.push(m); };
+    const plant = argBy(range(takeoff - secs(0.6), takeoff - 1), (i) => knee(i) ?? NaN, "min");
+    const peak = argBy(range(takeoff, landing! - 1), (i) => hip(i)?.[1] ?? NaN, "min");
+    const contact = argBy(range(takeoff, landing! - 1), (i) => wristY(i, hand), "min");
+    const elBack = (i: number) => { const s0 = at(i, S.sh), e = at(i, S.el); return ok(s0) && ok(e) ? (-(e[0] - s0[0]) * dir) / bodyPx : NaN; };
+    const elUp = (i: number) => { const s0 = at(i, S.sh), e = at(i, S.el); return ok(s0) && ok(e) ? (s0[1] - e[1]) / bodyPx : NaN; };
+    const draw = contact != null && contact > takeoff ? argBy(range(takeoff, contact - 1), elBack, "max") : null;
+    const snap = contact != null ? Math.min(landing! - 1, contact + secs(0.08)) : null;
+    ph("plant", "Arms back", plant); ph("takeoff", "Takeoff", takeoff); ph("draw", "Bow and arrow", draw); ph("contact", "Contact", contact); ph("snap", "Snap", snap); ph("landing", "Landing", landing);
+    jumpMetric(); metrics[metrics.length - 1].group = "Jump";
+    const elbowAt = (i: number) => angle(at(i, S.sh), at(i, S.el), at(i, S.wr));
+    if (plant != null) {
+      // approach: speed, speeding up, heels ahead of the hips, the load, arms back low
+      const p0 = Math.max(0, plant - secs(0.45)), a = hip(p0), b = hip(plant), v = a && b && plant > p0 ? (Math.abs(b[0] - a[0]) * scale) / (T[plant] - T[p0]) : null;
+      add("Approach", metric("approach", "Approach speed", v, `${v?.toFixed(1)} m/s`, "3.0–4.5 m/s", band(v, 3, 4.8, 2.3, 5.5), "Speed in the approach turns into height. Elite hitters reach about 4 m/s by the plant."));
+      const q = (i0: number, i1: number) => { const x0 = hip(Math.max(0, i0)), x1 = hip(Math.max(0, i1)); return x0 && x1 && i1 > i0 ? Math.abs(x1[0] - x0[0]) / (T[Math.max(0, i1)] - T[Math.max(0, i0)]) : NaN; };
+      const late = q(plant - secs(0.25), plant), early = q(plant - secs(0.5), plant - secs(0.25)), acc = Number.isFinite(late) && Number.isFinite(early) && early > 0 ? late / early : null;
+      add("Approach", metric("accel", "Speeding up into the plant", acc, acc != null ? (acc >= 1 ? "Speeding up" : `Slowing down (${Math.round((1 - acc) * 100)}%)`) : "", "Last steps the fastest", band(acc, 0.98, 9, 0.85, 9), "Start slow and finish fast: the last two steps are the quickest. Slowing into the plant leaks height."));
+      const hp = hip(plant), an = ank(plant), lean = hp && an ? Math.round((Math.atan2((an[0] - hp[0]) * dir, an[1] - hp[1]) * 180) / Math.PI) : null;
+      add("Approach", metric("brake", "Heels plant ahead of the hips", lean, `${lean}° ahead`, "15–40°", band(lean, 15, 40, 8, 48), "Make the second-to-last step long and plant the heels out in front of the hips. That brakes the run and turns forward speed into lift."));
+      const k = knee(plant), kv = k != null ? Math.round(k) : null;
+      add("Approach", metric("load", "Knee bend at the plant", kv, `${kv}°`, "90–130°", band(kv, 90, 130, 80, 145), kv != null && kv > 130 ? "Load deeper: sit into the plant so the legs can push. Too straight, and the jump comes from the back." : "A deep, quick load. Too deep and the takeoff slows down; aim for a fast bounce out of it."));
+      const w1 = at(plant, L.lWr), w2 = at(plant, L.rWr), shY = mid(at(plant, L.lSh), at(plant, L.rSh))?.[1];
+      const behind = hp && ok(w1) && ok(w2) ? ((w1[0] - hp[0]) * dir < 0 ? 1 : 0) + ((w2[0] - hp[0]) * dir < 0 ? 1 : 0) : null;
+      const low = ok(w1) && ok(w2) && shY != null ? w1[1] > shY + 0.05 * bodyPx && w2[1] > shY + 0.05 * bodyPx : false;
+      add("Approach", metric("arms-back", "Both arms back and low at the plant", behind, behind === 2 ? (low ? "Back and low" : "Back, but high") : behind === 1 ? "One arm" : "No", "Both behind the hips, below the shoulders", behind == null ? "info" : behind === 2 && low ? "good" : behind >= 1 ? "ok" : "work", "On the last step swing both arms back low and long, behind the hips. That's the bow being drawn: the bigger the swing back, the harder the arms drive you up."));
+      const kt = knee(Math.max(0, takeoff - 1)), ktv = kt != null ? Math.round(kt) : null;
+      add("Approach", metric("extend", "Full extension at takeoff", ktv, `${ktv}°`, "160° or straighter", band(ktv, 160, 181, 150, 181), "Push all the way through the floor: ankles, knees and hips straight as you leave the ground."));
+    }
+    if (contact != null) {
+      // arm swing: both arms up, the draw (elbow high and back, hand by the ear), off arm up, elbow leads the hand
+      const iu = Math.min(contact, takeoff + secs(0.12)), up2 = [L.lWr, L.rWr].filter((w) => { const p = at(iu, w), sh = at(iu, w === L.lWr ? L.lSh : L.rSh); return ok(p) && ok(sh) && p[1] < sh[1]; }).length;
+      add("Arm swing", metric("arms-up", "Both arms drive up together", up2, up2 === 2 ? "Both" : up2 === 1 ? "One" : "Neither", "Both above the shoulders just after takeoff", up2 === 2 ? "good" : up2 === 1 ? "ok" : "work", "Throw both arms up hard together as you leave the floor; arms that lag behind cost inches."));
+      if (draw != null) {
+        const ev = elUp(draw);
+        add("Arm swing", metric("bow", "Bow and arrow: elbow high", Number.isFinite(ev) ? ev : null, ev >= 0.03 ? "Above the shoulder" : ev >= -0.03 ? "Level with the shoulder" : "Below the shoulder", "Above the shoulder", band(Number.isFinite(ev) ? ev : null, 0.03, 1, -0.05, 1), "Draw the hitting elbow back high, at ear level. A low elbow means a low, slow arm."));
+        const eb = elBack(draw);
+        add("Arm swing", metric("draw", "Bow and arrow: elbow drawn back", Number.isFinite(eb) ? eb : null, eb > 0 ? `${Math.round(eb * heightM * 100)} cm behind the shoulder` : "Not behind the shoulder", "Behind the shoulder", band(Number.isFinite(eb) ? eb : null, 0.04, 1, 0, 1), "Pull the hitting elbow back behind the shoulder like drawing a bow, shoulders turned sideways to the net."));
+        const ea = elbowAt(draw), eav = ea != null ? Math.round(ea) : null;
+        add("Arm swing", metric("ear", "Hand up by the ear", eav, `${eav}° at the elbow`, "60–120°", band(eav, 60, 120, 45, 140), "At the top of the draw the hand is up by the ear, elbow bent about 90°, ready to whip. A straight arm at the back is a slow, long lever."));
+      }
+      const upAt = (i: number) => { const ow = at(i, S.owr), os = at(i, S.osh); return ok(ow) && ok(os) ? (os[1] - ow[1]) / bodyPx : NaN; };
+      const ui = argBy(range(takeoff, contact), upAt, "max"), up = ui != null ? upAt(ui) : null;
+      add("Arm swing", metric("lead-arm", "Off arm reaches for the ball", up, up != null ? (up > 0 ? "Up" : "Down") : "", "Above the shoulder", band(up, 0, 2, -0.05, 2), "Reach the non-hitting arm up toward the ball to aim, then pull it down to the chest as you swing. It speeds the hitting arm."));
+      const win = range(draw ?? takeoff, Math.min(n - 1, contact + secs(0.04)));
+      const iE = argBy(win, (i) => speedOf(S.el, i), "max"), iW = argBy(win, (i) => speedOf(S.wr, i), "max");
+      const lead = iE != null && iW != null ? T[iW] - T[iE] : null;
+      add("Arm swing", metric("whip", "Elbow leads, hand follows", lead, lead != null ? (lead > 0.005 ? `Elbow ${Math.round(lead * 1000)} ms first` : lead < -0.005 ? "Hand first" : "Together") : "", "Elbow peaks before the hand", band(lead, 0.012, 1, 0, 1), "Lead with the elbow, then let the forearm and hand whip through. Arm-only swings (hand first) are slower and harder on the shoulder."));
+      const hv = Math.max(...range(contact - secs(0.15), contact + secs(0.1)).map((i) => speedOf(S.wr, i)).filter(Number.isFinite));
+      if (Number.isFinite(hv)) add("Arm swing", metric("hand-speed", "Hand speed", hv, `${hv.toFixed(1)} m/s`, "Higher is a faster arm", "info", "An estimate; phone video blurs the fastest arms, so film in slow motion (120 or 240 fps) for the best number."));
+      // contact: long arm, high, in front, at the top of the jump; then the snap and follow-through
+      const ev2 = elbowAt(contact), evv = ev2 != null ? Math.round(ev2) : null;
+      add("Contact", metric("reach", "Arm extension at contact", evv, `${evv}°`, "155° or more", band(evv, 155, 181, 140, 181), "Contact with a long arm at the top of the reach; a bent elbow costs height and power."));
+      const no = at(contact, L.nose), wr = at(contact, S.wr), sh = at(contact, S.sh), hi = ok(no) && ok(wr) ? (no[1] - wr[1]) / bodyPx : null;
+      add("Contact", metric("high", "High contact", hi, hi != null ? (hi >= 0.2 ? "Full reach" : hi >= 0.13 ? "A little low" : "Low") : "", "Hand at full reach above the head", band(hi, 0.2, 2, 0.13, 2), "Hit at the very top of your reach. Every inch higher opens more of their court."));
+      const fwd = ok(sh) && ok(wr) ? ((wr[0] - sh[0]) * dir) / bodyPx : null;
+      add("Contact", metric("in-front", "Contact in front of the hitting shoulder", fwd, fwd != null ? (fwd >= 0 ? `${Math.round(fwd * heightM * 100)} cm in front` : `${Math.round(-fwd * heightM * 100)} cm behind`) : "", "A little in front", band(fwd, 0, 0.18, -0.04, 0.26), "Meet the ball in front of the hitting shoulder. Behind the head it goes long; too far out front it goes into the net."));
+      const dtp = peak != null ? T[contact] - T[peak] : null;
+      add("Contact", metric("top", "Contact at the top of the jump", dtp != null ? Math.abs(dtp) : null, dtp != null ? (Math.abs(dtp) < 0.02 ? "At the top" : `${Math.round(Math.abs(dtp) * 1000)} ms ${dtp < 0 ? "on the way up" : "on the way down"}`) : "", "Within 60 ms of the top", band(dtp != null ? Math.abs(dtp) : null, 0, 0.06, 0, 0.12), "Time the approach so you meet the ball at the top of the jump. Early and you hit on the way up; late and you're falling into the net."));
+      const bend = (i: number) => angle(at(i, S.el), at(i, S.wr), at(i, S.ix));
+      const b0 = bend(contact), after = range(contact, Math.min(n - 1, contact + secs(0.15))).map(bend).filter((v): v is number => v != null);
+      const flex = b0 != null && after.length ? Math.round(b0 - Math.min(...after)) : null;
+      add("Contact", metric("snap", "Wrist snap over the ball", flex, `${flex}° of snap`, "20° or more", band(flex, 20, 180, 10, 180), "Snap the wrist over the top of the ball, hand on top and fingers spread, for topspin that brings it down in their court."));
+      const fw = range(contact, Math.min(n - 1, contact + secs(0.35))).map((i) => { const w = at(i, S.wr), s0 = at(i, S.sh); return ok(w) && ok(s0) ? (w[1] - s0[1]) / bodyPx : NaN; }).filter(Number.isFinite);
+      const ft = fw.length ? Math.max(...fw) : null;
+      add("Contact", metric("follow", "Follow through down", ft, ft != null ? (ft > 0.1 ? "Down past the shoulder" : "Stopped high") : "", "Hand finishes below the shoulder", band(ft, 0.1, 2, -0.05, 2), "Follow through down and across the body to the opposite hip. Stopping the arm high puts the brakes on with the shoulder."));
+      const gr = ok(wr) ? (ground - wr[1]) * scale : null;
+      add("Contact", metric("contact-height", "Contact height", gr, gr != null ? ftIn(gr) : "", "Higher every month", "info", `Height of the hand at contact, scaled from ${opt.heightM ? "the player's height" : "an average height (add hers on the Team page for better numbers)"}.`));
+      // which of the five arm swings the world's best use is this
+      const sw = range(takeoff, contact), minEl = Math.min(...sw.map((i) => elbowAt(i) ?? 999)), maxBack = Math.max(...sw.map(elBack).filter(Number.isFinite), -1);
+      const circ = sw.some((i) => { const w = at(i, S.wr), s0 = at(i, S.sh); return i > takeoff + secs(0.05) && ok(w) && ok(s0) && w[1] > s0[1] + 0.05 * bodyPx && (w[0] - s0[0]) * dir < 0; });
+      const name = circ ? "Circular" : minEl > 140 ? "Straight" : maxBack < 0.03 ? "Snap" : draw != null && elUp(draw) >= 0.03 ? "Bow and arrow, high" : "Bow and arrow, low";
+      const NOTES: Record<string, string> = {
+        "Bow and arrow, high": "The elbow draws back above the shoulder with the hand by the ear, then leads the swing. The textbook swing.",
+        "Bow and arrow, low": "The elbow draws back at about shoulder height, then lifts and leads the swing.",
+        Snap: "The arm comes up in front with the elbow bent and whips through without drawing back. Quick, and common at the top level.",
+        Circular: "The arm swings down, back and around in one loop. The most common swing among Olympic hitters.",
+        Straight: "The arm swings back and up nearly straight. Rare at the top level, and a long, slow lever.",
+      };
+      style = { name, note: NOTES[name] };
+    }
+    landingMetrics();
+    for (const m of metrics) if (!m.group) m.group = "Landing";
+    const t0 = hip(takeoff), t1 = hip(landing!), drift = t0 && t1 ? Math.abs(t1[0] - t0[0]) * scale : null;
+    add("Landing", metric("drift", "Lands near where she took off", drift, `${Math.round((drift || 0) * 100)} cm forward`, "Under 60 cm", band(drift, 0, 0.6, 0, 1), "Jump up, not forward. Floating into the net is a violation and lands you on the blocker's feet."));
+  } else if (skill === "block" || (skill === "serve" && takeoff != null)) {
     if (takeoff == null) return { ...empty(skill === "block" ? "Didn't see a jump. Film the whole block, feet included, from the side or the front." : "Didn't see a jump. Keep the feet in frame through the takeoff and landing."), skill };
     const plant = argBy(range(takeoff - secs(0.6), takeoff - 1), (i) => knee(i) ?? NaN, "min");
     const peak = argBy(range(takeoff, landing! - 1), (i) => hip(i)?.[1] ?? NaN, "min");
@@ -161,14 +252,14 @@ export function analyze(raw: PoseFrame[], skill: Skill, opt: { heightM?: number 
     if (skill !== "block") ph("contact", "Contact", contact);
     ph("landing", "Landing", landing);
     jumpMetric();
-    if (skill === "attack" && plant != null) {
+    if ((skill as Skill) === "attack" && plant != null) {
       const p0 = plant - secs(0.45), a = hip(Math.max(0, p0)), b = hip(plant), v = a && b && plant > Math.max(0, p0) ? (Math.abs(b[0] - a[0]) * scale) / (T[plant] - T[Math.max(0, p0)]) : null;
       metrics.push(metric("approach", "Approach speed", v, `${v?.toFixed(1)} m/s`, "3.0–4.5 m/s", band(v, 3, 4.8, 2.3, 5.5), "Accelerate through the approach: slow first step, fast last two. Speed in the approach turns into height."));
     }
     if (plant != null) {
       const k = knee(plant), kv = k != null ? Math.round(k) : null;
       metrics.push(metric("load", skill === "block" ? "Knee bend before the jump" : "Knee bend at the plant", kv, `${kv}°`, skill === "block" ? "100–140°" : "90–130°", skill === "block" ? band(kv, 100, 140, 90, 155) : band(kv, 90, 130, 80, 145), kv != null && kv > (skill === "block" ? 140 : 130) ? "Load deeper: sit into the plant so the legs can push. Too straight, and the jump comes from the back." : "A deep, quick load. Too deep and the takeoff slows down; aim for a fast bounce out of it."));
-      if (skill === "attack") {
+      if ((skill as Skill) === "attack") {
         const hp = hip(plant), w1 = at(plant, L.lWr), w2 = at(plant, L.rWr);
         const back = hp && ok(w1) && ok(w2) ? ((w1[0] - hp[0]) * dir < 0 ? 1 : 0) + ((w2[0] - hp[0]) * dir < 0 ? 1 : 0) : null;
         metrics.push(metric("arms-back", "Both arms back at the plant", back, back === 2 ? "Yes" : back === 1 ? "One arm" : "No", "Both arms behind the hips", back == null ? "info" : back === 2 ? "good" : back === 1 ? "ok" : "work", "Swing both arms back on the last step, then drive them up hard. A big arm swing adds several inches to the jump."));
@@ -256,11 +347,12 @@ export function analyze(raw: PoseFrame[], skill: Skill, opt: { heightM?: number 
   const elbow: [number, number, number] = [S.sh, S.el, S.wr];
   for (const id of ["plant"]) { const i = pI(id); if (i != null) mk(id, i, kneeSide(i)); }
   if (skill === "attack" || skill === "serve") mk("contact", pI("contact"), elbow);
+  if (skill === "attack") { mk("draw", pI("draw"), elbow); mk("snap", pI("snap"), [S.el, S.wr, S.ix]); }
   if (skill === "set") { const i = pI("contact"); mk("contact", i, [L.lSh, L.lEl, L.lWr]); mk("contact", i, [L.rSh, L.rEl, L.rWr]); }
   if (skill === "pass") { const i = pI("contact"); if (i != null) { mk("contact", i, kneeSide(i)); mk("contact", i, hand === "L" ? [L.lSh, L.lEl, L.lWr] : [L.rSh, L.rEl, L.rWr]); } }
   if (landing != null) { const after = range(landing, landing + secs(0.35)), i = argBy(after, (x) => knee(x) ?? NaN, "min"); if (i != null) { mk("landing", i, kneeSide(i)); const lp = phases.find((x) => x.id === "landing"); if (lp) { lp.i = i; lp.t = T[i]; } } }
   const graded = metrics.filter((m) => m.status !== "info");
   const score = graded.length ? Math.round((100 * graded.reduce((s, m) => s + (m.status === "good" ? 1 : m.status === "ok" ? 0.55 : 0), 0)) / graded.length) : null;
   const cues = [...graded.filter((m) => m.status === "work"), ...graded.filter((m) => m.status === "ok")].slice(0, 3).map((m) => m.cue);
-  return { ok: true, skill, view, phases, metrics, score, hand, jump, flight, scale, cues, marks };
+  return { ok: true, skill, view, phases, metrics, score, hand, jump, flight, scale, cues, marks, dir, bodyPx, style };
 }

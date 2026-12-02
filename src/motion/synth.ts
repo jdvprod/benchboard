@@ -20,7 +20,7 @@ function arm(s: [number, number], a1: number, a2: number, dir: number): [[number
   return [e, [e[0] + FORE * Math.cos(a2) * dir, e[1] + FORE * Math.sin(a2)]];
 }
 
-interface Key { hx: number; hy: number; feetY: number; stride: number; r: [number, number]; l: [number, number] }
+interface Key { hx: number; hy: number; feetY: number; stride: number; r: [number, number]; l: [number, number]; /** feet ahead of the hips, in body heights */ fa?: number; /** hitting wrist bend */ rh?: number }
 function pose(k: Key, dir: number): (Pt | null)[] {
   const out: (Pt | null)[] = Array.from({ length: 33 }, () => null);
   const h: [number, number] = [k.hx, k.hy], sh: [number, number] = [k.hx + 0.03 * B * dir, k.hy - 0.29 * B];
@@ -29,8 +29,11 @@ function pose(k: Key, dir: number): (Pt | null)[] {
   P(11, sh); P(12, [sh[0] + 2, sh[1]]); P(23, h); P(24, [h[0] + 2, h[1]]);
   const [le, lw] = arm(sh, k.l[0], k.l[1], dir), [re, rw] = arm([sh[0] + 2, sh[1]], k.r[0], k.r[1], dir);
   P(13, le); P(15, lw); P(14, re); P(16, rw);
+  // index fingers: along the forearm, the hitting hand bent by the wrist (the snap)
+  const HAND = 0.08 * B, hand = (e: [number, number], w: [number, number], bend: number): [number, number] => { const a = Math.atan2(w[1] - e[1], (w[0] - e[0]) * dir) + bend; return [w[0] + HAND * Math.cos(a) * dir, w[1] + HAND * Math.sin(a)]; };
+  P(19, hand(le, lw, 0)); P(20, hand(re, rw, k.rh || 0));
   for (const [s, an, kn, he, to] of [[-1, 27, 25, 29, 31], [1, 28, 26, 30, 32]] as const) {
-    const a: [number, number] = [k.hx + s * k.stride * dir, k.feetY - 0.03 * B], kk = knee(h, a, dir);
+    const a: [number, number] = [k.hx + (s * k.stride + (k.fa || 0) * B) * dir, k.feetY - 0.03 * B], kk = knee(h, a, dir);
     P(kn, kk); P(an, a); P(he, [a[0] - 0.04 * B * dir, a[1] + 0.02 * B]); P(to, [a[0] + 0.06 * B * dir, a[1] + 0.03 * B]);
   }
   return out;
@@ -40,33 +43,54 @@ const STAND = GROUND - 0.03 * B - 0.49 * B; // hip height standing tall
 const DOWN: [number, number] = [Math.PI / 2 - 0.15, Math.PI / 2 - 0.1], BACK: [number, number] = [Math.PI - 0.5, Math.PI - 0.3];
 
 /** A spike: approach at `speed` m/s, plant, then `flight` seconds in the air, contacting at the top, landing soft. */
-export function synthAttack(opt: { fps?: number; flight?: number; speed?: number; dir?: 1 | -1 } = {}): PoseFrame[] {
+/** Smooth keyframes: [time, ...values], eased between keys. */
+function keyed(keys: number[][], t: number): number[] {
+  if (t <= keys[0][0]) return keys[0].slice(1);
+  for (let i = 1; i < keys.length; i++) if (t <= keys[i][0]) { const a = keys[i - 1], b = keys[i], f = ease((t - a[0]) / (b[0] - a[0] || 1)); return a.slice(1).map((v, j) => lerp(v, b[j + 1], f)); }
+  return keys[keys.length - 1].slice(1);
+}
+
+/** The model spike, the way coaches teach it: an accelerating approach, heels plant ahead of the hips with both arms
+ * swung back low, both arms whip up as the legs straighten, the hitting elbow draws back high (bow and arrow) while
+ * the off arm reaches for the ball, the elbow leads, contact at full reach in front at the top of the jump, the wrist
+ * snaps over the ball, the arm follows through down, and she lands soft on both feet near where she took off. */
+export type Flaw = "no-arms-back" | "low-elbow" | "straight-arm" | "circular" | "no-snap" | "hand-first";
+export function synthAttack(opt: { fps?: number; flight?: number; speed?: number; dir?: 1 | -1; flaw?: Flaw | Flaw[] } = {}): PoseFrame[] {
   const fps = opt.fps || 60, flight = opt.flight ?? 0.6, speed = opt.speed ?? 3.6, dir = opt.dir ?? 1, mpp = 1.7 / B;
   const tPlant = 1.0, tTake = tPlant + 0.16, tLand = tTake + flight, tEnd = tLand + 0.6, vx = speed / mpp;
-  const v0 = (9.81 * flight) / 2 / mpp, g = 9.81 / mpp;
+  const v0 = (9.81 * flight) / 2 / mpp, g = 9.81 / mpp, F = (f: number) => tTake + f * flight, tC = F(0.5);
+  // hitting arm: [t, upper arm, forearm, wrist bend] in radians (0 forward, -π/2 up, π/2 down, ±π back)
+  const R: number[][] = [[0, 1.42, 1.47, 0], [tPlant - 0.4, 1.42, 1.47, 0], [tPlant - 0.03, Math.PI - 0.35, Math.PI - 0.25, 0], [tTake, -1.25, -1.35, 0],
+    [F(0.3), -Math.PI + 0.35, -1.25, 0.2], [F(0.43), -2.0, -2.7, -0.3], [tC, -1.42, -1.38, 0], [tC + 0.07, -1.05, -0.75, 1.1], [tC + 0.3, 0.9, 1.25, 0.6], [tLand + 0.3, 1.42, 1.47, 0]];
+  const fls = ([] as (Flaw | undefined)[]).concat(opt.flaw);
+  for (const fl of fls) {
+  if (fl === "no-arms-back") { R[2] = [tPlant - 0.03, 1.3, 1.4, 0]; }
+  if (fl === "low-elbow") { R[4] = [F(0.3), -Math.PI - 0.45, -1.6, 0.2]; }
+  if (fl === "straight-arm") { R[4] = [F(0.3), -Math.PI + 0.3, -Math.PI + 0.3, 0]; R[5] = [F(0.43), -2.2, -2.2, 0]; }
+  if (fl === "circular") { R[3] = [tTake, 1.2, 1.3, 0]; R[4] = [F(0.25), Math.PI - 0.2, 2.2, 0]; R[5] = [F(0.42), Math.PI + 1.2, Math.PI + 0.4, 0]; R[6] = [tC, Math.PI * 2 - 1.42, Math.PI * 2 - 1.38, 0]; }
+  if (fl === "no-snap") { R[7] = [tC + 0.07, -1.05, -0.75, 0]; R[8] = [tC + 0.3, 0.9, 1.25, 0]; }
+  if (fl === "hand-first") { R[5] = [F(0.43), -2.9, -1.3, 0]; }
+  }
+  const fl = fls.includes("no-arms-back") ? "no-arms-back" : undefined;
+  const Lk = [[0, 1.42, 1.47], [tPlant - 0.4, 1.42, 1.47], fl === "no-arms-back" ? [tPlant - 0.03, 1.3, 1.4] : [tPlant - 0.03, Math.PI - 0.35, Math.PI - 0.25], [tTake, -1.25, -1.35], [F(0.3), -1.35, -1.45], [tC - 0.06, -1.3, -1.4], [tC, 0.3, 0.7], [tC + 0.3, 1.42, 1.47]];
   const out: PoseFrame[] = [];
   let x = 200;
   for (let i = 0; i * (1 / fps) <= tEnd; i++) {
-    const t = i / fps, dt = 1 / fps;
+    const t = i / fps, dt = 1 / fps, [ru, rf, rh] = keyed(R, t), [lu, lf] = keyed(Lk, t);
     let k: Key;
     if (t < tPlant) {
-      const f = t / tPlant; x += dir * vx * dt * (0.6 + 0.6 * f);
-      const swing = ease(Math.min(1, Math.max(0, (f - 0.6) / 0.4)));
-      const a: [number, number] = [lerp(DOWN[0], BACK[0], swing), lerp(DOWN[1], BACK[1], swing)];
-      k = { hx: x, hy: STAND + 0.1 * B * ease(f), feetY: GROUND, stride: 0.12 * B * Math.sin(t * 9), r: a, l: a };
+      const f = t / tPlant; x += dir * vx * dt * (0.6 + 0.6 * f); // speeding up into the plant
+      const fa = 0.18 * ease(Math.max(0, (f - 0.75) / 0.25)); // heels reach out ahead of the hips on the last step
+      k = { hx: x, hy: STAND + 0.1 * B * ease(f), feetY: GROUND, stride: 0.12 * B * Math.sin(t * 9) * (1 - fa * 5), fa, r: [ru, rf], l: [lu, lf], rh };
     } else if (t < tTake) {
       const f = (t - tPlant) / (tTake - tPlant); x += dir * vx * dt * 0.3;
-      const a: [number, number] = [lerp(BACK[0], -1.3, ease(f)), lerp(BACK[1], -1.4, ease(f))];
-      k = { hx: x, hy: lerp(STAND + 0.15 * B, STAND - 0.02 * B, ease(f)), feetY: GROUND, stride: 0.08 * B, r: a, l: a };
+      k = { hx: x, hy: lerp(STAND + 0.15 * B, STAND - 0.02 * B, ease(f)), feetY: GROUND, stride: 0.06 * B, fa: lerp(0.18, 0, ease(f)), r: [ru, rf], l: [lu, lf], rh };
     } else if (t < tLand) {
-      const s = t - tTake, rise = v0 * s - (g * s * s) / 2, f = s / flight; x += dir * vx * dt * 0.15;
-      const cock = f < 0.45, hit = f >= 0.45 && f < 0.6;
-      const r: [number, number] = cock ? [-0.35 - 0.6, -2.4] : hit ? [-1.45, -1.4] : [0.6, 1.2];
-      const l: [number, number] = f < 0.5 ? [-1.25, -1.35] : [1.0, 1.3];
-      k = { hx: x, hy: STAND - 0.02 * B - rise, feetY: GROUND - rise - 0.01 * B, stride: 0.04 * B, r, l };
+      const s = t - tTake, rise = v0 * s - (g * s * s) / 2; x += dir * vx * dt * 0.15;
+      k = { hx: x, hy: STAND - 0.02 * B - rise, feetY: GROUND - rise - 0.01 * B, stride: 0.04 * B, r: [ru, rf], l: [lu, lf], rh };
     } else {
       const f = Math.min(1, (t - tLand) / 0.25);
-      k = { hx: x, hy: STAND + 0.2 * B * Math.sin(Math.min(1, f) * Math.PI / 2) * (t - tLand < 0.45 ? 1 : 0.6), feetY: GROUND, stride: 0.1 * B, r: DOWN, l: DOWN };
+      k = { hx: x, hy: STAND + 0.2 * B * Math.sin(Math.min(1, f) * Math.PI / 2) * (t - tLand < 0.45 ? 1 : 0.6), feetY: GROUND, stride: 0.1 * B, r: [ru, rf], l: [lu, lf], rh };
     }
     out.push({ t, k: pose(k, dir) });
   }
