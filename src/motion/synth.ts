@@ -254,3 +254,49 @@ export function synthBall(fr: PoseFrame[], opt: { kind: "serve" | "spike"; conta
     return p[0] < -r || p[0] > W + r || p[1] < -r || p[1] > Hh + r ? null : [p[0], p[1], r];
   });
 }
+
+/** A blocker from the front (filmed from across the net): moving along the net with a slide step or a crossover,
+ * planting, jumping, landing. Lateral distance, speeds and hang time are known, so the footwork read can be checked.
+ * Options: swing (arms swing down and up through the jump, the swing block) and two flaws: not square to the net at
+ * takeoff, and drifting sideways in the air. Moves to the right of the picture. */
+export function synthBlock(opt: { footwork?: "slide" | "cross"; swing?: boolean; notSquare?: boolean; drift?: boolean; fps?: number } = {}): PoseFrame[] {
+  const fps = opt.fps || 60, PXM = B / 1.7, g = 9.81 * PXM, cross = opt.footwork === "cross", out: PoseFrame[] = [];
+  const X0 = 500, D = (cross ? 2.4 : 1.5) * PXM, ts = 0.3, dur = cross ? 0.8 : 0.72, sw = 0.12 * B, foot = 0.1 * B;
+  const tPlant = ts + dur, tTake = tPlant + 0.2, fl = 0.55, tLand = tTake + fl, end = tLand + 0.7, drift = (opt.drift ? 0.45 : 0.04) * PXM;
+  const hipX = (t: number) => t < ts ? X0 : t < tPlant ? X0 + D * ease((t - ts) / dur) : t < tTake ? X0 + D : t < tLand ? X0 + D + drift * ((t - tTake) / fl) : X0 + D + drift;
+  // each foot's touchdowns [time, x]; it swings in a low arc between them
+  const R: [number, number][] = [[-1, X0 + foot]], L: [number, number][] = [[-1, X0 - foot]];
+  if (cross) { const t1 = ts + 0.16, t2 = ts + 0.44, t3 = tPlant - 0.1;
+    R.push([t1, hipX(t1) + foot + 0.08 * B]); L.push([t2, hipX(t2) + 0.2 * B]); R.push([t3, X0 + D + foot]); L.push([tPlant, X0 + D - foot]); }
+  else { const t1 = ts + 0.2, t2 = ts + 0.36, t3 = tPlant - 0.12;
+    R.push([t1, hipX(t1) + foot + 0.12 * B]); L.push([t2, hipX(t2) - foot + 0.02 * B]); R.push([t3, X0 + D + foot]); L.push([tPlant, X0 + D - foot]); }
+  const footAt = (st: [number, number][], t: number): [number, number] => {
+    for (let j = st.length - 1; j >= 0; j--) if (t >= st[j][0]) { const nx = st[j + 1]; if (!nx) return [st[j][1], 0]; const lo = j === 0 ? Math.max(ts - 0.05, nx[0] - 0.2) : Math.max(st[j][0] + 0.05, nx[0] - 0.2); if (t < lo) return [st[j][1], 0]; const f = (t - lo) / (nx[0] - lo); return [st[j][1] + (nx[1] - st[j][1]) * ease(f), Math.sin(Math.PI * f) * 0.05 * B]; }
+    return [st[0][1], 0];
+  };
+  for (let i = 0; i * (1 / fps) <= end; i++) {
+    const t = i / fps, k: (Pt | null)[] = Array.from({ length: 33 }, () => null), P = (j: number, x: number, y: number) => { k[j] = [x, y, 0.95]; };
+    const air = t >= tTake && t < tLand, fa = (t - tTake) / fl, lift = air ? (g * fl / 2) * (t - tTake) - 0.5 * g * (t - tTake) ** 2 : 0;
+    const dip = t >= tPlant && t < tTake ? Math.sin((Math.PI * (t - tPlant)) / (tTake - tPlant)) * 0.12 * B : 0;
+    const settle = t >= tLand ? Math.min(1, (t - tLand) / 0.25) * 0.12 * B * (1 - Math.max(0, (t - tLand - 0.3) / 0.4)) : 0;
+    const hy = STAND - lift + dip + settle, X = hipX(t);
+    // turned while crossing over (the shoulders and hips narrow to the camera), square again at the plant
+    let sq = cross && t > ts + 0.1 && t < tPlant - 0.05 ? 1 - 0.45 * Math.sin((Math.PI * (t - ts - 0.1)) / (dur - 0.15)) : 1;
+    if (opt.notSquare && t >= tPlant - 0.1 && t < tLand) sq = 0.68;
+    // arms: up in front at the shoulders while moving; a swing block drops them to the hips and swings up through takeoff
+    let up = air ? 1 : t >= tLand ? Math.max(0.1, 1 - (t - tLand) * 2) : 0.5;
+    if (opt.swing && t >= tPlant - 0.25 && t < tTake) up = t < tPlant ? 0.5 - 0.6 * ((t - (tPlant - 0.25)) / 0.25) : -0.1 + 1.1 * ease((t - tPlant) / (tTake - tPlant));
+    if (!opt.swing && t >= tPlant && t < tTake) up = 0.5 + 0.5 * ((t - tPlant) / (tTake - tPlant));
+    P(0, X, hy - 0.38 * B); P(11, X - sw * sq, hy - 0.29 * B); P(12, X + sw * sq, hy - 0.29 * B);
+    const ey = hy - 0.14 * B - up * 0.3 * B, wy = hy - up * 0.62 * B;
+    P(13, X - (sw + 0.03 * B) * sq, ey); P(14, X + (sw + 0.03 * B) * sq, ey); P(15, X - sw * sq, wy); P(16, X + sw * sq, wy); P(19, X - sw * sq, wy - 0.05 * B); P(20, X + sw * sq, wy - 0.05 * B);
+    for (const side of [-1, 1]) {
+      const [fx0, fy0] = air ? [(side < 0 ? L : R)[(side < 0 ? L : R).length - 1][1] + (X - (X0 + D)), lift] : footAt(side < 0 ? L : R, t);
+      const hx = X + side * 0.09 * B * sq, ay = GROUND - 0.03 * B - fy0, ky = (hy + ay) / 2 - (dip + settle) * 0.2;
+      P(side < 0 ? 23 : 24, hx, hy); P(side < 0 ? 25 : 26, (hx + fx0) / 2, ky); P(side < 0 ? 27 : 28, fx0, ay);
+      P(side < 0 ? 29 : 30, fx0, ay + 0.02 * B); P(side < 0 ? 31 : 32, fx0 + side * 0.02 * B, ay + 0.03 * B);
+    }
+    out.push({ t, k });
+  }
+  return out;
+}

@@ -264,3 +264,18 @@ test("the ball: followed through a serve and a spike; speed, launch angle and to
     if (kind === "serve") assert.ok(st.toss != null && Math.abs(st.toss - 0.45) < 0.06, `toss ${st.toss}`);
   }
 });
+
+import { synthBlock } from "../src/motion/synth";
+test("blocking from across the net: the move, the footwork, hands over the net, square, drift, swing", () => {
+  const get = (a: ReturnType<typeof analyze>, id: string) => a.metrics.find((m) => m.id === id);
+  const slide = analyze(synthBlock({}), "block", { heightM: 1.7 }), cross = analyze(synthBlock({ footwork: "cross" }), "block", { heightM: 1.7 });
+  assert.equal(slide.view, "front");
+  assert.ok(Math.abs(get(slide, "block-move")!.value! - 1.5) < 0.15, String(get(slide, "block-move")!.value));
+  assert.equal(get(slide, "footwork")!.text, "Slide step"); assert.equal(get(cross, "footwork")!.text, "Crossover");
+  assert.ok(get(slide, "over-net")!.value! > 0); assert.equal(get(slide, "square")!.status, "good"); assert.equal(get(slide, "block-drift")!.status, "good");
+  assert.equal(get(slide, "block-style")!.text, "Hands up the whole way");
+  const bad = analyze(synthBlock({ footwork: "cross", notSquare: true, drift: true, swing: true }), "block", { heightM: 1.7 });
+  assert.equal(get(bad, "square")!.status, "work"); assert.equal(get(bad, "block-drift")!.status, "work"); assert.equal(get(bad, "block-style")!.text, "Swing block");
+  assert.ok(!get(bad, "hands-early"));
+  assert.ok(analyze(synthBlock({}), "block", { heightM: 1.7, net: 2.43 }).metrics.find((m) => m.id === "over-net")!.value! < get(slide, "over-net")!.value! - 0.15);
+});

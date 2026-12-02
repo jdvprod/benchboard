@@ -46,10 +46,10 @@ export function MotionPage() {
   useEffect(() => () => drop(url), [url]);
   const pick = (e: ChangeEvent<HTMLInputElement>) => { const f = e.target.files?.[0]; e.target.value = ""; if (!f) return; drop(url); reset(); setDemo(false); const u = URL.createObjectURL(f); ownUrl.current = true; setUrl(u); };
   const [demoKind, setDemoKind] = useState("attack");
-  const FRONT = ["front", "tuck", "drop", "hopL", "hopR"], OWN = [...FRONT, "serve"];
-  const tryDemo = (kind = "attack") => { drop(url); setUrl(null); reset(); setDemo(true); setDemoKind(kind); setDims(FRONT.includes(kind) ? [1600, 1100] : mode === "move" ? [3200, 1100] : [3200, 1260]); if (mode === "technique") setSkill(kind === "front" ? "block" : kind === "serve" ? "serve" : kind === "tuck" || kind === "drop" || kind.startsWith("hop") ? "jump" : skill === "pass" ? "pass" : "attack"); };
+  const FRONT = ["front", "tuck", "drop", "hopL", "hopR", "block"], OWN = [...FRONT, "serve"];
+  const tryDemo = (kind = "attack") => { drop(url); setUrl(null); reset(); setDemo(true); setDemoKind(kind); setDims(kind === "block" ? [2400, 1100] : FRONT.includes(kind) ? [1600, 1100] : mode === "move" ? [3200, 1100] : [3200, 1260]); if (mode === "technique") setSkill(kind === "front" || kind === "block" ? "block" : kind === "serve" ? "serve" : kind === "tuck" || kind === "drop" || kind.startsWith("hop") ? "jump" : skill === "pass" ? "pass" : "attack"); };
 
-  const [quality, setQuality] = useState<Quality>("full"), [ballOn, setBallOn] = useState(true), [busyBall, setBusyBall] = useState(false);
+  const [quality, setQuality] = useState<Quality>("full"), [ballOn, setBallOn] = useState(true), [busyBall, setBusyBall] = useState(false), [net, setNet] = useState("2.24");
   const source = async (num: number): Promise<PoseSource> => (demo ? testSource(mode === "move" ? "move" : OWN.includes(demoKind) ? demoKind : skill === "pass" ? "pass" : "attack", num) : videoSource(vid.current!, num, quality));
   const run = async () => {
     setErr(""); setBusy(0); stopRef.current = false;
@@ -69,7 +69,7 @@ export function MotionPage() {
         const same = (x: (Pt | null)[], y: (Pt | null)[]) => x.length > 0 && x.every((q, j) => { const w = y[j]; return (!q && !w) || (!!q && !!w && Math.abs(q[0] - w[0]) < 0.5 && Math.abs(q[1] - w[1]) < 0.5); });
         let dup = 0; for (let i = 1; i < fr.length; i++) if (same(fr[i].k, fr[i - 1].k)) dup++;
         setSrcFps(Math.round((fps * (1 - dup / Math.max(1, fr.length - 1))) / 5) * 5);
-        const an = analyze(fr, skill, { heightM: heightMeters(p?.height), view });
+        const an = analyze(fr, skill, { heightM: heightMeters(p?.height), view, net: +net });
         // the ball: followed through the clip for hits and serves, then turned into speed, angle and toss
         if (an.ok && ballOn && src.ball && (skill === "attack" || skill === "serve")) {
           try {
@@ -120,10 +120,11 @@ export function MotionPage() {
               <option value="">Anyone (don't save)</option>{ps.map((x) => <option key={x.id} value={x.id}>{playerName(x.id)}</option>)}
             </select></label>
           {mode === "technique" && <>
-            <div><div className="label">Skill</div><Seg value={skill} onChange={(v) => { setSkill(v); if (frames) setRes(analyze(frames, v, { heightM: heightMeters(p?.height), view })); }} options={SKILLS} label="Skill" /></div>
+            <div><div className="label">Skill</div><Seg value={skill} onChange={(v) => { setSkill(v); if (frames) setRes(analyze(frames, v, { heightM: heightMeters(p?.height), view, net: +net })); }} options={SKILLS} label="Skill" /></div>
             {(skill === "attack" || skill === "serve") && <label className="row mo-ballon"><input type="checkbox" checked={ballOn} onChange={(e) => setBallOn(e.target.checked)} /> <span>Track the ball too <span className="small muted">(speed off the hand, launch angle{skill === "serve" ? ", toss" : ""})</span></span></label>}
             <div><div className="label">Tracking</div><Seg value={quality} onChange={setQuality} options={[["full", "Fast"], ["heavy", "Most accurate"]]} label="Tracking" /></div>
-            <div><div className="label">Camera</div><Seg value={view} onChange={(v) => { setView(v); if (frames) setRes(analyze(frames, skill, { heightM: heightMeters(p?.height), view: v })); }} options={[["auto", "Auto"], ["side", "Side"], ["front", "Front"]]} label="Camera" />{res?.ok && <span className="small muted mo-viewnote">{res.viewAuto ? `Read as a ${res.view} view.` : `Set to the ${res.view} view.`} {res.view === "side" ? "Film one from the front to check the knees." : "Film one from the side to check bend and timing."}</span>}</div>
+            {skill === "block" && <div><div className="label">Net</div><Seg value={net} onChange={(v) => { setNet(v); if (frames) setRes(analyze(frames, skill, { heightM: heightMeters(p?.height), view, net: +v })); }} options={[["2.24", "Women's 2.24 m"], ["2.43", "Men's 2.43 m"]]} label="Net height" /></div>}
+            <div><div className="label">Camera</div><Seg value={view} onChange={(v) => { setView(v); if (frames) setRes(analyze(frames, skill, { heightM: heightMeters(p?.height), view: v, net: +net })); }} options={[["auto", "Auto"], ["side", "Side"], ["front", "Front"]]} label="Camera" />{res?.ok && <span className="small muted mo-viewnote">{res.viewAuto ? `Read as a ${res.view} view.` : `Set to the ${res.view} view.`} {res.view === "side" ? "Film one from the front to check the knees." : "Film one from the side to check bend and timing."}</span>}</div>
           </>}
           <p className="small muted mo-tip">{TIPS[mode === "move" ? "move" : skill]} {mode === "technique" ? "Slow motion (120 or 240 fps) makes the numbers sharper." : ""}</p>
           <div className="row">
@@ -132,6 +133,7 @@ export function MotionPage() {
             {mode === "technique" && <button className="btn ghost" onClick={() => tryDemo("front")}>Sample landing, from the front</button>}
             {mode === "technique" && <button className="btn ghost" onClick={() => tryDemo("tuck")}>Sample tuck jumps</button>}
             {mode === "technique" && <button className="btn ghost" onClick={() => tryDemo("drop")}>Sample drop jump</button>}
+            {mode === "technique" && skill === "block" && <button className="btn ghost" onClick={() => tryDemo("block")}>Sample block, from across the net</button>}
             {mode === "technique" && skill === "serve" && <button className="btn ghost" onClick={() => tryDemo("serve")}>Sample serve, with the ball</button>}
             {mode === "technique" && skill === "jump" && <button className="btn ghost" onClick={() => tryDemo("hopL")}>Sample left-leg jump</button>}
             {mode === "technique" && skill === "jump" && <button className="btn ghost" onClick={() => tryDemo("hopR")}>Sample right-leg jump</button>}
@@ -199,6 +201,7 @@ function Viewer({ url, vid, dims, frames, mframes, track, res, onTap, corners, t
       if (res?.ok && res.view === "front") drawKnees(x, pose, lw);
       if (res?.ok && res.steps?.length) drawSteps(x, res, at, lw);
       if (res?.ok && res.ball) drawBall(x, res, frames, at, lw);
+      if (res?.ok && res.skill === "block" && res.view === "front" && res.ground != null && res.scale) drawNet(x, res, res.net ?? 2.24, lw);
       // the body's center of mass and its path over the last second: the arc a jump really follows
       if (showCom && res?.ok && res.com) {
         x.save(); x.lineCap = "round";
@@ -381,6 +384,15 @@ function drawSkeleton(x: CanvasRenderingContext2D, pts: (Pt | null)[], main: boo
   if (main) for (const j of [0, 11, 12, 13, 14, 15, 16, 23, 24, 25, 26, 27, 28]) { const p = pts[j]; if (!p || (p[2] ?? 1) < 0.3) continue; x.fillStyle = "#fff"; x.beginPath(); x.arc(p[0], p[1], lw * 0.9, 0, 7); x.fill(); }
 }
 /** Front view: each leg's hip-knee-ankle line, red with the angle when the knee caves inside it. */
+/** The top of the net, from the floor line and the scale, so the fingertips can be seen clearing it (or not). */
+function drawNet(x: CanvasRenderingContext2D, res: Analysis, net: number, lw: number) {
+  const y = res.ground! - (net - 0.03) / res.scale, w = x.canvas.width / (x.getTransform().a || 1), x0 = -(x.getTransform().e || 0) / (x.getTransform().a || 1);
+  x.save(); x.strokeStyle = "rgba(237,241,247,.55)"; x.lineWidth = lw * 0.8; x.setLineDash([lw * 3, lw * 2.5]);
+  x.beginPath(); x.moveTo(x0, y); x.lineTo(x0 + w, y); x.stroke(); x.setLineDash([]);
+  x.font = `700 ${Math.round(lw * 6)}px Archivo, sans-serif`; x.fillStyle = "rgba(237,241,247,.8)"; x.textBaseline = "bottom"; x.fillText(`Top of the net · ${net.toFixed(2)} m`, x0 + lw * 6, y - lw * 2);
+  x.restore();
+}
+
 /** The ball: where it is now, a fading trail of where it's been, and its speed once it leaves the hand. */
 function drawBall(x: CanvasRenderingContext2D, res: Analysis, frames: PoseFrame[], at: number, lw: number) {
   const b = res.ball!, tr = b.track;

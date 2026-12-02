@@ -1977,6 +1977,15 @@ const scenarios = {
     await p.getByRole("button", { name: /Save to Maya/ }).click(); await p.waitForTimeout(200);
     { const card = p.locator(".card", { hasText: "Maya's progress" }); await card.getByRole("button", { name: "Toss height", exact: true }).click();
       ok("motion: toss consistency across saved serves", /Consistency\s*±\d+ cm/.test(await card.innerText())); }
+    // blocking from across the net: the move along it, crossover footwork, the net line, drifting in the air
+    await p.getByRole("button", { name: "Block", exact: true }).click();
+    await p.getByRole("button", { name: "Sample block, from across the net" }).click(); await p.getByRole("button", { name: "Analyze the rep" }).click();
+    await p.locator(".mo-results").waitFor({ timeout: 30000 });
+    { const t = await p.locator(".mo-results").innerText();
+      ok("motion: a block's move along the net and its footwork", /Move along the net\s*2\.\d m in/.test(t) && /Footwork\s*Crossover/.test(t), (t.match(/Move along[\s\S]{0,80}/) || [""])[0]);
+      ok("motion: hands over the net and drifting in the air", /Hands over the net\s*Good\s*\d+ cm over a 2\.24 m net/.test(t) && /Jumps straight up\s*Work on it/.test(t) && /Swing block/.test(t)); }
+    await p.getByRole("button", { name: "Men's 2.43 m" }).click();
+    ok("motion: the net height can be set", /\d+ cm (over|short of) a 2\.43 m net/.test(await p.locator(".mo-results").innerText()));
     await p.getByRole("button", { name: "Jump test", exact: true }).click();
     // limb symmetry: a left-leg and a right-leg jump saved, and the progress card compares them
     await p.getByRole("button", { name: "Sample tuck jumps" }).click();

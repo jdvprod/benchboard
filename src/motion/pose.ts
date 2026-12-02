@@ -135,16 +135,16 @@ export async function videoSource(v: HTMLVideoElement, numPoses = 1, q: Quality 
 
 /** The synthetic athlete, for tests and for trying the lab without a video. */
 export async function testSource(kind: string, numPoses = 1): Promise<PoseSource> {
-  const { synthAttack, synthPass, synthFrontLanding, synthJumps, synthServe, synthBall, SERVE_CONTACT } = await import("./synth");
+  const { synthAttack, synthPass, synthFrontLanding, synthJumps, synthServe, synthBall, synthBlock, SERVE_CONTACT } = await import("./synth");
   // the sample rep is a typical young hitter: no arm swing back, a low elbow on the draw, no wrist snap
-  const fr = kind === "serve" ? synthServe({ fps: 60 }) : kind === "hopL" || kind === "hopR" ? synthJumps({ kind: "cmj", fps: 60, oneLeg: kind === "hopL" ? "l" : "r", flight: kind === "hopL" ? 0.36 : 0.42 }) : kind === "tuck" ? synthJumps({ kind: "tuck", fps: 60, n: 10, valgus: true, lowTuck: true }) : kind === "drop" ? synthJumps({ kind: "drop", fps: 60, contact: 0.24 }) : kind === "front" ? synthFrontLanding({ fps: 30, valgus: true }) : kind === "pass" ? synthPass({ fps: 30 }) : kind === "model" ? synthAttack({ fps: 30, flight: 0.6 }) : synthAttack({ fps: 30, flight: 0.6, flaw: ["no-arms-back", "low-elbow", "no-snap"] });
+  const fr = kind === "block" ? synthBlock({ footwork: "cross", swing: true, drift: true, fps: 60 }) : kind === "serve" ? synthServe({ fps: 60 }) : kind === "hopL" || kind === "hopR" ? synthJumps({ kind: "cmj", fps: 60, oneLeg: kind === "hopL" ? "l" : "r", flight: kind === "hopL" ? 0.36 : 0.42 }) : kind === "tuck" ? synthJumps({ kind: "tuck", fps: 60, n: 10, valgus: true, lowTuck: true }) : kind === "drop" ? synthJumps({ kind: "drop", fps: 60, contact: 0.24 }) : kind === "front" ? synthFrontLanding({ fps: 30, valgus: true }) : kind === "pass" ? synthPass({ fps: 30 }) : kind === "model" ? synthAttack({ fps: 30, flight: 0.6 }) : synthAttack({ fps: 30, flight: 0.6, flaw: ["no-arms-back", "low-elbow", "no-snap"] });
   // side-view hits and serves get headroom above, so the ball at the top of the reach stays in the picture
   const top = ["attack", "model", "serve"].includes(kind) ? 160 : 0;
   if (top) for (const f of fr) f.k = f.k.map((p) => (p ? [p[0], p[1] + top, p[2]] as Pt : null));
   let balls: ([number, number, number] | null)[] | undefined;
   const shift = (k: (Pt | null)[], dx: number) => k.map((p) => (p ? [p[0] + dx, p[1], p[2]] as Pt : null));
   return {
-    duration: fr[fr.length - 1].t, w: ["front", "tuck", "drop", "hopL", "hopR"].includes(kind) ? 1600 : 3200, h: 1100 + top, fps: ["tuck", "drop", "hopL", "hopR", "serve"].includes(kind) ? 60 : 30,
+    duration: fr[fr.length - 1].t, w: kind === "block" ? 2400 : ["front", "tuck", "drop", "hopL", "hopR"].includes(kind) ? 1600 : 3200, h: 1100 + top, fps: ["tuck", "drop", "hopL", "hopR", "serve", "block"].includes(kind) ? 60 : 30,
     async ball(t, roi) {
       balls ??= kind === "serve" ? synthBall(fr, { kind: "serve", contactT: SERVE_CONTACT, w: 3200, h: 1100 + top }) : kind === "attack" || kind === "model" ? synthBall(fr, { kind: "spike", w: 3200, h: 1100 + top }) : fr.map(() => null);
       let i = 0; while (i + 1 < fr.length && fr[i + 1].t <= t + 1e-6) i++;

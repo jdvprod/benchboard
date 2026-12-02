@@ -27,7 +27,7 @@ export interface Analysis {
   /** where the floor is (pixels) and, frame by frame: knee and hitting-elbow angles (°), hip and hand heights (m) */
   /** share of frames (from the plant to the landing, or the whole rep) where every joint that matters was clearly seen */
   quality?: number;
-  ground?: number; series?: { t: number[]; knee: (number | null)[]; elbow: (number | null)[]; hip: (number | null)[]; hand: (number | null)[]; com?: (number | null)[] };
+  ground?: number; /** the net height used (blocking) */ net?: number; series?: { t: number[]; knee: (number | null)[]; elbow: (number | null)[]; hip: (number | null)[]; hand: (number | null)[]; com?: (number | null)[] };
   /** the body's center of mass in image pixels, frame by frame (de Leva's segment model) */
   com?: (Pt | null)[];
   /** the kinematic sequence: how fast each link turned through the swing (0–1 of its own peak), and when it peaked */
@@ -136,7 +136,7 @@ const metric = (id: string, label: string, value: number | null, text: string, t
 /** good inside [g0,g1], ok inside [o0,o1], otherwise work. */
 const band = (v: number | null, g0: number, g1: number, o0: number, o1: number): Status => (v == null ? "info" : v >= g0 && v <= g1 ? "good" : v >= o0 && v <= o1 ? "ok" : "work");
 
-export function analyze(raw: PoseFrame[], skill: Skill, opt: { heightM?: number | null; view?: View | "auto" } = {}): Analysis {
+export function analyze(raw: PoseFrame[], skill: Skill, opt: { /** net height in meters (2.24 women and girls, 2.43 men) */ net?: number; heightM?: number | null; view?: View | "auto" } = {}): Analysis {
   const viewAuto = opt.view !== "side" && opt.view !== "front";
   let view: View = opt.view === "front" ? "front" : "side";
   const empty = (reason: string): Analysis => ({ ok: false, reason, skill, view, phases: [], metrics: [], score: null, hand: "R", jump: null, flight: null, scale: 0, cues: [] });
@@ -591,6 +591,43 @@ export function analyze(raw: PoseFrame[], skill: Skill, opt: { heightM?: number 
       }
       const hands = at(takeoff, L.lWr), sh0 = at(takeoff, L.lSh), early = ok(hands) && ok(sh0) ? (sh0[1] - hands[1]) / bodyPx : null;
       metrics.push(metric("hands-early", "Hands up before the jump", early, early != null ? (early > -0.05 ? "Yes" : "No") : "", "At shoulder height or higher", band(early, -0.05, 2, -0.15, 2), "Keep the hands up in front at shoulder height as you move, so they're already there when you jump."));
+      // ---- blocking from across the net (front view): the move along the net, the hands over it, square, no drift ----
+      if (view === "front") {
+        const NET = opt.net ?? 2.24, tk = takeoff, pl = plant ?? tk;
+        const cxAt = (i: number) => COM[i]?.[0] ?? hip(i)?.[0] ?? null;
+        const vxAt = (i: number) => { const a = cxAt(Math.max(0, i - 1)), b = cxAt(Math.min(n - 1, i + 1)); return a != null && b != null ? ((b - a) * scale) / (T[Math.min(n - 1, i + 1)] - T[Math.max(0, i - 1)]) : 0; };
+        // the move ends as she plants (the body has stopped by the load), so look back for it, then back to its start
+        let st = pl; while (st > 1 && Math.abs(vxAt(st)) <= 0.25 && pl - st < secs(0.6)) st--;
+        if (Math.abs(vxAt(st)) <= 0.25) st = pl; else while (st > 1 && Math.abs(vxAt(st - 1)) > 0.25) st--;
+        const c0 = cxAt(st), c1 = cxAt(pl), lat = c0 != null && c1 != null ? Math.abs(c1 - c0) * scale : 0;
+        if (lat > 0.4) {
+          const top = Math.max(...range(st, pl).map((i) => Math.abs(vxAt(i))));
+          metrics.push({ ...metric("block-move", "Move along the net", lat, `${lat.toFixed(1)} m in ${(T[tk] - T[st]).toFixed(2)} s, top speed ${top.toFixed(1)} m/s`, "Quick, then square and up", "info", "From her first move to leaving the floor. Studies of blocking measure exactly this: how far, how fast, and how soon she's in the air."), group: "Footwork" });
+          // a crossover: the trailing foot passes the lead foot (seen from the front, the ankles swap sides)
+          let flips = 0, prev = 0; for (const i of range(st, pl)) { const a = at(i, L.lAn), b = at(i, L.rAn); if (!ok(a) || !ok(b)) continue; const sg = Math.sign(a[0] - b[0]); if (prev && sg && sg !== prev) flips++; if (sg) prev = sg; }
+          metrics.push({ ...metric("footwork", "Footwork", flips, flips ? "Crossover" : "Slide step", lat > 1.8 ? "Crossover for long moves" : "Slide or crossover", "info", flips ? "A crossover: the trailing foot crosses in front. It covers ground faster on long moves; make sure the hips and shoulders turn back square before the jump." : "A slide (step-close). Good for short moves; on a move of more than a couple of meters, a crossover gets there sooner."), group: "Footwork" });
+        }
+        // the fingertips above the floor: over the net at the top, and how soon
+        const tipY = (i: number) => { const ys = [at(i, 19) ?? at(i, L.lWr), at(i, 20) ?? at(i, L.rWr)].filter(ok).map((p) => p[1]); return ys.length ? Math.min(...ys) : NaN; };
+        const tipH = (i: number) => (ground - tipY(i)) * scale + 0.03;
+        if (peak != null && Number.isFinite(tipH(peak))) {
+          const over = tipH(peak) - NET;
+          metrics.push({ ...metric("over-net", "Hands over the net", over, over >= 0 ? `${Math.round(over * 100)} cm over a ${NET.toFixed(2)} m net` : `${Math.round(-over * 100)} cm short of a ${NET.toFixed(2)} m net`, "Well over, to press across", band(over, 0.15, 9, 0, 9), over < 0 ? "The fingertips don't clear the net at the top. A deeper, quicker load and a full arm reach add height; so does getting there early enough to jump straight up." : "Fingertips over the tape at the top. The higher over, the more she can press across and take away the angle."), group: "Hands" });
+          const first = range(Math.max(st, tk - secs(1)), peak).find((i) => tipH(i) >= NET);
+          if (first != null) metrics.push({ ...metric("hands-time", "Time to hands over the net", T[first] - T[st], `${(T[first] - T[st]).toFixed(2)} s from the first move`, "As soon as possible", "info", "How long from her first move until both hands are above the net. Blocking research treats this as a key number: the hitter won't wait."), group: "Hands" });
+        }
+        // square to the net at takeoff: shoulders as wide to the camera as they get
+        const shw = (i: number) => { const a = at(i, L.lSh), b = at(i, L.rSh); return ok(a) && ok(b) ? Math.abs(a[0] - b[0]) : NaN; };
+        const wMax = pct(range(0, n - 1).map(shw), 0.9), sqr = shw(tk) / wMax;
+        if (Number.isFinite(sqr)) metrics.push({ ...metric("square", "Square to the net at takeoff", sqr, sqr >= 0.88 ? "Square" : `Turned (${Math.round(sqr * 100)}% of square)`, "Shoulders and hips parallel to the net", band(sqr, 0.88, 2, 0.78, 2), "Turn the hips and shoulders back parallel to the net before the jump, so both hands go up over it and the block isn't angled out of bounds."), group: "Hands" });
+        // drifting sideways in the air: into the hitter, the antenna or a teammate
+        if (landing != null) { const a = cxAt(tk), b = cxAt(landing), d = a != null && b != null ? Math.abs(b - a) * scale : null;
+          metrics.push({ ...metric("block-drift", "Jumps straight up", d, d != null ? `${Math.round(d * 100)} cm sideways in the air` : "", "Under 20 cm", band(d, 0, 0.2, 0, 0.35), "Stop the sideways momentum in the plant and jump straight up. Drifting carries the hands off the hitter and lands her on a teammate or into the net, and the sideways landing loads the knee."), group: "Footwork" }); }
+        // swing block or traditional: did the arms drop and swing up through the jump
+        const swing = range(Math.max(0, pl - secs(0.35)), tk).some((i) => { const w = mid(at(i, L.lWr), at(i, L.rWr)), h = hip(i); return !!w && !!h && w[1] > h[1] - 0.05 * bodyPx; });
+        metrics.push({ ...metric("block-style", "Arm action", swing ? 1 : 0, swing ? "Swing block" : "Hands up the whole way", "Either; the swing jumps higher", "info", swing ? "A swing block: the arms swing down and up through the jump. In one study it gave the most jump height and hand penetration of the techniques tested." : "Traditional: the hands stay up in front. Quick to the net; a swing block with running footwork jumped higher and pressed further in one study."), group: "Hands" });
+        if (swing) { const k = metrics.findIndex((m) => m.id === "hands-early"); if (k >= 0) metrics.splice(k, 1); }
+      }
     }
     landingMetrics();
   } else if (skill === "serve") {
@@ -661,5 +698,5 @@ export function analyze(raw: PoseFrame[], skill: Skill, opt: { heightM?: number 
   const quality = clear / Math.max(1, qb - qa + 1);
   const hgt = (p: Pt | null) => (p ? +((ground - p[1]) * scale).toFixed(3) : null), r1 = (v: number | null) => (v == null ? null : Math.round(v * 10) / 10);
   const series = { t: T, knee: F.map((_, i) => r1(knee(i))), elbow: F.map((_, i) => r1(ang(i, S.sh, S.el, S.wr))), hip: F.map((_, i) => hgt(hip(i))), com: COM.map((c) => (c ? hgt(c) : null)), hand: F.map((_, i) => { const w = at(i, S.wr); return ok(w) ? hgt(w) : null; }) };
-  return { ok: true, skill, view, phases, metrics, score, hand, jump, flight, scale, cues, marks, dir, bodyPx, style, ground, series, quality, viewAuto, com: COM, seq, test, steps };
+  return { ok: true, skill, view, phases, metrics, score, hand, jump, flight, scale, cues, marks, dir, bodyPx, style, ground, series, quality, viewAuto, com: COM, seq, test, steps, net: opt.net ?? 2.24 };
 }
