@@ -240,3 +240,12 @@ test("single-leg jumps: the leg is read from which foot stays down, and two-feet
   assert.ok(!l.metrics.some((m) => m.id === "two-feet" || m.id === "asym"));
   assert.equal(analyze(synthJumps({ kind: "cmj" }), "jump", { heightM: 1.7 }).test!.leg, undefined);
 });
+
+test("approach footwork: four touchdowns, the long second-to-last step measured, a short one flagged", () => {
+  const a = analyze(synthAttack({ fps: 60 }), "attack", { heightM: 1.7 }), m = (r: typeof a, id: string) => r.metrics.find((x) => x.id === id)!;
+  assert.equal(m(a, "steps").value, 4); assert.equal(a.steps!.length, 4);
+  assert.ok(Math.abs(m(a, "orient-step").value! - 0.69) < 0.05, String(m(a, "orient-step").value)); assert.equal(m(a, "orient-step").status, "good");
+  assert.ok(m(a, "close-time").value! < 0.15);
+  const s = analyze(synthAttack({ fps: 60, flaw: "short-step" }), "attack", { heightM: 1.7 });
+  assert.equal(m(s, "orient-step").status, "work", m(s, "orient-step").text);
+});

@@ -32,6 +32,8 @@ export interface Analysis {
   com?: (Pt | null)[];
   /** the kinematic sequence: how fast each link turned through the swing (0–1 of its own peak), and when it peaked */
   seq?: { t: number[]; links: { name: string; v: number[]; peak: number }[] };
+  /** approach footwork: each touchdown (image x, the floor's y), and which one starts the long step */
+  steps?: { t: number; x: number; y: number; sd: "l" | "r"; m?: number }[];
   /** jump tests: which test was read, and each jump in it */
   test?: { kind: "cmj" | "drop" | "tuck"; /** a single-leg jump: the leg she jumped and landed on */ leg?: "L" | "R"; jumps: { t0: number; t1: number; h: number; contact: number | null; flags: string[] }[] };
   phases: Phase[]; metrics: Metric[]; score: number | null;
@@ -156,6 +158,7 @@ export function analyze(raw: PoseFrame[], skill: Skill, opt: { heightM?: number 
     }
     return angle(at(i, a), at(i, b), at(i, c));
   };
+  const bothDown = (i: number) => { const a = footOf(i, "l"), b = footOf(i, "r"), lv = 0.6 * thr; return !(a < ground - lv) && !(b < ground - lv); };
   const knee = (i: number) => { const a = ang(i, L.lHip, L.lKn, L.lAn), b = ang(i, L.rHip, L.rKn, L.rAn); return a != null && b != null ? Math.min(a, b) : a ?? b; };
 
   // scale: nose to ankles is about 87% of standing height
@@ -189,7 +192,7 @@ export function analyze(raw: PoseFrame[], skill: Skill, opt: { heightM?: number 
     i = j; }
   // the body's center of mass, frame by frame
   const COM = F.map((f) => centerOfMass(f.k));
-  let test: Analysis["test"], seq: Analysis["seq"];
+  let test: Analysis["test"], seq: Analysis["seq"], steps: Analysis["steps"];
 
   const inFlight = (i: number) => takeoff != null && i >= takeoff && i < landing!;
   const range = (a: number, b: number) => { const out: number[] = []; for (let i = Math.max(0, a); i <= Math.min(n - 1, b); i++) out.push(i); return out; };
@@ -275,7 +278,8 @@ export function analyze(raw: PoseFrame[], skill: Skill, opt: { heightM?: number 
     // from the front, forward/back distances can't be seen, so those checks wait for a side view
     const SIDE_ONLY = ["approach", "accel", "brake", "arms-back", "draw", "in-front", "drift", "trunk-snap", "hand-speed"];
     const add = (g: string, m: Metric) => { if (view === "front" && SIDE_ONLY.includes(m.id)) return; m.group = g; metrics.push(m); };
-    const plant = argBy(range(takeoff - secs(0.6), takeoff - 1), (i) => knee(i) ?? NaN, "min");
+    // the plant: the deepest knee bend while both feet are down (a swinging leg bends deeper, but it isn't loading)
+    const plant = argBy(range(takeoff - secs(0.6), takeoff - 1), (i) => (bothDown(i) ? knee(i) ?? NaN : NaN), "min") ?? argBy(range(takeoff - secs(0.6), takeoff - 1), (i) => knee(i) ?? NaN, "min");
     const peak = argBy(range(takeoff, landing! - 1), (i) => hip(i)?.[1] ?? NaN, "min");
     const contact = argBy(range(takeoff, landing! - 1), (i) => wristY(i, hand), "min");
     const elBack = (i: number) => { const s0 = at(i, S.sh), e = at(i, S.el); return ok(s0) && ok(e) ? (-(e[0] - s0[0]) * dir) / bodyPx : NaN; };
@@ -310,6 +314,28 @@ export function analyze(raw: PoseFrame[], skill: Skill, opt: { heightM?: number 
       if (view === "front") {
         const pv = [fppa(plant, "l"), fppa(plant, "r")].filter((x): x is number => x != null), pvm = pv.length ? Math.round(Math.max(...pv)) : null;
         add("Approach", metric("valgus-plant", "Knees over the feet at the plant", pvm, pvm != null ? (pvm > 2 ? `Caving in ${pvm}°` : "Over the feet") : "", "Under 10° in", band(pvm, -90, 10, -90, 15), "Plant with the knees tracking over the toes. Knees falling in on the plant leaks power and strains the knee."));
+      }
+      // footwork, side view: each foot's touchdowns through the approach. The step into the second-to-last foot is the
+      // long orientation step (with the knees' extension speed, it predicted jump height in elite women: Fuchs et al.,
+      // 2019); the closing step that follows should be quick (Kuhlmann et al.: drop and turn the body fast).
+      if (view === "side") {
+        const lv = 0.5 * thr, downs: { t: number; x: number; sd: "l" | "r" }[] = [];
+        for (const sd of ["l", "r"] as const) { let was = true;
+          for (let i = Math.max(0, plant - secs(1.6)); i <= Math.min(n - 1, plant + secs(0.04)); i++) { const y = footOf(i, sd), on = Number.isFinite(y) && y >= ground - lv;
+            if (on && !was) { const ax = at(i, sd === "l" ? L.lAn : L.rAn); if (ok(ax)) downs.push({ t: T[i], x: ax[0], sd }); } was = on; } }
+        downs.sort((a, b) => a.t - b.t);
+        const m = downs.length, pen = downs[m - 2], last = downs[m - 1], prior = downs[m - 3];
+        steps = downs.map((d, k) => ({ t: d.t, x: d.x, y: ground, sd: d.sd, m: k > 0 && downs[k - 1].sd !== d.sd ? Math.abs(d.x - downs[k - 1].x) * scale : undefined }));
+        if (m >= 2) add("Approach", metric("steps", "Approach steps", m, `${m} steps`, "3 or 4", "info", "Counted from the feet touching down. Most hitters use three or four; the last two (the long step and the close) matter most."));
+        if (pen && prior && pen.sd !== prior.sd) {
+          const bh = Math.abs(pen.x - prior.x) / bodyPx;
+          add("Approach", metric("orient-step", "Long second-to-last step", bh, `${(bh * heightM).toFixed(2)} m, ${bh.toFixed(2)}× her height`, "About ¾ of her height", band(bh, 0.6, 1.15, 0.45, 1.3), "Make the second-to-last step the big one: long and fast, reaching out with the heel. In elite women its length was one of the two best predictors of jump height."));
+        }
+        if (pen && last && pen.sd !== last.sd) { const ct = last.t - pen.t; add("Approach", metric("close-time", "Quick closing step", ct, `${Math.round(ct * 1000)} ms between feet`, "Quick: the second foot right after the first", "info", "After the big step, snap the other foot down beside it. A quick close keeps the speed the approach built.")); }
+        // the drop: how fast the body's center sinks into the plant, and how quickly it turns around and rises
+        const vy = range(Math.max(1, plant - secs(0.35)), Math.min(n - 2, takeoff)).map((i) => { const a0 = COM[i - 1], a1 = COM[i + 1]; return { i, v: a0 && a1 ? ((a1[1] - a0[1]) * scale) / (T[i + 1] - T[i - 1]) : NaN }; }).filter((x) => Number.isFinite(x.v));
+        if (vy.length > 3) { const dn = vy.reduce((a, b) => (b.v > a.v ? b : a)), up = vy.find((x) => x.i > dn.i && x.v < 0);
+          if (dn.v > 0.1 && up) add("Approach", metric("com-drop", "Drop and turn", dn.v, `Drops at ${dn.v.toFixed(1)} m/s, turns up in ${Math.round((T[up.i] - T[dn.i]) * 1000)} ms`, "Fast down, fast turn", "info", "How fast her center of mass sinks into the plant and how quickly it turns around. Researchers found the faster both happen, the higher the jump.")); }
       }
       add("Approach", metric("extend", "Full extension at takeoff", ktv, `${ktv}°`, "160° or straighter", band(ktv, 160, 181, 150, 181), "Push all the way through the floor: ankles, knees and hips straight as you leave the ground."));
     }
@@ -516,7 +542,8 @@ export function analyze(raw: PoseFrame[], skill: Skill, opt: { heightM?: number 
     }
   } else if (skill === "block" || (skill === "serve" && takeoff != null)) {
     if (takeoff == null) return { ...empty(skill === "block" ? "Didn't see a jump. Film the whole block, feet included, from the side or the front." : "Didn't see a jump. Keep the feet in frame through the takeoff and landing."), skill };
-    const plant = argBy(range(takeoff - secs(0.6), takeoff - 1), (i) => knee(i) ?? NaN, "min");
+    // the plant: the deepest knee bend while both feet are down (a swinging leg bends deeper, but it isn't loading)
+    const plant = argBy(range(takeoff - secs(0.6), takeoff - 1), (i) => (bothDown(i) ? knee(i) ?? NaN : NaN), "min") ?? argBy(range(takeoff - secs(0.6), takeoff - 1), (i) => knee(i) ?? NaN, "min");
     const peak = argBy(range(takeoff, landing! - 1), (i) => hip(i)?.[1] ?? NaN, "min");
     const contact = skill === "block" ? peak : argBy(range(takeoff, landing! - 1), (i) => wristY(i, hand), "min");
     ph("plant", skill === "block" ? "Load" : "Plant", plant); ph("takeoff", "Takeoff", takeoff); ph("peak", "Peak", peak);
@@ -632,5 +659,5 @@ export function analyze(raw: PoseFrame[], skill: Skill, opt: { heightM?: number 
   const quality = clear / Math.max(1, qb - qa + 1);
   const hgt = (p: Pt | null) => (p ? +((ground - p[1]) * scale).toFixed(3) : null), r1 = (v: number | null) => (v == null ? null : Math.round(v * 10) / 10);
   const series = { t: T, knee: F.map((_, i) => r1(knee(i))), elbow: F.map((_, i) => r1(ang(i, S.sh, S.el, S.wr))), hip: F.map((_, i) => hgt(hip(i))), com: COM.map((c) => (c ? hgt(c) : null)), hand: F.map((_, i) => { const w = at(i, S.wr); return ok(w) ? hgt(w) : null; }) };
-  return { ok: true, skill, view, phases, metrics, score, hand, jump, flight, scale, cues, marks, dir, bodyPx, style, ground, series, quality, viewAuto, com: COM, seq, test };
+  return { ok: true, skill, view, phases, metrics, score, hand, jump, flight, scale, cues, marks, dir, bodyPx, style, ground, series, quality, viewAuto, com: COM, seq, test, steps };
 }

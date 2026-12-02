@@ -184,6 +184,7 @@ function Viewer({ url, vid, dims, frames, mframes, track, res, onTap, corners, t
         x.restore();
       }
       if (res?.ok && res.view === "front") drawKnees(x, pose, lw);
+      if (res?.ok && res.steps?.length) drawSteps(x, res, at, lw);
       // the body's center of mass and its path over the last second: the arc a jump really follows
       if (showCom && res?.ok && res.com) {
         x.save(); x.lineCap = "round";
@@ -366,6 +367,32 @@ function drawSkeleton(x: CanvasRenderingContext2D, pts: (Pt | null)[], main: boo
   if (main) for (const j of [0, 11, 12, 13, 14, 15, 16, 23, 24, 25, 26, 27, 28]) { const p = pts[j]; if (!p || (p[2] ?? 1) < 0.3) continue; x.fillStyle = "#fff"; x.beginPath(); x.arc(p[0], p[1], lw * 0.9, 0, 7); x.fill(); }
 }
 /** Front view: each leg's hip-knee-ankle line, red with the angle when the knee caves inside it. */
+/** Footprints on the floor as each foot touches down on the approach, with the long second-to-last step measured. */
+function drawSteps(x: CanvasRenderingContext2D, res: Analysis, at: number, lw: number) {
+  const st = res.steps!, shown = st.filter((s) => s.t <= at + 1e-3), n = st.length, dir = res.dir || 1;
+  x.save();
+  for (const s of shown) {
+    const age = at - s.t, a = Math.max(0.35, 1 - age * 0.6), w = lw * 7, h = lw * 2.6, y = s.y + lw * 2;
+    x.globalAlpha = a; x.beginPath(); x.ellipse(s.x + dir * lw * 2, y, w, h, 0, 0, 7);
+    if (s.sd === "r") { x.fillStyle = "rgba(237,241,247,.85)"; x.fill(); } else { x.strokeStyle = "rgba(237,241,247,.85)"; x.lineWidth = lw * 0.8; x.stroke(); }
+  }
+  // the long step: a bracket under the two footprints with its length
+  const pen = st[n - 2], prior = st[n - 3];
+  if (pen && prior && pen.t <= at + 1e-3 && pen.m != null) {
+    // below the footprints if the frame has room, otherwise just above the floor
+    const tf = x.getTransform(), room = (x.canvas.height - tf.f) / (tf.d || 1) - pen.y > lw * 22, y = room ? pen.y + lw * 9 : pen.y - lw * 5, f = Math.min(1, (at - pen.t) / 0.25);
+    x.globalAlpha = 1; x.strokeStyle = "#E8762A"; x.lineWidth = lw * 0.9; x.lineCap = "round";
+    const x0 = prior.x, x1 = prior.x + (pen.x - prior.x) * f;
+    const tick = room ? -lw * 3 : lw * 3;
+    x.beginPath(); x.moveTo(x0, y + tick); x.lineTo(x0, y); x.lineTo(x1, y); if (f >= 1) x.lineTo(x1, y + tick); x.stroke();
+    if (f >= 1) { x.font = `700 ${Math.round(lw * 6.5)}px Archivo, sans-serif`; x.textAlign = "center"; x.fillStyle = "#E8762A";
+      // with no room below, the label sits on the floor line behind the first footprint, away from the body
+      if (room) { x.textBaseline = "top"; x.fillText(`Long step ${pen.m.toFixed(2)} m`, (x0 + x1) / 2, y + lw * 2); }
+      else { x.textBaseline = "middle"; x.textAlign = dir > 0 ? "right" : "left"; x.fillText(`Long step ${pen.m.toFixed(2)} m`, x0 - dir * lw * 4, y); } }
+  }
+  x.restore();
+}
+
 function drawKnees(x: CanvasRenderingContext2D, k: (Pt | null)[], lw: number) {
   const hipMid = k[23] && k[24] ? (k[23][0] + k[24][0]) / 2 : null; if (hipMid == null) return;
   for (const [h, kn, a] of [[23, 25, 27], [24, 26, 28]]) {
@@ -492,10 +519,10 @@ function ghostAt(res: Analysis, frames: PoseFrame[], i: number): (Pt | null)[] |
 }
 /** What each phase should look like, and which checks belong to it. */
 const GUIDE: { id: string; title: string; text: string; checks: string[] }[] = [
-  { id: "plant", title: "Approach and plant", text: "Start slow and finish fast. The second-to-last step is the longest; the heels plant out ahead of the hips, knees bend to about 100–130°, and both arms swing back low behind the hips: the bow being drawn.", checks: ["approach", "accel", "brake", "load", "arms-back", "valgus-plant"] },
+  { id: "plant", title: "Approach and plant", text: "Start slow and finish fast. The second-to-last step is the longest; the heels plant out ahead of the hips, knees bend to about 100–130°, and both arms swing back low behind the hips: the bow being drawn.", checks: ["steps", "orient-step", "close-time", "approach", "accel", "brake", "load", "com-drop", "arms-back", "valgus-plant"] },
   { id: "takeoff", title: "Takeoff", text: "Both arms whip forward and up together as the ankles, knees and hips straighten all the way. The arm swing alone adds inches.", checks: ["propel", "extend", "arms-up", "leg-drive"] },
   { id: "draw", title: "Bow and arrow", text: "The hitting elbow pulls back behind the shoulder and up at ear level, hand by the ear and elbow bent about 90°. The off arm reaches up at the ball. Shoulders turn sideways to the net.", checks: ["bow", "draw", "ear", "lead-arm", "separation"] },
-  { id: "contact", title: "High contact", text: "The elbow leads and the forearm whips through. Contact at full reach, a little in front of the hitting shoulder, at the very top of the jump, as the off arm pulls down.", checks: ["whip", "arm-whip", "reach", "high", "arm-up", "in-front", "top", "trunk-snap"] },
+  { id: "contact", title: "High contact", text: "The elbow leads and the forearm whips through. Contact at full reach, a little in front of the hitting shoulder, at the very top of the jump, as the off arm pulls down.", checks: ["sequence", "whip", "arm-whip", "hand-speed", "reach", "high", "contact-height", "arm-up", "in-front", "top", "trunk-snap"] },
   { id: "snap", title: "Snap and follow-through", text: "The wrist snaps over the top of the ball for topspin, and the arm keeps going down and across the body to the opposite hip.", checks: ["snap", "follow"] },
   { id: "landing", title: "Landing", text: "Toes first on both feet at once, knees and hips already bent and the chest a little forward, then sinking deep to soak it up. From the front: knees straight over the feet, never caving in, trunk centered, feet about shoulder width. These are the checks of the Landing Error Scoring System, the standard ACL-risk screen.", checks: ["landing-screen", "two-feet", "ic-knee", "ic-hip", "ic-trunk", "toe-heel", "knee-disp", "trunk-disp", "land-knee", "valgus-ic", "valgus", "sep", "lat-trunk", "stance", "asym", "drift"] },
 ];

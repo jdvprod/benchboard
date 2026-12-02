@@ -1950,6 +1950,8 @@ const scenarios = {
     // the spike again: the kinematic sequence chart, the body's center of mass, and a video with the tracking drawn on
     await p.getByRole("button", { name: "Try a sample rep" }).click(); await p.getByRole("button", { name: "Analyze the rep" }).click();
     await p.locator(".mo-results").waitFor({ timeout: 20000 });
+    { const t = await p.locator(".mo-results").innerText();
+      ok("motion: approach footwork: steps counted and the long step measured", /Approach steps\s*4 steps/.test(t) && /Long second-to-last step\s*1\.\d\d m/.test(t), (t.match(/Approach steps[\s\S]{0,120}/) || [""])[0]); }
     ok("motion: the kinematic sequence chart, trunk to hand", (await p.locator(".mo-seq .jc-key").count()) === 4 && /Kinematic sequence/.test(await p.locator(".mo-results").innerText()));
     ok("motion: the body's center of mass is drawn and charted", (await p.getByRole("button", { name: "Body center" }).getAttribute("aria-pressed")) === "true" && /Body center/.test(await p.locator(".jcs").innerText()));
     await p.getByRole("button", { name: "Slow", exact: true }).click();
