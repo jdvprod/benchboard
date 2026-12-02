@@ -110,10 +110,10 @@ export async function videoSource(v: HTMLVideoElement, numPoses = 1, q: Quality 
 export async function testSource(kind: string, numPoses = 1): Promise<PoseSource> {
   const { synthAttack, synthPass, synthFrontLanding, synthJumps } = await import("./synth");
   // the sample rep is a typical young hitter: no arm swing back, a low elbow on the draw, no wrist snap
-  const fr = kind === "tuck" ? synthJumps({ kind: "tuck", fps: 60, n: 10, valgus: true, lowTuck: true }) : kind === "drop" ? synthJumps({ kind: "drop", fps: 60, contact: 0.24 }) : kind === "front" ? synthFrontLanding({ fps: 30, valgus: true }) : kind === "pass" ? synthPass({ fps: 30 }) : kind === "model" ? synthAttack({ fps: 30, flight: 0.6 }) : synthAttack({ fps: 30, flight: 0.6, flaw: ["no-arms-back", "low-elbow", "no-snap"] });
+  const fr = kind === "hopL" || kind === "hopR" ? synthJumps({ kind: "cmj", fps: 60, oneLeg: kind === "hopL" ? "l" : "r", flight: kind === "hopL" ? 0.36 : 0.42 }) : kind === "tuck" ? synthJumps({ kind: "tuck", fps: 60, n: 10, valgus: true, lowTuck: true }) : kind === "drop" ? synthJumps({ kind: "drop", fps: 60, contact: 0.24 }) : kind === "front" ? synthFrontLanding({ fps: 30, valgus: true }) : kind === "pass" ? synthPass({ fps: 30 }) : kind === "model" ? synthAttack({ fps: 30, flight: 0.6 }) : synthAttack({ fps: 30, flight: 0.6, flaw: ["no-arms-back", "low-elbow", "no-snap"] });
   const shift = (k: (Pt | null)[], dx: number) => k.map((p) => (p ? [p[0] + dx, p[1], p[2]] as Pt : null));
   return {
-    duration: fr[fr.length - 1].t, w: ["front", "tuck", "drop"].includes(kind) ? 1600 : 3200, h: 1100, fps: kind === "tuck" || kind === "drop" ? 60 : 30,
+    duration: fr[fr.length - 1].t, w: ["front", "tuck", "drop", "hopL", "hopR"].includes(kind) ? 1600 : 3200, h: 1100, fps: ["tuck", "drop", "hopL", "hopR"].includes(kind) ? 60 : 30,
     async at(t, roi) {
       let i = 0; while (i + 1 < fr.length && fr[i + 1].t <= t + 1e-6) i++;
       const k = fr[i].k;

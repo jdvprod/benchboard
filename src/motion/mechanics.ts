@@ -33,7 +33,7 @@ export interface Analysis {
   /** the kinematic sequence: how fast each link turned through the swing (0–1 of its own peak), and when it peaked */
   seq?: { t: number[]; links: { name: string; v: number[]; peak: number }[] };
   /** jump tests: which test was read, and each jump in it */
-  test?: { kind: "cmj" | "drop" | "tuck"; jumps: { t0: number; t1: number; h: number; contact: number | null; flags: string[] }[] };
+  test?: { kind: "cmj" | "drop" | "tuck"; /** a single-leg jump: the leg she jumped and landed on */ leg?: "L" | "R"; jumps: { t0: number; t1: number; h: number; contact: number | null; flags: string[] }[] };
   phases: Phase[]; metrics: Metric[]; score: number | null;
   hand: "L" | "R"; jump: number | null; flight: number | null; scale: number; cues: string[];
 }
@@ -113,7 +113,20 @@ export function heightMeters(s: string | null | undefined): number | null {
   return null;
 }
 
+/** Parses a length like 7'6", 7-6, 229cm or 2.29 into meters, within a sane range (reaches, heights). */
+export function lengthMeters(s: string | null | undefined, lo = 1.2, hi = 3.4): number | null {
+  if (!s) return null;
+  const t = s.trim().toLowerCase();
+  let m = t.match(/^(\d{1,2})\s*(?:'|ft|-|’|′)\s*(\d{1,2}(?:\.\d)?)?/), v: number | null = null;
+  if (m) v = (+m[1] * 12 + (+m[2] || 0)) * 0.0254;
+  else if ((m = t.match(/^(\d{3})\s*cm/))) v = +m[1] / 100;
+  else if ((m = t.match(/^(\d{2,3})\s*(?:in|"|″)/))) v = +m[1] * 0.0254;
+  else if ((m = t.match(/^([123]\.\d+)/))) v = +m[1];
+  return v != null && v >= lo && v <= hi ? v : null;
+}
+
 export const inches = (m: number) => Math.round(m * 39.37);
+export const feetInches = (m: number) => { const i = inches(m); return `${Math.floor(i / 12)}′${i % 12}″`; };
 const ftIn = (m: number) => { const i = inches(m); return `${Math.floor(i / 12)}′${i % 12}″`; };
 const metric = (id: string, label: string, value: number | null, text: string, target: string, status: Status, cue: string): Metric => ({ id, label, value, text: value == null ? "—" : text, target, status: value == null ? "info" : status, cue });
 /** good inside [g0,g1], ok inside [o0,o1], otherwise work. */
@@ -435,8 +448,16 @@ export function analyze(raw: PoseFrame[], skill: Skill, opt: { heightM?: number 
       }
       const cv = COM.slice(r.a, r.b).filter((c): c is Pt => !!c), c0 = COM[Math.max(0, r.a - 1)];
       if (cv.length && c0) { const rise = (c0[1] - Math.min(...cv.map((c) => c[1]))) * scale; metrics.push(metric("com-rise", "Body center rise (check)", rise, `${Math.round(rise * 100)} cm`, "Close to the jump height", "info", "The rise of her center of mass, from the segment model and her height: a second, independent read of the jump. If it's far from the hang-time number, the camera angle or scale is off.")); }
+      // one leg or two: on a single-leg jump the free foot stays well off the floor through the takeoff and landing
+      const upFoot = (i: number, sd: "l" | "r") => { const y = footOf(i, sd); return Number.isFinite(y) && y < ground - 0.08 * bodyPx; };
+      const probe = [Math.max(0, r.a - secs(0.1)), Math.min(n - 1, r.b + secs(0.1))];
+      const leg: "L" | "R" | undefined = probe.every((i) => upFoot(i, "r") && !upFoot(i, "l")) ? "L" : probe.every((i) => upFoot(i, "l") && !upFoot(i, "r")) ? "R" : undefined;
       landingMetrics();
-      test = { kind, jumps: [{ t0: r.tT, t1: r.tL, h: r.h, contact: box ? metrics.find((m) => m.id === "gct")?.value ?? null : null, flags: [] }] };
+      if (leg) {
+        for (let k = metrics.length - 1; k >= 0; k--) if (["two-feet", "asym", "stance", "landing-screen"].includes(metrics[k].id)) metrics.splice(k, 1);
+        metrics.unshift({ ...metric("one-leg", "Single-leg jump", 1, leg === "L" ? "Left leg" : "Right leg", "Test both legs", "info", "Film the other leg the same way and save both: her progress shows the limb symmetry, the number physios use for return to play (90% or better)."), group: "Jump" });
+      }
+      test = { kind, leg, jumps: [{ t0: r.tT, t1: r.tL, h: r.h, contact: box ? metrics.find((m) => m.id === "gct")?.value ?? null : null, flags: [] }] };
     } else {
       // tuck jump assessment (Myer et al.): ten seconds of tuck jumps, scored on ten flaws. Video can see nine of them;
       // landing noise needs ears. Each flaw: 0 if it shows in fewer than two jumps, otherwise 1 (small) or 2 (large).

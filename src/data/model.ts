@@ -107,7 +107,7 @@ export type GoalMetric = "hitting" | "passAvg" | "serveIn" | "killsPerSet" | "di
 export interface Goal { id: string; metric: GoalMetric; target: number; note?: string }
 
 /** One rep from the motion lab: technique (skill) or movement ("move"). Jump in meters, distance in meters, speed in m/s. */
-export interface MotionRep { id: string; at: string; skill: string; score: number | null; jump: number | null; m: Record<string, number | null>; dist?: number; top?: number; jumps?: number }
+export interface MotionRep { id: string; at: string; skill: string; /** jump tests: cmj, drop or tuck */ test?: string; score: number | null; jump: number | null; m: Record<string, number | null>; dist?: number; top?: number; jumps?: number }
 
 export interface Player {
   id: string; teamId: string;

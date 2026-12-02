@@ -224,3 +224,19 @@ test("kinematic sequence: trunk, upper arm, elbow, hand in order on the model sw
   assert.equal(m.status, "good", m.text); assert.equal(m.text, "Trunk → Upper arm → Elbow → Hand"); assert.equal(slow.seq!.links.length, 4);
   assert.equal(analyze(synthAttack({ fps: 60 }), "attack").metrics.find((x) => x.id === "sequence")!.status, "info");
 });
+
+import { lengthMeters } from "../src/motion/mechanics";
+test("reach lengths parse in feet and inches, inches, cm and meters", () => {
+  assert.ok(Math.abs(lengthMeters(`7'6"`)! - 2.286) < 0.001);
+  assert.ok(Math.abs(lengthMeters("7-6")! - 2.286) < 0.001);
+  assert.ok(Math.abs(lengthMeters("90 in")! - 2.286) < 0.001);
+  assert.equal(lengthMeters("229 cm"), 2.29); assert.equal(lengthMeters("2.29"), 2.29);
+  assert.equal(lengthMeters("tall"), null); assert.equal(lengthMeters("12'0\""), null);
+});
+
+test("single-leg jumps: the leg is read from which foot stays down, and two-feet checks drop out", () => {
+  const l = analyze(synthJumps({ kind: "cmj", oneLeg: "l" }), "jump", { heightM: 1.7 }), r = analyze(synthJumps({ kind: "cmj", oneLeg: "r" }), "jump", { heightM: 1.7 });
+  assert.equal(l.test!.leg, "L"); assert.equal(r.test!.leg, "R");
+  assert.ok(!l.metrics.some((m) => m.id === "two-feet" || m.id === "asym"));
+  assert.equal(analyze(synthJumps({ kind: "cmj" }), "jump", { heightM: 1.7 }).test!.leg, undefined);
+});

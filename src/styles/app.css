@@ -1526,3 +1526,28 @@ h3{font-stretch:105%}
 .mo-seq p{margin:2px 0 0}
 .mo-jumps svg{cursor:default}
 .mo-seq-warn{margin:2px 0 0;color:var(--ink)}
+/* motion lab: progress over time */
+.mo-trend{max-width:680px}
+.mo-trend circle{fill:var(--surface);stroke:var(--us);stroke-width:2}.mo-trend circle.best{fill:var(--us)}
+.mo-trend-pick{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px}
+.mo-trend-sum{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-bottom:6px}
+.mo-trend-sum>div{display:flex;flex-direction:column;gap:1px}
+.mo-trend-sum b{font-size:22px;font-stretch:75%;font-weight:800;font-variant-numeric:tabular-nums}
+.mo-trend-sum b.up{color:var(--good)}.mo-trend-sum b.down{color:var(--bad)}
+.mo-trend-tip{fill:var(--ink);font-weight:700}
+.mo-touch{display:block;margin-top:4px}.mo-touch b{font-variant-numeric:tabular-nums}
+.mo-print-hd{display:none}
+/* a one-page rep report: only the results, on white */
+@media print{
+  html body.print-motion{--bg:#fff;--surface:#fff;--surface-2:#F4F5F7;--ink:#0B0C0E;--muted:#555B63;--line:#D9DCE1;background:#fff;color:#0B0C0E}
+  body.print-motion *{visibility:hidden}
+  body.print-motion .mo-results,body.print-motion .mo-results *{visibility:visible}
+  body.print-motion .mo-results{position:absolute;left:0;top:0;width:100%;padding:0 4mm;display:flex;flex-direction:column}
+  body.print-motion .mo-results .row,body.print-motion .mo-export,body.print-motion .mo-fps,body.print-motion .mo-touch-hint{display:none!important}
+  body.print-motion .mo-print-hd{display:block;order:-1;font-weight:700;margin:0 0 8px}
+  body.print-motion .mo-results *{box-shadow:none!important;text-shadow:none!important;animation:none!important}
+  body.print-motion .mo-stage,body.print-motion .mo-seq,body.print-motion .mo-jumps,body.print-motion .mo-m{break-inside:avoid}
+}
+.mo-lsi{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:10px 0;padding:12px;border:1px solid var(--line);border-radius:8px}
+.mo-lsi>div{display:flex;flex-direction:column;gap:1px}.mo-lsi b{font-size:20px;font-stretch:75%;font-weight:800}
+.mo-lsi b.up{color:var(--good)}.mo-lsi b.down{color:var(--bad)}

@@ -147,7 +147,7 @@ export function synthFrontLanding(opt: { fps?: number; valgus?: boolean; stance?
 /** A front-on jump test: a countermovement jump, a drop jump off a 30 cm box, or ten seconds of tuck jumps. Heights
  * and hang times agree (h = g·t²/8 at 1.7 m tall), so jump height, contact time and RSI have known answers.
  * Flaws: knees caving on the landings, thighs short of parallel, a pause between tucks, drifting off the spot. */
-export function synthJumps(opt: { kind: "cmj" | "drop" | "tuck"; fps?: number; valgus?: boolean; lowTuck?: boolean; pause?: boolean; drift?: boolean; n?: number; contact?: number; flight?: number } = { kind: "cmj" }): PoseFrame[] {
+export function synthJumps(opt: { kind: "cmj" | "drop" | "tuck"; oneLeg?: "l" | "r"; fps?: number; valgus?: boolean; lowTuck?: boolean; pause?: boolean; drift?: boolean; n?: number; contact?: number; flight?: number } = { kind: "cmj" }): PoseFrame[] {
   const fps = opt.fps || 60, PXM = B / 1.7, cx = 800, sw = 0.12 * B, foot = 0.11 * B, thigh = 0.245 * B, out: PoseFrame[] = [];
   const box = opt.kind === "drop" ? 0.3 * PXM : 0, g = 9.81 * PXM;
   // a timeline of segments: what the hips and feet are doing
@@ -180,8 +180,11 @@ export function synthJumps(opt: { kind: "cmj" | "drop" | "tuck"; fps?: number; v
       const hx = X + side * 0.09 * B, ax = X + side * foot;
       // tucked: the knee comes up toward hip height and the shin hangs under it
       const ky = tuck > 0 ? hy + thigh * (1 - 0.95 * tuck) : (hy + ay) / 2 - sink * 0.2, kx = (hx + ax) / 2 - side * cave;
-      const ayy = tuck > 0 ? Math.min(ay, ky + 0.245 * B) : ay;
-      P(side < 0 ? 23 : 24, hx, hy); P(side < 0 ? 25 : 26, kx, ky); P(side < 0 ? 27 : 28, ax, ayy);
+      let ayy = tuck > 0 ? Math.min(ay, ky + 0.245 * B) : ay;
+      // a single-leg jump: the other foot is held up behind, knee bent, the whole time
+      const held = opt.oneLeg && (side < 0) !== (opt.oneLeg === "l");
+      if (held) ayy = ay - 0.16 * B;
+      P(side < 0 ? 23 : 24, hx, hy); P(side < 0 ? 25 : 26, kx, held ? ky - 0.04 * B : ky); P(side < 0 ? 27 : 28, ax, ayy);
       P(side < 0 ? 29 : 30, ax, ayy + 0.02 * B); P(side < 0 ? 31 : 32, ax + side * 0.02 * B, ayy + 0.03 * B);
     }
     void jumpIdx; void landN;

@@ -4,7 +4,7 @@
 import { ChangeEvent, PointerEvent as RPointerEvent, useEffect, useRef, useState } from "react";
 import { activePlayers, patch, player, playerName, todayISO, uid } from "../../data/store";
 import type { MotionRep } from "../../data/model";
-import { analyze, Analysis, BONES, centerOfMass, heightMeters, inches, Mark, PoseFrame, Pt, Skill, SKILLS, View } from "../../motion/mechanics";
+import { analyze, Analysis, BONES, centerOfMass, feetInches, heightMeters, inches, lengthMeters, Mark, PoseFrame, Pt, Skill, SKILLS, View } from "../../motion/mechanics";
 import { follow, homography, movement, MFrame, MoveStats } from "../../motion/movement";
 import { takeHandoff } from "../../motion/handoff";
 import { PoseSource, Quality, readPoses, testSource, videoSource } from "../../motion/pose";
@@ -45,8 +45,8 @@ export function MotionPage() {
   useEffect(() => () => drop(url), [url]);
   const pick = (e: ChangeEvent<HTMLInputElement>) => { const f = e.target.files?.[0]; e.target.value = ""; if (!f) return; drop(url); reset(); setDemo(false); const u = URL.createObjectURL(f); ownUrl.current = true; setUrl(u); };
   const [demoKind, setDemoKind] = useState("attack");
-  const FRONT = ["front", "tuck", "drop"];
-  const tryDemo = (kind = "attack") => { drop(url); setUrl(null); reset(); setDemo(true); setDemoKind(kind); setDims(FRONT.includes(kind) ? [1600, 1100] : [3200, 1100]); if (mode === "technique") setSkill(kind === "front" ? "block" : kind === "tuck" || kind === "drop" ? "jump" : skill === "pass" ? "pass" : "attack"); };
+  const FRONT = ["front", "tuck", "drop", "hopL", "hopR"];
+  const tryDemo = (kind = "attack") => { drop(url); setUrl(null); reset(); setDemo(true); setDemoKind(kind); setDims(FRONT.includes(kind) ? [1600, 1100] : [3200, 1100]); if (mode === "technique") setSkill(kind === "front" ? "block" : kind === "tuck" || kind === "drop" || kind.startsWith("hop") ? "jump" : skill === "pass" ? "pass" : "attack"); };
 
   const [quality, setQuality] = useState<Quality>("full");
   const source = async (num: number): Promise<PoseSource> => (demo ? testSource(FRONT.includes(demoKind) ? demoKind : skill === "pass" && mode === "technique" ? "pass" : "attack", num) : videoSource(vid.current!, num, quality));
@@ -89,12 +89,12 @@ export function MotionPage() {
   const saveRep = () => {
     if (!p) return;
     const rep: MotionRep = mode === "technique" && res?.ok
-      ? { id: uid("mo"), at: todayISO(), skill, score: res.score, jump: res.jump, m: Object.fromEntries(res.metrics.map((m) => [m.id, m.value])) }
+      ? { id: uid("mo"), at: todayISO(), skill, ...(res.test ? { test: testKey(res) } : {}), score: res.score, jump: res.jump, m: Object.fromEntries(res.metrics.map((m) => [m.id, m.value])) }
       : { id: uid("mo"), at: todayISO(), skill: "move", score: null, jump: mv && mv.jumps.length ? Math.max(...mv.jumps.map((j) => j.height)) : null, m: {}, dist: mv?.distance, top: mv?.top, jumps: mv?.jumps.length };
     patch("players", p.id, { motion: [rep, ...(p.motion || [])].slice(0, 60) });
     setSaved(true);
   };
-  const prev = p && mode === "technique" ? (p.motion || []).find((r) => r.skill === skill) : null;
+  const prev = p && mode === "technique" ? (p.motion || []).find((r) => r.skill === skill && (!res?.test || r.test === testKey(res))) : null;
 
   return <div className="page motion">
     <div className="page-hd"><h1>Motion lab</h1><Seg value={mode} onChange={(v) => { setMode(v); reset(); }} options={[["technique", "Technique"], ["move", "Movement"], ["sensor", "Jump sensor"]]} label="What to measure" /></div>
@@ -120,6 +120,8 @@ export function MotionPage() {
             {mode === "technique" && <button className="btn ghost" onClick={() => tryDemo("front")}>Sample landing, from the front</button>}
             {mode === "technique" && <button className="btn ghost" onClick={() => tryDemo("tuck")}>Sample tuck jumps</button>}
             {mode === "technique" && <button className="btn ghost" onClick={() => tryDemo("drop")}>Sample drop jump</button>}
+            {mode === "technique" && skill === "jump" && <button className="btn ghost" onClick={() => tryDemo("hopL")}>Sample left-leg jump</button>}
+            {mode === "technique" && skill === "jump" && <button className="btn ghost" onClick={() => tryDemo("hopR")}>Sample right-leg jump</button>}
           </div>
           {p && !heightMeters(p.height) && mode === "technique" && <p className="small muted">Add {p.first ? p.first + "'s" : "her"} height on the Team page so speeds and reach are scaled to her.</p>}
         </div>
@@ -139,7 +141,7 @@ export function MotionPage() {
       </Card>
     </div>
 
-    {mode === "technique" && res && (res.ok ? <Results res={res} prev={prev || null} canSave={!!p} saved={saved} onSave={saveRep} name={p?.first || ""} fps={srcFps} strip={strip} frames={frames} /> : <p className="banner warn" role="alert">{res.reason}</p>)}
+    {mode === "technique" && res && (res.ok ? <Results res={res} reach={lengthMeters(p?.profile?.reach, 1.6, 3.2)} prev={prev || null} canSave={!!p} saved={saved} onSave={saveRep} name={p?.first || ""} fps={srcFps} strip={strip} frames={frames} /> : <p className="banner warn" role="alert">{res.reason}</p>)}
     {mode === "move" && mv && (mv.ok ? <MoveResults mv={mv} canSave={!!p} saved={saved} onSave={saveRep} /> : <p className="banner warn" role="alert">{mv.reason}</p>)}
     </>}
     {mode !== "sensor" && p && (p.motion || []).length > 0 && <History reps={p.motion!} name={playerName(p.id)} />}
@@ -525,13 +527,14 @@ function ModelCompare({ res, strip }: { res: Analysis; strip: { id: string; labe
   </div>;
 }
 
-function Results({ res, prev, canSave, saved, onSave, name, fps, strip, frames }: { frames?: PoseFrame[] | null; res: Analysis; prev: MotionRep | null; canSave: boolean; saved: boolean; onSave: () => void; name: string; fps: number | null; strip: { id: string; label: string; t: number; img: string }[] }) {
+function Results({ res, reach, prev, canSave, saved, onSave, name, fps, strip, frames }: { frames?: PoseFrame[] | null; res: Analysis; reach?: number | null; prev: MotionRep | null; canSave: boolean; saved: boolean; onSave: () => void; name: string; fps: number | null; strip: { id: string; label: string; t: number; img: string }[] }) {
   const graded = res.metrics.filter((m) => m.status !== "info"), info = res.metrics.filter((m) => m.status === "info" && m.value != null);
   const delta = (id: string, v: number | null) => { const pv = prev?.m[id]; if (pv == null || v == null) return null; const d = v - pv; return Math.abs(d) < 1e-6 ? null : d; };
   return <div className="mo-results">
     <div className="mo-hero">
       {res.score != null && <div className="mo-score" style={{ ["--s" as any]: res.score }}><b>{res.score}</b><span>Mechanics</span></div>}
       {res.jump != null && <div className="mo-big"><b>{inches(res.jump)}<small> in</small></b><span>Jump height · {Math.round(res.jump * 100)} cm · {res.flight!.toFixed(2)} s in the air</span>
+        {(res.skill === "attack" || res.skill === "block" || res.skill === "jump") && (reach ? <span className="mo-touch">Touch height about <b>{feetInches(reach + res.jump)}</b> ({feetInches(reach)} reach + jump)</span> : <span className="small muted mo-touch-hint">Add her standing reach on her player page to see touch height.</span>)}
         {prev?.jump != null && <em className={res.jump >= prev.jump ? "up" : "down"}>{res.jump >= prev.jump ? "+" : "−"}{Math.abs(inches(res.jump) - inches(prev.jump))} in vs last saved</em>}</div>}
       {res.cues.length > 0 && <div className="mo-fix"><h3>Fix first</h3><ol>{res.cues.map((c, i) => <li key={i}>{c}</li>)}</ol></div>}
       {res.cues.length === 0 && <div className="mo-fix"><h3>Clean rep</h3><p className="small">Everything measured is in range. Save it as a reference to compare later reps against.</p></div>}
@@ -553,7 +556,10 @@ function Results({ res, prev, canSave, saved, onSave, name, fps, strip, frames }
       <button className="btn sm" onClick={() => download(anglesCsv(res), "floorcall-rep-angles.csv", "text/csv")}>Angles (.csv)</button>
       <button className="btn sm" onClick={() => download(trc(frames, res, "floorcall-rep.trc"), "floorcall-rep.trc")} title="Marker positions for OpenSim, Sports2D and Pose2Sim">Positions (.trc)</button>
       <button className="btn sm" onClick={() => download(mot(res), "floorcall-rep.mot")} title="Angles for OpenSim">Angles (.mot)</button></div>}
-    <div className="row">{canSave ? <button className="btn primary" disabled={saved} onClick={onSave}>{saved ? `Saved to ${name || "her"} history` : `Save to ${name || "the player"}'s history`}</button> : <span className="small muted">Pick a player above to save this rep and track it over time.</span>}</div>
+    <div className="row">
+      <button className="btn" onClick={() => { document.body.classList.add("print-motion"); const done = () => { document.body.classList.remove("print-motion"); window.removeEventListener("afterprint", done); }; window.addEventListener("afterprint", done); window.print(); setTimeout(done, 1500); }} title="A one-page report of this rep for the player, a parent or a trainer">Print report</button>
+      {canSave ? <button className="btn primary" disabled={saved} onClick={onSave}>{saved ? `Saved to ${name || "her"} history` : `Save to ${name || "the player"}'s history`}</button> : <span className="small muted">Pick a player above to save this rep and track it over time.</span>}</div>
+    <p className="mo-print-hd" aria-hidden="true">{name ? `${name} · ` : ""}{SKILLS.find((x) => x[0] === res.skill)?.[1]} · {new Date().toLocaleDateString()} · FloorCall motion lab</p>
     {fps != null && fps < 50 && <p className="banner mo-fps">This clip was filmed at about {fps} frames a second, so jump height is good to about {fps <= 30 ? 2 : 1} inches and fast arms blur. Filming in slow motion (120 or 240) sharpens every number.</p>}
     <p className="keys">Measured from the video with a body-tracking model, {res.view === "side" ? "side view" : "front view"}, {res.hand === "L" ? "left" : "right"} hand. Jump height comes from hang time; speeds and reach are scaled from the player's height. Use it to compare reps and track progress, alongside your own eye.</p>
   </div>;
@@ -615,24 +621,76 @@ function MoveResults({ mv, canSave, saved, onSave }: { mv: MoveStats; canSave: b
         {d && <path d={d} className="mo-trail" />}
       </svg>
     </div>
-    <div className="row">{canSave ? <button className="btn primary" disabled={saved} onClick={onSave}>{saved ? "Saved" : "Save to her history"}</button> : <span className="small muted">Pick a player above to save this and track it over time.</span>}</div>
+    <div className="row">
+      <button className="btn" onClick={() => { document.body.classList.add("print-motion"); const done = () => { document.body.classList.remove("print-motion"); window.removeEventListener("afterprint", done); }; window.addEventListener("afterprint", done); window.print(); setTimeout(done, 1500); }} title="A one-page report of this rep for the player, a parent or a trainer">Print report</button>
+      {canSave ? <button className="btn primary" disabled={saved} onClick={onSave}>{saved ? "Saved" : "Save to her history"}</button> : <span className="small muted">Pick a player above to save this and track it over time.</span>}</div>
     <p className="keys">Beta. From one camera, feet are mapped onto the half court you tapped; when other players block her, the count pauses ({Math.round((100 * mv.lost) / Math.max(1, mv.seen + mv.lost))}% of this clip). Jump height is from hang time. Wearables measure every jump; this counts the ones the camera sees clearly.</p>
   </div>;
 }
 
+/** How a jump test is filed: the test, and the leg for a single-leg jump. */
+const testKey = (res: Analysis) => res.test!.kind + (res.test!.leg ? "-" + res.test!.leg : "");
+
+/** What can be tracked rep over rep: the saved number, how to show it, and which way is better. */
+const TRENDS: { id: string; label: string; get: (r: MotionRep) => number | null | undefined; fmt: (v: number) => string; up: boolean }[] = [
+  { id: "jump", label: "Jump height", get: (r) => r.jump, fmt: (v) => `${inches(v)} in`, up: true },
+  { id: "score", label: "Mechanics", get: (r) => r.score, fmt: (v) => String(Math.round(v)), up: true },
+  { id: "contact-height", label: "Contact height", get: (r) => r.m["contact-height"], fmt: feetInches, up: true },
+  { id: "hand-speed", label: "Hand speed", get: (r) => r.m["hand-speed"], fmt: (v) => `${v.toFixed(1)} m/s`, up: true },
+  { id: "approach", label: "Approach speed", get: (r) => r.m.approach, fmt: (v) => `${v.toFixed(1)} m/s`, up: true },
+  { id: "arm-whip", label: "Arm whip", get: (r) => r.m["arm-whip"], fmt: (v) => `${Math.round(v)}°/s`, up: true },
+  { id: "rsi", label: "Reactive strength", get: (r) => r.m.rsi ?? r.m["tj-rsi"], fmt: (v) => v.toFixed(2), up: true },
+  { id: "gct", label: "Ground contact", get: (r) => r.m.gct, fmt: (v) => `${Math.round(v * 1000)} ms`, up: false },
+  { id: "tj-score", label: "Tuck jump flaws", get: (r) => r.m["tj-score"], fmt: (v) => String(Math.round(v)), up: false },
+  { id: "valgus", label: "Knee caving", get: (r) => r.m.valgus, fmt: (v) => `${Math.round(v)}°`, up: false },
+  { id: "landing-screen", label: "Landing flags", get: (r) => r.m["landing-screen"], fmt: (v) => String(Math.round(v)), up: false },
+];
+
 function History({ reps, name }: { reps: MotionRep[]; name: string }) {
-  const jumps = reps.filter((r) => r.jump != null).slice(0, 12).reverse();
-  const hi = Math.max(...jumps.map((r) => r.jump!), 0.01), lo = Math.min(...jumps.map((r) => r.jump!));
-  const pts = jumps.map((r, i) => [jumps.length > 1 ? (i * 280) / (jumps.length - 1) + 10 : 150, 70 - ((r.jump! - lo) / Math.max(0.02, hi - lo)) * 50] as const);
-  const label = (s: string) => (s === "move" ? "Movement" : s === "sensor" ? "Jump sensor" : SKILLS.find((x) => x[0] === s)?.[1] || s);
-  return <Card title={`${name}'s reps`}>
-    {jumps.length > 1 && <svg className="mo-trend" viewBox="0 0 300 80" role="img" aria-label={`Jump height over the last ${jumps.length} reps, from ${inches(jumps[0].jump!)} to ${inches(jumps[jumps.length - 1].jump!)} inches`}>
-      <path d={`M${pts.map((p) => p.join(" ")).join("L")}L${pts[pts.length - 1][0]} 78L${pts[0][0]} 78Z`} className="spark-area" />
-      <path d={"M" + pts.map((p) => p.join(" ")).join("L")} className="mo-trend-ln" />
-      {pts.map((p, i) => <circle key={i} cx={p[0]} cy={p[1]} r={3.5} />)}
-    </svg>}
+  const TESTS: Record<string, string> = { cmj: "Jump", drop: "Drop jump", tuck: "Tuck jumps", "cmj-L": "Left-leg jump", "cmj-R": "Right-leg jump" };
+  const label = (s: string) => { const [k, t] = s.split(":"); return t ? TESTS[t] || t : k === "move" ? "Movement" : k === "sensor" ? "Jump sensor" : SKILLS.find((x) => x[0] === k)?.[1] || k; };
+  const key = (r: MotionRep) => r.skill + (r.test ? ":" + r.test : "");
+  const avail = TRENDS.filter((tr) => reps.filter((r) => tr.get(r) != null).length >= 2);
+  const [pick, setPick] = useState(avail[0]?.id || "jump"), tr = avail.find((x) => x.id === pick) || avail[0];
+  const [hover, setHover] = useState<number | null>(null), [only, setOnly] = useState<string | null>(null);
+  // a tuck jump and a spike approach aren't the same jump: compare like with like, one skill at a time
+  const withIt = tr ? reps.filter((r) => tr.get(r) != null) : [], skills = [...new Set(withIt.map(key))];
+  const sk = only && skills.includes(only) ? only : withIt[0] ? key(withIt[0]) : undefined;
+  const pts = withIt.filter((r) => key(r) === sk).slice(0, 20).reverse();
+  const W = 560, H = 150, P = { l: 12, r: 12, t: 26, b: 22 };
+  const vs = pts.map((r) => tr!.get(r)!), hi = Math.max(...vs), lo = Math.min(...vs), span = hi - lo || Math.abs(hi) * 0.1 || 1;
+  const X = (i: number) => (pts.length > 1 ? P.l + (i * (W - P.l - P.r)) / (pts.length - 1) : W / 2), Y = (v: number) => P.t + (1 - (v - lo + span * 0.1) / (span * 1.2)) * (H - P.t - P.b);
+  const bestI = vs.length ? vs.indexOf(tr!.up ? hi : lo) : -1, last = vs.length - 1, hv = hover ?? last;
+  return <Card title={`${name}'s progress`}>
+    {avail.length > 0 && tr && <>
+      <div className="mo-trend-pick" role="group" aria-label="What to track">{avail.map((x) => <button key={x.id} className="btn sm ghost" aria-pressed={x.id === tr.id} onClick={() => { setPick(x.id); setHover(null); }}>{x.label}</button>)}</div>
+      {skills.length > 1 && <div className="mo-trend-pick" role="group" aria-label="Which skill">{skills.map((k) => <button key={k} className="btn sm ghost" aria-pressed={k === sk} onClick={() => { setOnly(k); setHover(null); }}>{label(k)}</button>)}</div>}
+      {pts.length < 2 ? <p className="small muted">Only one {label(sk || "").toLowerCase()} rep has this so far. Save another to see the trend.</p> : <>
+      <div className="mo-trend-sum">
+        <div><span className="small muted">Latest</span><b>{tr.fmt(vs[last])}</b></div>
+        <div><span className="small muted">Best</span><b>{tr.fmt(vs[bestI])}</b><span className="small muted">{pts[bestI].at}</span></div>
+        <div><span className="small muted">Since first</span><b className={(vs[last] - vs[0]) * (tr.up ? 1 : -1) >= 0 ? "up" : "down"}>{vs[last] === vs[0] ? "Same" : `${vs[last] > vs[0] ? "+" : "−"}${tr.fmt(Math.abs(vs[last] - vs[0]))}`}</b><span className="small muted">over {pts.length} reps</span></div>
+      </div>
+      <svg className="mo-trend" viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`${tr.label} over the last ${pts.length} reps, from ${tr.fmt(vs[0])} to ${tr.fmt(vs[last])}; best ${tr.fmt(vs[bestI])}.`}
+        onPointerMove={(e) => { const b = (e.currentTarget as SVGSVGElement).getBoundingClientRect(), x = ((e.clientX - b.left) / b.width) * W; let k = 0; for (let i = 1; i < pts.length; i++) if (Math.abs(X(i) - x) < Math.abs(X(k) - x)) k = i; setHover(k); }} onPointerLeave={() => setHover(null)}>
+        <line x1={P.l} x2={W - P.r} y1={Y(vs[bestI])} y2={Y(vs[bestI])} className="jc-grid" strokeDasharray="3 4" />
+        <text x={P.l} y={Y(vs[bestI]) - 5} className="jc-ax">Best {tr.fmt(vs[bestI])}</text>
+        {pts.length > 1 && <path d={"M" + vs.map((v, i) => `${X(i).toFixed(1)} ${Y(v).toFixed(1)}`).join("L")} className="mo-trend-ln" />}
+        <line x1={X(hv)} x2={X(hv)} y1={P.t - 4} y2={H - P.b} className="jc-now" />
+        {vs.map((v, i) => <circle key={i} cx={X(i)} cy={Y(v)} r={i === hv ? 6 : 4} className={i === bestI ? "best" : ""} />)}
+        <text x={Math.min(W - 90, Math.max(P.l + 40, X(hv)))} y={14} textAnchor="middle" className="jc-ax mo-trend-tip">{pts[hv].at} · {label(key(pts[hv]))} · {tr.fmt(vs[hv])}</text>
+        <text x={P.l} y={H - 6} className="jc-ax">{pts[0].at}</text><text x={W - P.r} y={H - 6} textAnchor="end" className="jc-ax">{pts[last].at}</text>
+      </svg></>}
+    </>}
+    {(() => { // limb symmetry: her weaker leg's best single-leg jump as a share of the stronger leg's
+      const best = (t: string) => Math.max(0, ...reps.filter((r) => r.test === t && r.jump != null).map((r) => r.jump!)), l = best("cmj-L"), r = best("cmj-R");
+      if (!l && !r) return null;
+      const lsi = l && r ? Math.round((Math.min(l, r) / Math.max(l, r)) * 100) : null;
+      return <div className="mo-lsi"><div><span className="small muted">Left leg</span><b>{l ? `${inches(l)} in` : "—"}</b></div><div><span className="small muted">Right leg</span><b>{r ? `${inches(r)} in` : "—"}</b></div>
+        <div><span className="small muted">Limb symmetry</span><b className={lsi == null ? "" : lsi >= 90 ? "up" : "down"}>{lsi != null ? `${lsi}%` : "—"}</b><span className="small muted">{lsi == null ? `Film a ${l ? "right" : "left"}-leg jump to compare` : lsi >= 90 ? "90% or better: even" : `${l < r ? "Left" : "Right"} leg is behind; the usual return-to-play mark is 90%`}</span></div></div>;
+    })()}
     <div className="tbl"><table><thead><tr><th className="l">Date</th><th className="l">What</th><th>Jump</th><th>Score</th><th>Jumps</th><th>Distance</th></tr></thead>
-      <tbody>{reps.slice(0, 15).map((r) => <tr key={r.id}><td className="l">{r.at}</td><td className="l">{label(r.skill)}</td><td>{r.jump != null ? inches(r.jump) + " in" : "—"}</td><td>{r.score ?? "—"}</td><td>{r.jumps ?? "—"}</td><td>{r.dist != null ? Math.round(r.dist) + " m" : "—"}</td></tr>)}</tbody></table></div>
+      <tbody>{reps.slice(0, 15).map((r) => <tr key={r.id}><td className="l">{r.at}</td><td className="l">{label(key(r))}</td><td>{r.jump != null ? inches(r.jump) + " in" : "—"}</td><td>{r.score ?? "—"}</td><td>{r.jumps ?? "—"}</td><td>{r.dist != null ? Math.round(r.dist) + " m" : "—"}</td></tr>)}</tbody></table></div>
   </Card>;
 }
 

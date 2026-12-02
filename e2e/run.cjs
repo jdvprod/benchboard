@@ -1927,7 +1927,7 @@ const scenarios = {
     ok("motion: tapping a phase jumps there", (await p.getByRole("button", { name: "Contact", exact: true }).getAttribute("aria-pressed")) === "true");
     { const cx = await contrast(p); ok("motion: results have enough contrast", !cx.length, cx.slice(0, 3).join(" | ")); }
     await p.getByRole("button", { name: /Save to Maya/ }).click(); await p.waitForTimeout(300);
-    ok("motion: the rep is saved to her history", /Attack/.test(await p.locator(".card", { hasText: "Maya's reps" }).innerText()));
+    ok("motion: the rep is saved to her history", /Attack/.test(await p.locator(".card", { hasText: "Maya's progress" }).innerText()));
     await p.getByRole("button", { name: "Pass", exact: true }).click(); await p.waitForTimeout(200);
     ok("motion: switching the skill re-reads the same rep", (await p.locator(".mo-results, .banner.warn").count()) >= 1);
     // a landing filmed from the front: the view is read from the body, knees caving in are caught, side-only checks wait
@@ -1955,6 +1955,19 @@ const scenarios = {
     await p.getByRole("button", { name: "Slow", exact: true }).click();
     { const [dl] = await Promise.all([p.waitForEvent("download", { timeout: 30000 }), p.getByRole("button", { name: "Save video" }).click()]); ok("motion: saves a video of the rep with the tracking on it", /^floorcall-rep\.(mp4|webm)$/.test(dl.suggestedFilename()), dl.suggestedFilename()); }
     await p.getByRole("button", { name: "Slow", exact: true }).click();
+    // progress: a second spike saved makes a trend, compared like with like; the report prints just the results
+    ok("motion: touch height asks for her standing reach", /standing reach/.test(await p.locator(".mo-big").innerText()));
+    await p.getByRole("button", { name: /Save to Maya/ }).click(); await p.waitForTimeout(300);
+    { const card = p.locator(".card", { hasText: "Maya's progress" }), t = await card.innerText();
+      ok("motion: progress tracks jump height, latest against best", /Jump height/.test(t) && /Latest[\s\S]*Best[\s\S]*Since first/.test(t) && (await card.locator("svg.mo-trend circle").count()) >= 2, t.slice(0, 200));
+      ok("motion: drop jumps and spikes are kept apart", /Drop jump/.test(t) || (await card.getByRole("button", { name: "Attack", exact: true }).count()) <= 1); }
+    ok("motion: a printable report of the rep", (await p.getByRole("button", { name: "Print report" }).count()) === 1);
+    // limb symmetry: a left-leg and a right-leg jump saved, and the progress card compares them
+    await p.getByRole("button", { name: "Sample tuck jumps" }).click();
+    for (const side of ["left", "right"]) { await p.getByRole("button", { name: `Sample ${side}-leg jump` }).click(); await p.getByRole("button", { name: "Analyze the rep" }).click();
+      await p.locator(".mo-results").waitFor({ timeout: 30000 }); await p.getByRole("button", { name: /Save to Maya/ }).click(); await p.waitForTimeout(200); }
+    { const t = await p.locator(".mo-lsi").innerText(); const lsi = +(/(\d+)%/.exec(t) || [])[1];
+      ok("motion: limb symmetry from her single-leg jumps", /Left leg\s*\d+ in/.test(t) && lsi >= 70 && lsi < 90 && /Left leg is behind/.test(t), t); }
     // movement: tap the four corners, then the player
     await p.getByRole("button", { name: "Movement", exact: true }).click();
     await p.getByRole("button", { name: "Try a sample rep" }).click(); await p.getByRole("button", { name: "Find the players" }).click();
