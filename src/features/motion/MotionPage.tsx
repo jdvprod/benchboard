@@ -6,6 +6,7 @@ import { activePlayers, patch, player, playerName, todayISO, uid } from "../../d
 import type { MotionRep } from "../../data/model";
 import { analyze, Analysis, BONES, heightMeters, inches, Mark, PoseFrame, Pt, Skill, SKILLS, View } from "../../motion/mechanics";
 import { follow, homography, movement, MFrame, MoveStats } from "../../motion/movement";
+import { takeHandoff } from "../../motion/handoff";
 import { PoseSource, readPoses, testSource, videoSource } from "../../motion/pose";
 import { G as GRAV, JumpCounter, SensorJump, synthSensor } from "../../motion/jumpSensor";
 import { Card, Kpi, Seg } from "../../ui/kit";
@@ -23,33 +24,39 @@ const TIPS: Record<Skill | "move", string> = {
 export function MotionPage() {
   const [mode, setMode] = useState<Mode>("technique");
   const [who, setWho] = useState(""), [skill, setSkill] = useState<Skill>("attack"), [view, setView] = useState<View>("side");
-  const [url, setUrl] = useState<string | null>(null), [demo, setDemo] = useState(false);
+  const handed = useRef(takeHandoff()), ownUrl = useRef(false); // a clip sent over from the film room stays the film room's
+  const [url, setUrl] = useState<string | null>(handed.current?.src || null), [demo, setDemo] = useState(false);
+  const [techTap, setTechTap] = useState<[number, number, number] | null>(null);
   const [busy, setBusy] = useState<number | null>(null), [err, setErr] = useState("");
   const [frames, setFrames] = useState<PoseFrame[] | null>(null), [mframes, setMframes] = useState<MFrame[] | null>(null);
   const [res, setRes] = useState<Analysis | null>(null), [mv, setMv] = useState<MoveStats | null>(null), [track, setTrack] = useState<((Pt | null)[] | null)[] | null>(null);
   const [dims, setDims] = useState<[number, number]>([16, 9]);
   const [corners, setCorners] = useState<[number, number][]>([]), [tap, setTap] = useState<[number, number] | null>(null), [tapT, setTapT] = useState(0);
   const [saved, setSaved] = useState(false);
-  const [trim, setTrim] = useState<[number, number] | null>(null), [srcFps, setSrcFps] = useState<number | null>(null), [strip, setStrip] = useState<{ id: string; label: string; t: number; img: string }[]>([]);
+  const [trim, setTrim] = useState<[number, number] | null>(handed.current ? [handed.current.start, handed.current.end] : null), [srcFps, setSrcFps] = useState<number | null>(null), [strip, setStrip] = useState<{ id: string; label: string; t: number; img: string }[]>([]);
   const vid = useRef<HTMLVideoElement>(null), stopRef = useRef(false);
   const ps = activePlayers(), p = player(who);
 
-  const reset = () => { setTrim(null); setSrcFps(null); setStrip([]); setFrames(null); setMframes(null); setRes(null); setMv(null); setTrack(null); setErr(""); setCorners([]); setTap(null); setSaved(false); };
-  useEffect(() => () => { if (url) URL.revokeObjectURL(url); }, [url]);
-  const pick = (e: ChangeEvent<HTMLInputElement>) => { const f = e.target.files?.[0]; e.target.value = ""; if (!f) return; if (url) URL.revokeObjectURL(url); reset(); setDemo(false); setUrl(URL.createObjectURL(f)); };
-  const tryDemo = () => { if (url) URL.revokeObjectURL(url); setUrl(null); reset(); setDemo(true); setDims([3200, 1100]); if (mode === "technique") setSkill(skill === "pass" ? "pass" : "attack"); };
+  const reset = () => { setTechTap(null); setTrim(null); setSrcFps(null); setStrip([]); setFrames(null); setMframes(null); setRes(null); setMv(null); setTrack(null); setErr(""); setCorners([]); setTap(null); setSaved(false); };
+  const drop = (u: string | null) => { if (u && ownUrl.current) URL.revokeObjectURL(u); ownUrl.current = false; };
+  useEffect(() => () => drop(url), [url]);
+  const pick = (e: ChangeEvent<HTMLInputElement>) => { const f = e.target.files?.[0]; e.target.value = ""; if (!f) return; drop(url); reset(); setDemo(false); const u = URL.createObjectURL(f); ownUrl.current = true; setUrl(u); };
+  const tryDemo = () => { drop(url); setUrl(null); reset(); setDemo(true); setDims([3200, 1100]); if (mode === "technique") setSkill(skill === "pass" ? "pass" : "attack"); };
 
   const source = async (num: number): Promise<PoseSource> => (demo ? testSource(skill === "pass" && mode === "technique" ? "pass" : "attack", num) : videoSource(vid.current!, num));
   const run = async () => {
     setErr(""); setBusy(0); stopRef.current = false;
     try {
-      const src = await source(mode === "move" ? 4 : 1); setDims([src.w, src.h]);
+      const src = await source(mode === "move" || techTap ? 4 : 1); setDims([src.w, src.h]);
       const a = trim ? trim[0] : 0, b = trim ? trim[1] : src.duration, span = b - a;
       const fps = mode === "move" ? 15 : span <= 8 ? 60 : 30;
       if (mode === "technique" && span > 20) { setErr("That clip is long. Play it to just before the rep and tap Rep starts here, then to just after the landing and tap Rep ends here."); setBusy(null); return; }
       const raw = await readPoses(src, { fps, start: a, end: b, onProgress: (f) => setBusy(f), stop: () => stopRef.current });
       if (mode === "technique") {
-        const fr: PoseFrame[] = raw.map((r) => ({ t: r.t, k: r.poses[0] || [] }));
+        // several people in view: follow the one that was tapped, from the moment she was tapped
+        let fr: PoseFrame[];
+        if (techTap) { let fi = 0; while (fi + 1 < raw.length && raw[fi + 1].t <= techTap[2]) fi++; const tr = follow(raw, [techTap[0], techTap[1]], fi); fr = raw.map((r, i) => ({ t: r.t, k: tr[i] || [] })); }
+        else fr = raw.map((r) => ({ t: r.t, k: r.poses[0] || [] }));
         // the video's own frame rate shows up as repeated frames when we sample faster than it was filmed
         const same = (x: (Pt | null)[], y: (Pt | null)[]) => x.length > 0 && x.every((q, j) => { const w = y[j]; return (!q && !w) || (!!q && !!w && Math.abs(q[0] - w[0]) < 0.5 && Math.abs(q[1] - w[1]) < 0.5); });
         let dup = 0; for (let i = 1; i < fr.length; i++) if (same(fr[i].k, fr[i - 1].k)) dup++;
@@ -110,7 +117,9 @@ export function MotionPage() {
       <Card title={mode === "move" && (url || demo) && mframes && (corners.length < 4 || !tap) ? (corners.length < 4 ? `2. Tap the ${["left net corner", "right net corner", "right back corner", "left back corner"][corners.length]}` : "2. Tap the player") : "2. Watch it back"} className="mo-view">
         {!url && !demo ? <p className="empty">Choose a video, or try the sample rep to see how it works.</p> : <>
           <Viewer url={url} vid={vid} dims={dims} frames={mode === "technique" ? frames : null} mframes={mframes} track={track} res={res} trim={url && !frames && !mframes && busy == null ? { range: trim, set: setTrim } : undefined}
-            onTap={mode === "move" && mframes && (corners.length < 4 || !tap) ? (x, y, at) => { if (corners.length < 4) setCorners([...corners, [x, y]]); else { setTapT(at); setTap([x, y]); } } : undefined} corners={corners} tapAt={tap} onDims={setDims} />
+            onTap={mode === "move" && mframes && (corners.length < 4 || !tap) ? (x, y, at) => { if (corners.length < 4) setCorners([...corners, [x, y]]); else { setTapT(at); setTap([x, y]); } }
+              : mode === "technique" && url && !frames && busy == null ? (x, y, at) => setTechTap([x, y, at]) : undefined} corners={corners} tapAt={mode === "move" ? tap : techTap ? [techTap[0], techTap[1]] : null} onDims={setDims} />
+          {mode === "technique" && url && !frames && busy == null && <p className="small muted" style={{ margin: 0 }}>{techTap ? "Got her. Analyze when ready, or tap someone else." : "More than one player in view? Pause where she's easy to see and tap her."}{handed.current ? ` From the film: ${handed.current.label}.` : ""}</p>}
           {busy == null && !frames && !mframes && <button className="btn primary" onClick={run}>{mode === "technique" ? "Analyze the rep" : "Find the players"}</button>}
           {busy != null && <div className="mo-busy" role="status"><div className="mo-bar"><i style={{ width: Math.round(busy * 100) + "%" }} /></div><span>{busy === 0 ? "Loading body tracking…" : `Finding the body, frame by frame… ${Math.round(busy * 100)}%`}</span><button className="btn sm ghost" onClick={() => { stopRef.current = true; }}>Stop</button></div>}
           {mode === "move" && mframes && corners.length > 0 && <button className="linkish small" onClick={() => { setCorners([]); setTap(null); setMv(null); setTrack(null); }}>Start the taps over</button>}

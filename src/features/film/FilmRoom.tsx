@@ -1,6 +1,7 @@
 /** Film Room: stat a whole game from its video, find every rally from the referee's whistle, and pull any set of clips
  * by asking in plain words ("all solo blocks", "kills to area 1", "Maya's digs in set 2").
  * Every play statted here carries its exact video time, so every stat is a clip. */
+import { setHandoff } from "../../motion/handoff";
 import { Beta, BetaNote } from "../../ui/Beta";
 import { aiOn } from "../../ai/on";
 import { MouseEvent, useEffect, useMemo, useRef, useState } from "react";
@@ -105,6 +106,8 @@ function FilmWork({ m }: { m: Match }) {
   const [scan, setScan] = useState<{ text: string; f: number } | null>(null), stopScan = useRef<(() => void) | null>(null);
   const userSeek = useRef(0), lastT = useRef(0);
   const [stopEach, setStopEach] = useState(true), [waiting, setWaiting] = useState(-1), [openSession, setOpenSession] = useState<string | null>(null);
+  // A-B loop (L), digital zoom that follows where you point (Z), frame by frame (, .)
+  const [loop, setLoop] = useState<[number, number] | null>(null), [zoom, setZoom] = useState({ s: 1, x: 0.5, y: 0.5 }), pan = useRef<{ x: number; y: number; zx: number; zy: number } | null>(null);
   const rallies = m.rallies || [];
   const statting = !!m.film;
 
@@ -123,7 +126,10 @@ function FilmWork({ m }: { m: Match }) {
       if (e.key === " ") { e.preventDefault(); playPause(); }
       else if (e.key === "ArrowLeft" || e.key === "ArrowRight") { e.preventDefault(); seek(v.currentTime + (e.key === "ArrowLeft" ? -1 : 1) * (e.shiftKey ? 1 : 5)); }
       else if (e.key === "[" || e.key === "]") { e.preventDefault(); jumpRally(e.key === "]" ? 1 : -1); }
-      else if (e.key === "ArrowUp" || e.key === "ArrowDown") { e.preventDefault(); const rs = [0.5, 0.75, 1, 1.25, 1.5, 2], i = rs.indexOf(rate); const n = rs[Math.max(0, Math.min(rs.length - 1, (i < 0 ? 2 : i) + (e.key === "ArrowUp" ? 1 : -1)))]; setRate(n); v.playbackRate = n; }
+      else if (e.key === "," || e.key === ".") { e.preventDefault(); frameStep(e.key === "." ? 1 : -1); }
+      else if (e.key === "\\") { e.preventDefault(); toggleLoop(); }
+      else if (e.key === "z" || e.key === "Z") { e.preventDefault(); cycleZoom(); }
+      else if (e.key === "ArrowUp" || e.key === "ArrowDown") { e.preventDefault(); const rs = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 2], i = rs.indexOf(rate); const n = rs[Math.max(0, Math.min(rs.length - 1, (i < 0 ? 3 : i) + (e.key === "ArrowUp" ? 1 : -1)))]; setRate(n); v.playbackRate = n; }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -131,6 +137,14 @@ function FilmWork({ m }: { m: Match }) {
   useEffect(() => () => stopScan.current?.(), []);
 
   const seek = (t: number) => { const v = vid.current; if (!v) return; userSeek.current = Date.now(); v.currentTime = Math.max(0, Math.min(v.duration || t, t)); setNow(v.currentTime); };
+  const frameStep = (d: number) => { const v = vid.current; if (!v) return; v.pause(); seek(v.currentTime + d / 30); };
+  /** Loop the rally you're in (or the next 5 seconds); again to stop looping. */
+  const toggleLoop = () => {
+    if (loop) { setLoop(null); return; }
+    const v = vid.current; if (!v) return; const t = v.currentTime, r = rallies.find((x) => t >= x.start - 0.3 && t <= x.end + 0.3);
+    setLoop(r ? [r.start, r.end] : [Math.max(0, t - 1), t + 4]); if (r && t > r.end) seek(r.start);
+  };
+  const cycleZoom = () => setZoom((z) => ({ ...z, s: z.s >= 3 ? 1 : z.s + 1 }));
   const jumpRally = (d: number) => {
     const v = vid.current; if (!v || !rallies.length) return;
     const t = v.currentTime, i = rallies.findIndex((r) => r.start > t + 0.5);
@@ -147,6 +161,7 @@ function FilmWork({ m }: { m: Match }) {
   };
   const onTime = () => {
     const v = vid.current; if (!v) return; setNow(v.currentTime);
+    if (loop && !v.paused && (v.currentTime >= loop[1] || v.currentTime < loop[0] - 0.5)) { v.currentTime = loop[0]; lastT.current = loop[0]; return; }
     const prev = lastT.current; lastT.current = v.currentTime;
     if (statting && stopEach && rallies.length && !v.paused) { const i = crossedEnd(rallies, prev, v.currentTime); if (i >= 0) { v.pause(); setWaiting(i); return; } }
     if (!skip || !rallies.length || v.paused || Date.now() - userSeek.current < 1500) return;
@@ -223,7 +238,16 @@ function FilmWork({ m }: { m: Match }) {
     <div className={"fr-grid" + (tab === "stat" ? " stat" : "")}>
       <section className="fr-stage" aria-label="Game video">
         {src ? <>
-          <video ref={vid} src={src} controls playsInline preload="auto" onTimeUpdate={onTime} onLoadedMetadata={(e) => setDur((e.target as HTMLVideoElement).duration || 0)} onSeeking={() => { userSeek.current = Date.now(); }} />
+          <div className={"fr-vwrap" + (zoom.s > 1 ? " zoomed" : "")}>
+            <video ref={vid} src={src} controls={zoom.s === 1} playsInline preload="auto" onTimeUpdate={onTime} onLoadedMetadata={(e) => setDur((e.target as HTMLVideoElement).duration || 0)} onSeeking={() => { userSeek.current = Date.now(); }}
+              style={zoom.s > 1 ? { transform: `scale(${zoom.s})`, transformOrigin: `${zoom.x * 100}% ${zoom.y * 100}%` } : undefined} />
+            {zoom.s > 1 && <div className="fr-pan" aria-label="Drag to look around the zoomed video; double-click to zoom out"
+              onPointerDown={(e) => { (e.target as HTMLElement).setPointerCapture(e.pointerId); pan.current = { x: e.clientX, y: e.clientY, zx: zoom.x, zy: zoom.y }; }}
+              onPointerMove={(e) => { const p0 = pan.current; if (!p0) return; const r = (e.currentTarget as HTMLElement).getBoundingClientRect(), k = 1 / (zoom.s - 1);
+                setZoom((z) => ({ ...z, x: Math.max(0, Math.min(1, p0.zx - ((e.clientX - p0.x) / r.width) * k)), y: Math.max(0, Math.min(1, p0.zy - ((e.clientY - p0.y) / r.height) * k)) })); }}
+              onPointerUp={() => { pan.current = null; }} onDoubleClick={() => setZoom({ s: 1, x: 0.5, y: 0.5 })} />}
+            {zoom.s > 1 && <span className="fr-zoomtag">{zoom.s}× zoom · drag to look around</span>}
+          </div>
           {waiting >= 0 && <div className="fr-wait" role="status"><b>Rally {waiting + 1} over.</b> {waiting + 2 <= rallies.length ? `Enter what happened, then press Space for rally ${waiting + 2}.` : "Enter what happened. That was the last rally found."}</div>}
           <Timeline dur={dur} now={now} rallies={rallies} marks={marks} onSeek={seek} />
           <div className="fr-transport">
@@ -232,7 +256,11 @@ function FilmWork({ m }: { m: Match }) {
             <button className="btn sm primary fr-play" onClick={playPause} title="Play / pause (Space)">{waiting >= 0 ? "Next rally" : "Play / pause"}</button>
             <button className="btn sm" onClick={() => seek(now + 5)} title="Forward 5 s (→)">+5 s</button>
             <button className="btn sm" onClick={() => jumpRally(1)} disabled={!rallies.length} title="Next rally ( ] )">Rally ›</button>
-            <select className="input fr-rate" value={rate} onChange={(e) => { const n = +e.target.value; setRate(n); if (vid.current) vid.current.playbackRate = n; }} aria-label="Speed">{[0.5, 0.75, 1, 1.25, 1.5, 2].map((r) => <option key={r} value={r}>{r}×</option>)}</select>
+            <button className="btn sm ghost" onClick={() => frameStep(-1)} title="Back one frame ( , )" aria-label="Back one frame">‹|</button>
+            <button className="btn sm ghost" onClick={() => frameStep(1)} title="Forward one frame ( . )" aria-label="Forward one frame">|›</button>
+            <button className="btn sm" aria-pressed={!!loop} onClick={toggleLoop} title="Loop this rally ( \ )">{loop ? `Looping ${clock(loop[0])}–${clock(loop[1])}` : "Loop"}</button>
+            <button className="btn sm" aria-pressed={zoom.s > 1} onClick={cycleZoom} title="Zoom in on part of the court (Z)">{zoom.s > 1 ? `Zoom ${zoom.s}×` : "Zoom"}</button>
+            <select className="input fr-rate" value={rate} onChange={(e) => { const n = +e.target.value; setRate(n); if (vid.current) vid.current.playbackRate = n; }} aria-label="Speed">{[0.25, 0.5, 0.75, 1, 1.25, 1.5, 2].map((r) => <option key={r} value={r}>{r}×</option>)}</select>
             <span className="num small muted fr-clock">{clock(now)}{inRally >= 0 ? ` · rally ${inRally + 1}` : ""}</span>
           </div>
           <div className="fr-tools">
@@ -241,6 +269,7 @@ function FilmWork({ m }: { m: Match }) {
             {!scan && rallies.length > 0 && <span className="small muted">Found by sound (beta): check the cuts.</span>}
             {statting && <label className="row small" style={{ gap: 6 }}><input type="checkbox" checked={stopEach} onChange={(e) => setStopEach(e.target.checked)} disabled={!rallies.length} /> Pause after each rally</label>}
             <label className="row small" style={{ gap: 6 }}><input type="checkbox" checked={skip} onChange={(e) => setSkip(e.target.checked)} disabled={!rallies.length} /> Skip dead time</label>
+            <button className="btn sm" onClick={() => { setHandoff({ src: src!, start: Math.max(0, now - 2.5), end: now + 2.5, label: `vs ${m.opp}, ${clock(now)}` }); go("motion"); }} title="Body tracking on the swing at this moment">Break down this swing</button>
             {!m.film && firstSet && <button className="btn sm" onClick={lineUp} title="Pause the video at the first serve of set 1, then tap">First serve is now</button>}
           </div>
         </> : <div className="fr-need">
@@ -248,7 +277,7 @@ function FilmWork({ m }: { m: Match }) {
           <p className="small muted">{m.video && m.video.startsWith(LOCAL) ? `Videos stay on the device they were picked on. Choose ${m.video.slice(LOCAL.length)} to keep going.` : m.video ? "Film Room works with the video file itself. Hudl and YouTube both let you download your own game film." : "A phone or camera recording works. It stays on this device."}</p>
           <label className="btn primary" style={{ cursor: "pointer" }}>Choose video<input type="file" accept="video/*" hidden onChange={(e) => { pick(e.target.files?.[0]); e.target.value = ""; }} /></label>
         </div>}
-        <p className="keys">Space play/pause · ← → 5 s (Shift 1 s) · [ ] previous/next rally · ↑ ↓ speed{statting ? " · jersey number then a letter to stat (? for keys)" : ""}</p>
+        <p className="keys">Space play/pause · ← → 5 s (Shift 1 s) · , . one frame · [ ] previous/next rally · ↑ ↓ speed · {"\\"} loop · Z zoom{statting ? " · jersey number then a letter to stat (? for keys)" : ""}</p>
       </section>
       <section className="fr-side">
         <div className="fr-tabs" role="tablist">

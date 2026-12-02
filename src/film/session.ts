@@ -2,7 +2,7 @@
  * (arrows, circles, lines, freehand, like a TV telestrator). Each clip is recorded as a small video to share. */
 import type { Clip } from "./clips";
 
-export type Tool = "arrow" | "circle" | "line" | "pen";
+export type Tool = "arrow" | "circle" | "line" | "pen" | "spot";
 export interface Stroke { tool: Tool; color: string; pts: [number, number][] } // points 0..1 across the frame
 /** The coach's evaluation of a clip: how it went, and which players it is for. */
 export type Grade = "great" | "good" | "work";
@@ -15,7 +15,17 @@ export const PENS = ["#9BD3F2", "#FFFFFF", "#F07167", "#FFD166"];
 export function drawStrokes(g: CanvasRenderingContext2D, strokes: Stroke[], W: number, H: number, p = 1) {
   const n = strokes.length; if (!n) return;
   const lw = Math.max(3, Math.round(W / 220));
+  // spotlights first: the rest of the frame dims and the player stays lit, so arrows drawn after sit on top
   strokes.forEach((s, i) => {
+    if (s.tool !== "spot" || s.pts.length < 2) return;
+    const local = Math.max(0, Math.min(1, p * n - i)); if (local <= 0) return;
+    const [a, b] = [s.pts[0], s.pts[s.pts.length - 1]].map(([x, y]) => [x * W, y * H]);
+    const cx = (a[0] + b[0]) / 2, cy = (a[1] + b[1]) / 2, rx = Math.max(12, Math.abs(b[0] - a[0]) / 2), ry = Math.max(12, Math.abs(b[1] - a[1]) / 2);
+    g.save(); g.fillStyle = `rgba(0,0,0,${(0.6 * local).toFixed(3)})`; g.beginPath(); g.rect(0, 0, W, H); g.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2); g.fill("evenodd");
+    g.strokeStyle = s.color; g.lineWidth = lw * 0.8; g.globalAlpha = local; g.beginPath(); g.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2); g.stroke(); g.restore();
+  });
+  strokes.forEach((s, i) => {
+    if (s.tool === "spot") return;
     const local = Math.max(0, Math.min(1, p * n - i)); if (local <= 0 || s.pts.length < 2) return;
     const pts = s.pts.map(([x, y]) => [x * W, y * H] as [number, number]);
     g.save(); g.strokeStyle = s.color; g.fillStyle = s.color; g.lineWidth = lw; g.lineCap = "round"; g.lineJoin = "round";

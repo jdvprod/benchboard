@@ -1,6 +1,7 @@
 /** Virtual Film Room, coach side: film sessions built from Film Room clips. Each clip gets a note and a drawing on a
  * frozen frame (telestrator); "Send to team" records every clip as a small video, uploads it and shares the session on
  * FloorCall Live, where players and families watch signed in and the coach sees who watched. */
+import { ClipCompare } from "./Compare";
 import { PointerEvent, useEffect, useRef, useState } from "react";
 import { patch, player, team, teamPlayers, toast } from "../../data/store";
 import { Match } from "../../data/model";
@@ -35,7 +36,7 @@ export function SessionsPanel({ m, src, open, setOpen, nowAt, lead }: { m: Match
 }
 
 function SessionEditor({ m, s, src, onBack, nowAt, lead }: { m: Match; s: FilmSession; src: string | null; onBack: () => void; nowAt: () => number; lead: number }) {
-  const [draw, setDraw] = useState<FilmItem | null>(null), [send, setSend] = useState<{ text: string; f: number } | null>(null), stop = useRef<AbortController | null>(null);
+  const [cmp, setCmp] = useState(false), [draw, setDraw] = useState<FilmItem | null>(null), [send, setSend] = useState<{ text: string; f: number } | null>(null), stop = useRef<AbortController | null>(null);
   const [viewers, setViewers] = useState<{ name: string; watched: number; last: string }[] | null>(null);
   const set = (p: Partial<FilmSession>) => saveSession(m, { ...s, ...p });
   const setItem = (id: string, p: Partial<FilmItem>) => set({ items: s.items.map((x) => (x.id === id ? { ...x, ...p } : x)) });
@@ -91,6 +92,8 @@ function SessionEditor({ m, s, src, onBack, nowAt, lead }: { m: Match; s: FilmSe
       <div className="row small"><button className="btn sm" disabled={!src} onClick={() => setDraw(it)}>{it.freeze?.strokes.length ? `Edit drawing (${it.freeze.strokes.length})` : "Draw on it"}</button>
         {it.freeze && <span className="muted">Freezes at {clock(it.freeze.at)} for {FREEZE} s</span>}</div>
     </li>)}</ol>
+    {s.items.length >= 2 && src && <div className="row"><button className="btn sm" onClick={() => setCmp(true)}>Compare two clips side by side</button><span className="small muted">A good rep next to a bad one, locked together frame by frame.</span></div>}
+    {cmp && src && <ClipCompare src={src} items={s.items} onClose={() => setCmp(false)} />}
     {!s.items.length && <p className="empty">No clips yet. Ask for clips in Find clips and tap “Add to a film session”, or pause the video and tap “Add this moment”.</p>}
     <Card title="Send to the team">
       {!cloudAvailable() || !currentUser() ? <p className="small muted">Sign in to send film to the team.</p>
@@ -112,7 +115,7 @@ function SessionEditor({ m, s, src, onBack, nowAt, lead }: { m: Match; s: FilmSe
 }
 
 /* ---------- telestrator: draw on a frozen frame ---------- */
-const TOOLS: [Tool, string][] = [["arrow", "Arrow"], ["circle", "Circle"], ["line", "Line"], ["pen", "Pen"]];
+const TOOLS: [Tool, string][] = [["spot", "Spotlight"], ["arrow", "Arrow"], ["circle", "Circle"], ["line", "Line"], ["pen", "Pen"]];
 function Telestrator({ src, item, onClose, onSave }: { src: string; item: FilmItem; onClose: () => void; onSave: (f: { at: number; strokes: Stroke[] }) => void }) {
   const vid = useRef<HTMLVideoElement>(null), cv = useRef<HTMLCanvasElement>(null);
   const [at, setAt] = useState(item.freeze?.at ?? Math.max(item.start, item.end - 2)), [strokes, setStrokes] = useState<Stroke[]>(item.freeze?.strokes || []);

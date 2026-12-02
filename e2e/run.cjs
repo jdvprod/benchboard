@@ -1123,6 +1123,19 @@ const scenarios = {
     await p.locator(".fr-stage video").evaluate((v) => { v.currentTime = 34.6; }); await p.waitForTimeout(1700);
     await p.locator(".fr-stage video").evaluate((v) => v.play()); await p.waitForTimeout(2200);
     ok("film room: pauses when a rally ends", await p.locator(".fr-stage video").evaluate((v) => v.paused && v.currentTime >= 35.3 && v.currentTime < 36.5) && /Rally 2 over/.test(await p.locator(".fr-wait").innerText()), String(await p.locator(".fr-stage video").evaluate((v) => v.currentTime)));
+    // player controls: frame step, loop the rally, zoom in, then send the swing to the motion lab
+    await p.locator(".fr-top h1").click();
+    await p.locator(".fr-stage video").evaluate((v) => { v.pause(); v.currentTime = 28; }); await p.waitForTimeout(300);
+    await p.keyboard.press("."); await p.waitForTimeout(200);
+    ok("film room: . steps forward one frame", Math.abs((await p.locator(".fr-stage video").evaluate((v) => v.currentTime)) - (28 + 1 / 30)) < 0.02);
+    await p.keyboard.press("\\"); await p.waitForTimeout(150);
+    ok("film room: \\ loops the rally it's in", /Looping/.test(await p.locator(".fr-transport").innerText()));
+    await p.locator(".fr-stage video").evaluate((v) => { v.currentTime = 34.9; v.play(); }); await p.waitForTimeout(1800);
+    { const t = await p.locator(".fr-stage video").evaluate((v) => { v.pause(); return v.currentTime; }); ok("film room: the loop goes back to the serve instead of moving on", t > 23 && t < 30, String(t)); }
+    await p.keyboard.press("\\"); await p.keyboard.press("z"); await p.waitForTimeout(300);
+    ok("film room: Z zooms in on the video", /scale\(2\)/.test(await p.locator(".fr-stage video").getAttribute("style") || "") && (await p.locator(".fr-zoomtag").count()) === 1);
+    await p.keyboard.press("z"); await p.keyboard.press("z"); await p.waitForTimeout(200);
+    ok("film room: Z again steps back out to the full picture", (await p.locator(".fr-zoomtag").count()) === 0);
     await p.getByRole("tab", { name: "Rallies" }).click();
     ok("rally check: every rally found has a point", /Every rally found has a point statted/.test(await p.locator(".fr-side").innerText()), (await p.locator(".fr-side").innerText()).slice(0, 200));
     // ask for clips
@@ -1173,6 +1186,14 @@ const scenarios = {
     await p.evaluate(() => localStorage.removeItem("bs-ai-key"));
     await go(p, "track");
     ok("film room: a film game never becomes the live match", (await p.locator(".fr-stage").count()) === 0 && !(await p.getByRole("button", { name: "End match" }).count()));
+    // break down a swing: the film's video and a few seconds around now go to the motion lab
+    await go(p, "film"); await p.locator(".fr-list a, .fr-list button").first().click().catch(() => {}); await p.waitForTimeout(600);
+    if (await p.getByRole("button", { name: "Break down this swing" }).count()) {
+      await p.locator(".fr-stage video").evaluate((v) => v.readyState >= 1 ? 0 : new Promise((r) => v.addEventListener("loadedmetadata", r, { once: true })));
+      await p.locator(".fr-stage video").evaluate((v) => { v.currentTime = 9; }); await p.waitForTimeout(300);
+      await p.getByRole("button", { name: "Break down this swing" }).click(); await p.waitForTimeout(600);
+      ok("film to motion lab: the swing opens in the lab, trimmed to it", /#\/motion/.test(p.url()) && (await p.locator(".mo-stage video").count()) === 1 && /Analyzing 6\.5–11\.5 s/.test(await p.locator(".mo-trim").innerText().catch(() => "")) && /From the film: vs Central/.test(await p.locator(".mo-view").innerText()), await p.locator(".mo-view").innerText().catch(() => ""));
+    } else ok("film to motion lab: the swing opens in the lab, trimmed to it", false, "no film game to open");
     await go(p, "film");
     ok("film room: the game is listed under Your film", /vs Central/.test(await p.locator(".fr-list").first().innerText()) && /2 rallies/.test(await p.locator(".fr-list").first().innerText()));
     // a second game with film: the season's best rallies come from both
@@ -1342,6 +1363,14 @@ const scenarios = {
     if (process.env.SHOTS) await A.screenshot({ path: path.join(process.env.SHOTS, "film-telestrator.png") });
     await A.getByRole("button", { name: "Save drawing" }).click(); await A.waitForTimeout(200);
     ok("film session: the drawing is saved with the clip", /Edit drawing \(2\)/.test(await A.locator(".fr-items > li").first().innerText()));
+    // side by side: two clips locked together
+    await A.getByRole("button", { name: "Compare two clips side by side" }).click(); await A.waitForTimeout(600);
+    ok("film compare: two clips open side by side", (await A.locator(".cmp-grid video").count()) === 2);
+    await A.getByRole("button", { name: "Right clip forward one frame" }).click(); await A.getByRole("button", { name: "Lock them together here" }).click();
+    await A.getByRole("button", { name: "Both forward one frame" }).click(); await A.waitForTimeout(300);
+    { const [ta, tb] = await A.locator(".cmp-grid video").evaluateAll((vs) => vs.map((v) => v.currentTime)); const its = await A.locator(".cmp-grid select").evaluateAll((s) => s.map((x) => x.value));
+      ok("film compare: stepping moves both clips together", Math.abs(tb - ta) > 0 && its[0] !== its[1], ta + " " + tb); }
+    await A.getByRole("button", { name: "Done", exact: true }).click();
     await A.getByLabel("Session title").fill("Points we won vs Central");
     // the coach evaluates the first clip and says who it is for
     { const li = A.locator(".fr-items > li").first();
