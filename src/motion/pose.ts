@@ -1,27 +1,45 @@
-/** Finds the body in each frame of a video, on the device: Google's MediaPipe pose model (33 points per person),
- * loaded the first time the motion lab is used (about 9 MB, then cached by the browser). The video never leaves
- * the phone or laptop; only the numbers are saved. Tests swap in a synthetic athlete through window.__FC_TEST_POSE. */
+/** Finds the body in each frame of a video, on the device: Google's MediaPipe pose model (BlazePose GHUM, 33 points
+ * per person, in the picture and in 3D meters), loaded the first time the motion lab is used and then cached by the
+ * browser. The video never leaves the phone or laptop; only the numbers are saved.
+ *
+ * Built for accuracy the way lab pipelines are:
+ *  - every frame the camera actually recorded is read (the clip's own frame rate, up to 240 for slow motion);
+ *  - "most accurate" uses the heavy model;
+ *  - once she's found, each frame is cropped around her and enlarged before the model sees it (the model only looks
+ *    at 256×256 pixels, so a player who is small in a wide gym shot loses her hands and feet without this);
+ *  - the model's 3D world points come along, so joint angles don't depend on where the camera stood.
+ * Tests swap in a synthetic athlete through window.__FC_TEST_POSE. */
 import type { Pt } from "./mechanics";
 
 const VER = "0.10.14";
 const CDN = `https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${VER}`;
-const MODEL = "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_full/float16/1/pose_landmarker_full.task";
+const MODELS = {
+  full: "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_full/float16/1/pose_landmarker_full.task",
+  heavy: "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_heavy/float16/1/pose_landmarker_heavy.task",
+};
+export type Quality = keyof typeof MODELS;
+export type W3 = [number, number, number];
 
-/** Something that can give the poses at a time: a real video with the model, or the test athlete. */
-export interface PoseSource { duration: number; w: number; h: number; at(t: number): Promise<(Pt | null)[][]>; close?(): void }
+/** One frame's people: image points per person, and 3D world points per person when the model gives them. */
+export interface PoseHit { poses: (Pt | null)[][]; worlds?: (W3 | null)[][] }
+export type Roi = [number, number, number, number];
+/** Something that can give the poses at a time: a real video with the model, or the test athlete.
+ *  `roi` asks for one person inside a box (x, y, w, h in video pixels), enlarged first. */
+export interface PoseSource { duration: number; w: number; h: number; fps?: number; at(t: number, roi?: Roi): Promise<PoseHit>; close?(): void }
 
-const models = new Map<number, Promise<any>>();
+const models = new Map<string, Promise<any>>();
 let lastTs = 0;
 
-async function landmarker(numPoses: number): Promise<any> {
-  if (!models.has(numPoses)) models.set(numPoses, (async () => {
+async function landmarker(numPoses: number, q: Quality, tag = ""): Promise<any> {
+  const key = `${numPoses}:${q}:${tag}`;
+  if (!models.has(key)) models.set(key, (async () => {
     const url = CDN + "/vision_bundle.mjs"; // loaded from the CDN at runtime, not bundled
     const vision: any = await import(/* @vite-ignore */ url);
     const files = await vision.FilesetResolver.forVisionTasks(`${CDN}/wasm`);
-    const make = (delegate: "GPU" | "CPU") => vision.PoseLandmarker.createFromOptions(files, { baseOptions: { modelAssetPath: MODEL, delegate }, runningMode: "VIDEO", numPoses, minPoseDetectionConfidence: 0.4, minTrackingConfidence: 0.4 });
+    const make = (delegate: "GPU" | "CPU") => vision.PoseLandmarker.createFromOptions(files, { baseOptions: { modelAssetPath: MODELS[q], delegate }, runningMode: "VIDEO", numPoses, minPoseDetectionConfidence: 0.4, minPosePresenceConfidence: 0.4, minTrackingConfidence: 0.4 });
     try { return await make("GPU"); } catch { return await make("CPU"); }
-  })().catch((e) => { models.delete(numPoses); throw e; }));
-  return models.get(numPoses)!;
+  })().catch((e) => { models.delete(key); throw e; }));
+  return models.get(key)!;
 }
 
 const seek = (v: HTMLVideoElement, t: number) => new Promise<void>((res) => {
@@ -30,18 +48,60 @@ const seek = (v: HTMLVideoElement, t: number) => new Promise<void>((res) => {
   v.addEventListener("seeked", on); v.currentTime = t;
 });
 
+/** The clip's own frame rate, from the gaps between frames as it plays a moment (muted). */
+export async function videoFps(v: HTMLVideoElement): Promise<number> {
+  const rvfc = (v as any).requestVideoFrameCallback?.bind(v);
+  if (!rvfc) return 30;
+  const times: number[] = [], start = v.currentTime, wasMuted = v.muted;
+  v.muted = true;
+  await new Promise<void>((done) => {
+    const step = (_: number, meta: any) => { times.push(meta.mediaTime); if (times.length < 14 && !v.ended) rvfc(step); else done(); };
+    rvfc(step); v.play().catch(() => done()); setTimeout(done, 1500);
+  });
+  v.pause(); v.muted = wasMuted; await seek(v, start);
+  return snapFps(times);
+}
+/** Frame rate from frame times, snapped to the usual camera rates. */
+export function snapFps(times: number[]): number {
+  const gaps = times.slice(1).map((t, i) => t - times[i]).filter((d) => d > 0.002).sort((a, b) => a - b);
+  if (!gaps.length) return 30;
+  const fps = 1 / gaps[Math.floor(gaps.length / 2)];
+  return [24, 25, 30, 48, 50, 60, 120, 240].reduce((b, r) => (Math.abs(r - fps) < Math.abs(b - fps) ? r : b), 30);
+}
+
+/** The box to crop around a person: her points' bounds, padded, made square, kept inside the picture. */
+export function roiFor(k: (Pt | null)[], w: number, h: number, pad = 1.7): Roi | null {
+  const pts = k.filter((p): p is Pt => !!p && (p[2] ?? 1) >= 0.3);
+  if (pts.length < 6) return null;
+  const x0 = Math.min(...pts.map((p) => p[0])), x1 = Math.max(...pts.map((p) => p[0])), y0 = Math.min(...pts.map((p) => p[1])), y1 = Math.max(...pts.map((p) => p[1]));
+  const size = Math.min(w, h, Math.max(Math.max(x1 - x0, y1 - y0) * pad, Math.min(w, h) * 0.2));
+  const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
+  return [Math.max(0, Math.min(w - size, cx - size / 2)), Math.max(0, Math.min(h - size, cy - size / 2)), size, size];
+}
+/** A point found in the enlarged crop (0–1 across it), back in the full picture. */
+export const fromRoi = (r: Roi, nx: number, ny: number): [number, number] => [r[0] + nx * r[2], r[1] + ny * r[3]];
+
 /** A video element (already loaded) read through the model. */
-export async function videoSource(v: HTMLVideoElement, numPoses = 1): Promise<PoseSource> {
+export async function videoSource(v: HTMLVideoElement, numPoses = 1, q: Quality = "full"): Promise<PoseSource> {
   const test = (window as any).__FC_TEST_POSE;
   if (test) return testSource(test, numPoses);
-  const lm = await landmarker(numPoses);
+  const [lm, one] = await Promise.all([landmarker(numPoses, q), landmarker(1, q, "roi")]);
+  const fps = await videoFps(v).catch(() => 30);
+  const crop = document.createElement("canvas"); crop.width = crop.height = 512;
+  const cx = crop.getContext("2d")!;
+  const worldsOf = (r: any): (W3 | null)[][] | undefined => r?.worldLandmarks?.map((ps: any[]) => ps.map((p) => [p.x, p.y, p.z] as W3));
   return {
-    duration: v.duration, w: v.videoWidth, h: v.videoHeight,
-    async at(t) {
+    duration: v.duration, w: v.videoWidth, h: v.videoHeight, fps,
+    async at(t, roi) {
       await seek(v, t);
       lastTs = Math.max(lastTs + 1, Math.round(t * 1000));
+      if (roi) {
+        cx.clearRect(0, 0, 512, 512); cx.drawImage(v, roi[0], roi[1], roi[2], roi[3], 0, 0, 512, 512);
+        const r = one.detectForVideo(crop, lastTs);
+        return { poses: (r?.landmarks || []).map((ps: any[]) => ps.map((p) => { const [x, y] = fromRoi(roi, p.x, p.y); return [x, y, p.visibility ?? 1] as Pt; })), worlds: worldsOf(r) };
+      }
       const r = lm.detectForVideo(v, lastTs);
-      return (r?.landmarks || []).map((ps: any[]) => ps.map((p) => [p.x * v.videoWidth, p.y * v.videoHeight, p.visibility ?? 1] as Pt));
+      return { poses: (r?.landmarks || []).map((ps: any[]) => ps.map((p) => [p.x * v.videoWidth, p.y * v.videoHeight, p.visibility ?? 1] as Pt)), worlds: worldsOf(r) };
     },
   };
 }
@@ -53,21 +113,49 @@ export async function testSource(kind: string, numPoses = 1): Promise<PoseSource
   const fr = kind === "pass" ? synthPass({ fps: 30 }) : kind === "model" ? synthAttack({ fps: 30, flight: 0.6 }) : synthAttack({ fps: 30, flight: 0.6, flaw: ["no-arms-back", "low-elbow", "no-snap"] });
   const shift = (k: (Pt | null)[], dx: number) => k.map((p) => (p ? [p[0] + dx, p[1], p[2]] as Pt : null));
   return {
-    duration: fr[fr.length - 1].t, w: 3200, h: 1100,
-    async at(t) { let i = 0; while (i + 1 < fr.length && fr[i + 1].t <= t + 1e-6) i++; const k = fr[i].k; return numPoses > 1 ? [k, shift(fr[0].k, 1600)] : [k]; },
+    duration: fr[fr.length - 1].t, w: 3200, h: 1100, fps: 30,
+    async at(t, roi) {
+      let i = 0; while (i + 1 < fr.length && fr[i + 1].t <= t + 1e-6) i++;
+      const k = fr[i].k;
+      return { poses: roi || numPoses <= 1 ? [k] : [k, shift(fr[0].k, 1600)] };
+    },
   };
 }
 
-/** Reads the poses every 1/fps seconds between start and end. */
-export async function readPoses(src: PoseSource, opt: { fps: number; start?: number; end?: number; onProgress?: (f: number) => void; stop?: () => boolean }): Promise<{ t: number; poses: (Pt | null)[][] }[]> {
-  const a = Math.max(0, opt.start || 0), b = Math.min(src.duration, opt.end ?? src.duration), out: { t: number; poses: (Pt | null)[][] }[] = [];
-  const n = Math.max(1, Math.floor((b - a) * opt.fps));
-  for (let i = 0; i <= n; i++) {
-    if (opt.stop?.()) break;
-    const t = a + i / opt.fps;
-    out.push({ t, poses: await src.at(Math.min(t, Math.max(0, src.duration - 0.001))) });
-    if (i % 3 === 0) { opt.onProgress?.(i / n); await new Promise((r) => setTimeout(r, 0)); }
+export interface ReadFrame { t: number; poses: (Pt | null)[][]; worlds?: (W3 | null)[][] }
+const visible = (p: Pt | null | undefined): p is Pt => !!p && (p[2] ?? 1) >= 0.3;
+const feetMid = (k: (Pt | null)[]): [number, number] | null => { const a = k[27], b = k[28]; return visible(a) && visible(b) ? [(a[0] + b[0]) / 2, Math.max(a[1], b[1])] : visible(a) ? [a[0], a[1]] : visible(b) ? [b[0], b[1]] : null; };
+
+/** Reads the poses every 1/fps seconds between start and end. With `focus` (a tapped spot and the time it was tapped)
+ * it finds that player, then crops around her every frame (forward from the tap, then back to the start) and returns
+ * only her. */
+export async function readPoses(src: PoseSource, opt: { fps: number; start?: number; end?: number; focus?: [number, number, number]; onProgress?: (f: number) => void; stop?: () => boolean }): Promise<ReadFrame[]> {
+  const a = Math.max(0, opt.start || 0), b = Math.min(src.duration, opt.end ?? src.duration);
+  const n = Math.max(1, Math.floor((b - a) * opt.fps)), times = Array.from({ length: n + 1 }, (_, i) => Math.min(a + i / opt.fps, Math.max(0, src.duration - 0.001)));
+  const out: ReadFrame[] = new Array(times.length);
+  let done = 0;
+  const tick = async () => { done++; if (done % 3 === 0) { opt.onProgress?.(done / times.length); await new Promise((r) => setTimeout(r, 0)); } };
+  if (!opt.focus) {
+    for (let i = 0; i < times.length; i++) { if (opt.stop?.()) break; const h = await src.at(times[i]); out[i] = { t: times[i], ...h }; await tick(); }
+    opt.onProgress?.(1); return out.filter(Boolean);
+  }
+  const near = (h: PoseHit, p: [number, number]) => { let bi = -1, bd = Infinity; h.poses.forEach((k, j) => { const f = feetMid(k); if (f) { const d = Math.hypot(f[0] - p[0], f[1] - p[1]); if (d < bd) { bd = d; bi = j; } } }); return bi; };
+  let i0 = 0; while (i0 + 1 < times.length && times[i0 + 1] <= opt.focus[2]) i0++;
+  for (const dir of [1, -1]) {
+    let last: [number, number] = [opt.focus[0], opt.focus[1]], roi: Roi | null = null;
+    for (let i = dir === 1 ? i0 : i0 - 1; dir === 1 ? i < times.length : i >= 0; i += dir) {
+      if (opt.stop?.()) break;
+      let hit: PoseHit | null = null, j = -1;
+      if (roi) { hit = await src.at(times[i], roi); j = hit.poses.length ? near(hit, last) : -1; }
+      if (j < 0) { hit = await src.at(times[i]); j = near(hit, last); } // lost her (or the first frame): look at the whole picture
+      const k = j >= 0 ? hit!.poses[j] : null, f = k ? feetMid(k) : null;
+      if (k && f && Math.hypot(f[0] - last[0], f[1] - last[1]) < Math.max(src.w, src.h) * 0.25) {
+        last = f; roi = roiFor(k, src.w, src.h);
+        out[i] = { t: times[i], poses: [k], worlds: hit!.worlds?.[j] ? [hit!.worlds[j]] : undefined };
+      } else { roi = null; out[i] = { t: times[i], poses: [] }; }
+      await tick();
+    }
   }
   opt.onProgress?.(1);
-  return out;
+  return out.filter(Boolean);
 }

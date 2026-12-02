@@ -7,9 +7,10 @@ import type { MotionRep } from "../../data/model";
 import { analyze, Analysis, BONES, heightMeters, inches, Mark, PoseFrame, Pt, Skill, SKILLS, View } from "../../motion/mechanics";
 import { follow, homography, movement, MFrame, MoveStats } from "../../motion/movement";
 import { takeHandoff } from "../../motion/handoff";
-import { PoseSource, readPoses, testSource, videoSource } from "../../motion/pose";
+import { PoseSource, Quality, readPoses, testSource, videoSource } from "../../motion/pose";
 import { G as GRAV, JumpCounter, SensorJump, synthSensor } from "../../motion/jumpSensor";
 import { synthAttack } from "../../motion/synth";
+import { anglesCsv, download, mot, trc } from "../../motion/export";
 import { Card, Kpi, Seg } from "../../ui/kit";
 
 type Mode = "technique" | "move" | "sensor";
@@ -44,20 +45,22 @@ export function MotionPage() {
   const pick = (e: ChangeEvent<HTMLInputElement>) => { const f = e.target.files?.[0]; e.target.value = ""; if (!f) return; drop(url); reset(); setDemo(false); const u = URL.createObjectURL(f); ownUrl.current = true; setUrl(u); };
   const tryDemo = () => { drop(url); setUrl(null); reset(); setDemo(true); setDims([3200, 1100]); if (mode === "technique") setSkill(skill === "pass" ? "pass" : "attack"); };
 
-  const source = async (num: number): Promise<PoseSource> => (demo ? testSource(skill === "pass" && mode === "technique" ? "pass" : "attack", num) : videoSource(vid.current!, num));
+  const [quality, setQuality] = useState<Quality>("full");
+  const source = async (num: number): Promise<PoseSource> => (demo ? testSource(skill === "pass" && mode === "technique" ? "pass" : "attack", num) : videoSource(vid.current!, num, quality));
   const run = async () => {
     setErr(""); setBusy(0); stopRef.current = false;
     try {
       const src = await source(mode === "move" || techTap ? 4 : 1); setDims([src.w, src.h]);
       const a = trim ? trim[0] : 0, b = trim ? trim[1] : src.duration, span = b - a;
-      const fps = mode === "move" ? 15 : span <= 8 ? 60 : 30;
+      // technique: every frame the camera recorded (slow motion included), within a sensible frame budget
+      const fps = mode === "move" ? 15 : Math.max(15, Math.min(src.fps || 30, 240, Math.floor(1500 / Math.max(0.5, span))));
       if (mode === "technique" && span > 20) { setErr("That clip is long. Play it to just before the rep and tap Rep starts here, then to just after the landing and tap Rep ends here."); setBusy(null); return; }
-      const raw = await readPoses(src, { fps, start: a, end: b, onProgress: (f) => setBusy(f), stop: () => stopRef.current });
+      const raw = await readPoses(src, { fps, start: a, end: b, focus: mode === "technique" && techTap ? techTap : undefined, onProgress: (f) => setBusy(f), stop: () => stopRef.current });
       if (mode === "technique") {
         // several people in view: follow the one that was tapped, from the moment she was tapped
         let fr: PoseFrame[];
-        if (techTap) { let fi = 0; while (fi + 1 < raw.length && raw[fi + 1].t <= techTap[2]) fi++; const tr = follow(raw, [techTap[0], techTap[1]], fi); fr = raw.map((r, i) => ({ t: r.t, k: tr[i] || [] })); }
-        else fr = raw.map((r) => ({ t: r.t, k: r.poses[0] || [] }));
+        // with a tap, readPoses already followed her (cropping in on her every frame), so it's always the first pose
+        fr = raw.map((r) => ({ t: r.t, k: r.poses[0] || [], w: r.worlds?.[0] || undefined }));
         // the video's own frame rate shows up as repeated frames when we sample faster than it was filmed
         const same = (x: (Pt | null)[], y: (Pt | null)[]) => x.length > 0 && x.every((q, j) => { const w = y[j]; return (!q && !w) || (!!q && !!w && Math.abs(q[0] - w[0]) < 0.5 && Math.abs(q[1] - w[1]) < 0.5); });
         let dup = 0; for (let i = 1; i < fr.length; i++) if (same(fr[i].k, fr[i - 1].k)) dup++;
@@ -104,6 +107,7 @@ export function MotionPage() {
             </select></label>
           {mode === "technique" && <>
             <div><div className="label">Skill</div><Seg value={skill} onChange={(v) => { setSkill(v); if (frames) setRes(analyze(frames, v, { heightM: heightMeters(p?.height), view })); }} options={SKILLS} label="Skill" /></div>
+            <div><div className="label">Tracking</div><Seg value={quality} onChange={setQuality} options={[["full", "Fast"], ["heavy", "Most accurate"]]} label="Tracking" /></div>
             <div><div className="label">Camera</div><Seg value={view} onChange={(v) => { setView(v); if (frames) setRes(analyze(frames, skill, { heightM: heightMeters(p?.height), view: v })); }} options={[["side", "From the side"], ["front", "From the front"]]} label="Camera" /></div>
           </>}
           <p className="small muted mo-tip">{TIPS[mode === "move" ? "move" : skill]} {mode === "technique" ? "Slow motion (120 or 240 fps) makes the numbers sharper." : ""}</p>
@@ -129,7 +133,7 @@ export function MotionPage() {
       </Card>
     </div>
 
-    {mode === "technique" && res && (res.ok ? <Results res={res} prev={prev || null} canSave={!!p} saved={saved} onSave={saveRep} name={p?.first || ""} fps={srcFps} strip={strip} /> : <p className="banner warn" role="alert">{res.reason}</p>)}
+    {mode === "technique" && res && (res.ok ? <Results res={res} prev={prev || null} canSave={!!p} saved={saved} onSave={saveRep} name={p?.first || ""} fps={srcFps} strip={strip} frames={frames} /> : <p className="banner warn" role="alert">{res.reason}</p>)}
     {mode === "move" && mv && (mv.ok ? <MoveResults mv={mv} canSave={!!p} saved={saved} onSave={saveRep} /> : <p className="banner warn" role="alert">{mv.reason}</p>)}
     </>}
     {mode !== "sensor" && p && (p.motion || []).length > 0 && <History reps={p.motion!} name={playerName(p.id)} />}
@@ -209,7 +213,39 @@ function Viewer({ url, vid, dims, frames, mframes, track, res, onTap, corners, t
         <div className="mo-ticks" aria-hidden="true">{res.phases.map((ph) => <i key={ph.id} style={{ left: `${(100 * ph.t) / (dur || 1)}%` }} />)}</div>
         <div className="mo-phases" role="group" aria-label="Jump to a phase">{res.phases.map((ph) => <button key={ph.id} className="mo-ph" aria-pressed={Math.abs(ph.t - t) < 0.02} onClick={() => { setPlay(false); seekTo(ph.t); }}>{ph.label}</button>)}</div>
       </>}
+      {res?.ok && res.series && <JointCharts res={res} t={t} onSeek={(x) => { setPlay(false); seekTo(x); }} />}
     </>}
+  </div>;
+}
+
+/** Frame-by-frame graphs under the video, like a lab's: joint angles in one, heights in the other (different units,
+ * so two charts, never two scales on one). Phases are marked; the line under the playhead shows the value now. */
+function JointCharts({ res, t, onSeek }: { res: Analysis; t: number; onSeek: (t: number) => void }) {
+  const s = res.series!, T = s.t, t0 = T[0], t1 = T[T.length - 1], W = 640, H = 132, P = { l: 40, r: 12, t: 10, b: 20 };
+  let i = 0; while (i + 1 < T.length && T[i + 1] <= t) i++;
+  const chart = (title: string, unit: string, lines: { name: string; color: string; v: (number | null)[]; fmt: (x: number) => string }[]) => {
+    const all = lines.flatMap((l) => l.v).filter((x): x is number => x != null);
+    if (!all.length) return null;
+    let lo = Math.min(...all), hi = Math.max(...all); const pad = (hi - lo) * 0.08 || 1; lo -= pad; hi += pad;
+    const X = (x: number) => P.l + ((x - t0) / (t1 - t0 || 1)) * (W - P.l - P.r), Y = (y: number) => P.t + (1 - (y - lo) / (hi - lo)) * (H - P.t - P.b);
+    const path = (v: (number | null)[]) => { let d = "", pen = false; v.forEach((y, k) => { if (y == null) { pen = false; return; } d += `${pen ? "L" : "M"}${X(T[k]).toFixed(1)} ${Y(y).toFixed(1)}`; pen = true; }); return d; };
+    const ticks = [lo + (hi - lo) * 0.15, (lo + hi) / 2, hi - (hi - lo) * 0.15];
+    return <figure className="jc">
+      <figcaption><b>{title}</b>{lines.map((l) => <span key={l.name} className="jc-key"><i style={{ background: l.color }} />{l.name} <b>{l.v[i] != null ? l.fmt(l.v[i]!) : "—"}</b></span>)}</figcaption>
+      <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`${title} through the rep`} onClick={(e) => { const r = (e.currentTarget as SVGSVGElement).getBoundingClientRect(), x = ((e.clientX - r.left) / r.width) * W; onSeek(t0 + ((x - P.l) / (W - P.l - P.r)) * (t1 - t0)); }}>
+        {ticks.map((y, k) => <g key={k}><line x1={P.l} x2={W - P.r} y1={Y(y)} y2={Y(y)} className="jc-grid" /><text x={P.l - 6} y={Y(y) + 4} className="jc-ax" textAnchor="end">{unit === "°" ? Math.round(y) + "°" : (y * 3.281).toFixed(1) + "′"}</text></g>)}
+        {(() => { const last = [-1e9, -1e9]; return res.phases.map((p) => { const x = X(p.t), row = x - last[0] >= 74 ? 0 : x - last[1] >= 74 ? 1 : -1; if (row >= 0) last[row] = x;
+          return <g key={p.id}><line x1={x} x2={x} y1={P.t} y2={H - P.b} className="jc-phase" />{row >= 0 && <text x={x + 3} y={row ? P.t + 10 : H - 6} className="jc-ax">{p.label}</text>}</g>; }); })()}
+        {lines.map((l) => <path key={l.name} d={path(l.v)} fill="none" stroke={l.color} strokeWidth={2} strokeLinejoin="round" />)}
+        <line x1={X(t)} x2={X(t)} y1={P.t - 4} y2={H - P.b} className="jc-now" />
+        {lines.map((l) => (l.v[i] != null ? <circle key={l.name} cx={X(T[i])} cy={Y(l.v[i]!)} r={4} fill={l.color} stroke="var(--surface)" strokeWidth={2} /> : null))}
+      </svg>
+    </figure>;
+  };
+  const deg = (x: number) => Math.round(x) + "°", m = (x: number) => (x * 3.281).toFixed(1) + " ft";
+  return <div className="jcs">
+    {chart("Joint angles", "°", [{ name: "Knee", color: "#7DB4FF", v: s.knee, fmt: deg }, { name: res.skill === "pass" ? "Elbow" : "Hitting elbow", color: "#E879F9", v: s.elbow, fmt: deg }])}
+    {chart("Height off the floor", "m", [{ name: "Hips", color: "#7DB4FF", v: s.hip, fmt: m }, { name: "Hand", color: "#E879F9", v: s.hand, fmt: m }])}
   </div>;
 }
 
@@ -396,7 +432,7 @@ function ModelCompare({ res, strip }: { res: Analysis; strip: { id: string; labe
   </div>;
 }
 
-function Results({ res, prev, canSave, saved, onSave, name, fps, strip }: { res: Analysis; prev: MotionRep | null; canSave: boolean; saved: boolean; onSave: () => void; name: string; fps: number | null; strip: { id: string; label: string; t: number; img: string }[] }) {
+function Results({ res, prev, canSave, saved, onSave, name, fps, strip, frames }: { frames?: PoseFrame[] | null; res: Analysis; prev: MotionRep | null; canSave: boolean; saved: boolean; onSave: () => void; name: string; fps: number | null; strip: { id: string; label: string; t: number; img: string }[] }) {
   const graded = res.metrics.filter((m) => m.status !== "info"), info = res.metrics.filter((m) => m.status === "info" && m.value != null);
   const delta = (id: string, v: number | null) => { const pv = prev?.m[id]; if (pv == null || v == null) return null; const d = v - pv; return Math.abs(d) < 1e-6 ? null : d; };
   return <div className="mo-results">
@@ -407,6 +443,7 @@ function Results({ res, prev, canSave, saved, onSave, name, fps, strip }: { res:
       {res.cues.length > 0 && <div className="mo-fix"><h3>Fix first</h3><ol>{res.cues.map((c, i) => <li key={i}>{c}</li>)}</ol></div>}
       {res.cues.length === 0 && <div className="mo-fix"><h3>Clean rep</h3><p className="small">Everything measured is in range. Save it as a reference to compare later reps against.</p></div>}
     </div>
+    {res.quality != null && <p className={"mo-quality " + (res.quality >= 0.9 ? "good" : res.quality >= 0.7 ? "ok" : "work")}><b>Tracking: {Math.round(res.quality * 100)}% of frames clear.</b> {res.quality >= 0.9 ? "Every joint was seen clearly through the rep." : res.quality >= 0.7 ? "A few frames were filled in; the numbers are close." : "Parts of her body were hidden or blurry for much of the rep, so some numbers may be off. Film from the side with her whole body in frame, in good light, in slow motion if you can."}</p>}
     {res.style && <div className="mo-style"><span className="small muted">Arm swing</span><b>{res.style.name}</b><p className="small">{res.style.note} Textbooks teach bow and arrow; a study of Olympic hitters found most actually swing circular or snap. Any of them can work: what matters is a high, fast, in-front contact.</p></div>}
     {res.skill === "attack" && <ModelCompare res={res} strip={strip} />}
     {res.skill !== "attack" && strip.length > 0 && <div className="mo-strip" role="list" aria-label="The rep, phase by phase">{strip.map((f) => <figure key={f.id} role="listitem"><img src={f.img} alt={`${f.label} at ${f.t.toFixed(2)} s`} /><figcaption><b>{f.label}</b><span>{f.t.toFixed(2)} s</span></figcaption></figure>)}</div>}
@@ -417,6 +454,10 @@ function Results({ res, prev, canSave, saved, onSave, name, fps, strip }: { res:
       {m.status !== "good" && <p className="small">{m.cue}</p>}
     </div>)}</div>}
     {info.length > 0 && <div className="mo-info">{info.filter((m) => m.id !== "jump").map((m) => <div key={m.id}><span className="small muted">{m.label}</span><b>{m.text}</b><span className="small muted">{m.cue}</span></div>)}</div>}
+    {frames && res.series && <div className="row mo-export"><span className="small muted">The raw numbers:</span>
+      <button className="btn sm" onClick={() => download(anglesCsv(res), "floorcall-rep-angles.csv", "text/csv")}>Angles (.csv)</button>
+      <button className="btn sm" onClick={() => download(trc(frames, res, "floorcall-rep.trc"), "floorcall-rep.trc")} title="Marker positions for OpenSim, Sports2D and Pose2Sim">Positions (.trc)</button>
+      <button className="btn sm" onClick={() => download(mot(res), "floorcall-rep.mot")} title="Angles for OpenSim">Angles (.mot)</button></div>}
     <div className="row">{canSave ? <button className="btn primary" disabled={saved} onClick={onSave}>{saved ? `Saved to ${name || "her"} history` : `Save to ${name || "the player"}'s history`}</button> : <span className="small muted">Pick a player above to save this rep and track it over time.</span>}</div>
     {fps != null && fps < 50 && <p className="banner mo-fps">This clip was filmed at about {fps} frames a second, so jump height is good to about {fps <= 30 ? 2 : 1} inches and fast arms blur. Filming in slow motion (120 or 240) sharpens every number.</p>}
     <p className="keys">Measured from the video with a body-tracking model, {res.view === "side" ? "side view" : "front view"}, {res.hand === "L" ? "left" : "right"} hand. Jump height comes from hang time; speeds and reach are scaled from the player's height. Use it to compare reps and track progress, alongside your own eye.</p>

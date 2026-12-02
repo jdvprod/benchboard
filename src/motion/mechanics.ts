@@ -6,8 +6,10 @@
  * angles in the camera's plane. Speeds and reach need a scale, taken from the player's height (default 1.70 m), so
  * they're estimates and labeled that way. Points use MediaPipe's landmark numbering, in pixels, y pointing down. */
 
+import { refine } from "./filter";
 export type Pt = [number, number, number?]; // x, y (pixels), visibility 0…1
-export interface PoseFrame { t: number; k: (Pt | null)[] }
+/** One frame: image points, and the model's 3D world points in meters when it gives them. */
+export interface PoseFrame { t: number; k: (Pt | null)[]; w?: ([number, number, number] | null)[] }
 export type Skill = "attack" | "serve" | "block" | "set" | "pass";
 export type View = "side" | "front";
 export type Status = "good" | "ok" | "work" | "info";
@@ -22,6 +24,10 @@ export interface Analysis {
   ok: boolean; reason?: string; skill: Skill; view: View; marks?: Mark[];
   /** travel direction (+1 right, -1 left), body height in pixels, and the arm swing style seen (attacks) */
   dir?: number; bodyPx?: number; style?: { name: string; note: string };
+  /** where the floor is (pixels) and, frame by frame: knee and hitting-elbow angles (°), hip and hand heights (m) */
+  /** share of frames (from the plant to the landing, or the whole rep) where every joint that matters was clearly seen */
+  quality?: number;
+  ground?: number; series?: { t: number[]; knee: (number | null)[]; elbow: (number | null)[]; hip: (number | null)[]; hand: (number | null)[] };
   phases: Phase[]; metrics: Metric[]; score: number | null;
   hand: "L" | "R"; jump: number | null; flight: number | null; scale: number; cues: string[];
 }
@@ -88,13 +94,24 @@ export function analyze(raw: PoseFrame[], skill: Skill, opt: { heightM?: number 
   if (raw.length < 8) return empty("The clip is too short. Film the whole rep, from a step before the approach to the landing.");
   const seen = raw.filter((f) => ok(f.k[L.lHip]) || ok(f.k[L.rHip])).length;
   if (seen / raw.length < 0.6) return empty("Couldn't see one player clearly enough. Film from the side with the whole body in frame and one player in view.");
-  const F = clean(raw), n = F.length, T = F.map((f) => f.t), fps = (n - 1) / Math.max(1e-6, T[n - 1] - T[0]);
+  // clean the raw tracks first: swaps, glitches, gaps, then a zero-lag Butterworth (see filter.ts)
+  const rawTall = pct(raw.map((f) => { const a = f.k[L.nose], b = mid(f.k[L.lAn], f.k[L.rAn]); return ok(a) && b ? Math.hypot(a[0] - b[0], a[1] - b[1]) : NaN; }), 0.85);
+  const F = refine(raw, Number.isFinite(rawTall) ? rawTall / 0.87 : 500), n = F.length, T = F.map((f) => f.t), fps = (n - 1) / Math.max(1e-6, T[n - 1] - T[0]);
   const at = (i: number, j: number) => F[i].k[j];
   const hip = (i: number) => mid(at(i, L.lHip), at(i, L.rHip));
   const ank = (i: number) => mid(at(i, L.lAn), at(i, L.rAn));
   const foot = (i: number) => { let y = -Infinity; for (const j of [L.lAn, L.rAn, L.lHeel, L.rHeel, L.lToe, L.rToe]) { const p = at(i, j); if (ok(p)) y = Math.max(y, p[1]); } return Number.isFinite(y) ? y : NaN; };
   const footOf = (i: number, side: "l" | "r") => { let y = -Infinity; for (const j of side === "l" ? [L.lAn, L.lHeel, L.lToe] : [L.rAn, L.rHeel, L.rToe]) { const p = at(i, j); if (ok(p)) y = Math.max(y, p[1]); } return Number.isFinite(y) ? y : NaN; };
-  const knee = (i: number) => { const a = angle(at(i, L.lHip), at(i, L.lKn), at(i, L.lAn)), b = angle(at(i, L.rHip), at(i, L.rKn), at(i, L.rAn)); return a != null && b != null ? Math.min(a, b) : a ?? b; };
+  // joint angles in 3D when the model gives world points (true angles whatever the camera angle), else in the picture
+  const ang = (i: number, a: number, b: number, c: number) => {
+    const w = F[i].w, p = w?.[a], q = w?.[b], r = w?.[c];
+    if (p && q && r && ok(at(i, a)) && ok(at(i, b)) && ok(at(i, c))) {
+      const v1 = [p[0] - q[0], p[1] - q[1], p[2] - q[2]], v2 = [r[0] - q[0], r[1] - q[1], r[2] - q[2]], nn = Math.hypot(...v1) * Math.hypot(...v2);
+      if (nn > 0) return (Math.acos(Math.max(-1, Math.min(1, (v1[0] * v2[0] + v1[1] * v2[1] + v1[2] * v2[2]) / nn))) * 180) / Math.PI;
+    }
+    return angle(at(i, a), at(i, b), at(i, c));
+  };
+  const knee = (i: number) => { const a = ang(i, L.lHip, L.lKn, L.lAn), b = ang(i, L.rHip, L.rKn, L.rAn); return a != null && b != null ? Math.min(a, b) : a ?? b; };
 
   // scale: nose to ankles is about 87% of standing height
   const tall = pct(F.map((f, i) => { const a = at(i, L.nose), b = ank(i); return ok(a) && b ? Math.hypot(a[0] - b[0], a[1] - b[1]) : NaN; }), 0.85);
@@ -168,14 +185,15 @@ export function analyze(raw: PoseFrame[], skill: Skill, opt: { heightM?: number 
     const snap = contact != null ? Math.min(landing! - 1, contact + secs(0.08)) : null;
     ph("plant", "Arms back", plant); ph("takeoff", "Takeoff", takeoff); ph("draw", "Bow and arrow", draw); ph("contact", "Contact", contact); ph("snap", "Snap", snap); ph("landing", "Landing", landing);
     jumpMetric(); metrics[metrics.length - 1].group = "Jump";
-    const elbowAt = (i: number) => angle(at(i, S.sh), at(i, S.el), at(i, S.wr));
+    const elbowAt = (i: number) => ang(i, S.sh, S.el, S.wr);
     if (plant != null) {
       // approach: speed, speeding up, heels ahead of the hips, the load, arms back low
       const p0 = Math.max(0, plant - secs(0.45)), a = hip(p0), b = hip(plant), v = a && b && plant > p0 ? (Math.abs(b[0] - a[0]) * scale) / (T[plant] - T[p0]) : null;
       add("Approach", metric("approach", "Approach speed", v, `${v?.toFixed(1)} m/s`, "3.0–4.5 m/s", band(v, 3, 4.8, 2.3, 5.5), "Speed in the approach turns into height. Elite hitters reach about 4 m/s by the plant."));
       const q = (i0: number, i1: number) => { const x0 = hip(Math.max(0, i0)), x1 = hip(Math.max(0, i1)); return x0 && x1 && i1 > i0 ? Math.abs(x1[0] - x0[0]) / (T[Math.max(0, i1)] - T[Math.max(0, i0)]) : NaN; };
-      const late = q(plant - secs(0.25), plant), early = q(plant - secs(0.5), plant - secs(0.25)), acc = Number.isFinite(late) && Number.isFinite(early) && early > 0 ? late / early : null;
-      add("Approach", metric("accel", "Speeding up into the plant", acc, acc != null ? (acc >= 1 ? "Speeding up" : `Slowing down (${Math.round((1 - acc) * 100)}%)`) : "", "Last steps the fastest", band(acc, 0.98, 9, 0.85, 9), "Start slow and finish fast: the last two steps are the quickest. Slowing into the plant leaks height."));
+      // speed over the last steps, before the plant itself brakes the run
+      const late = q(plant - secs(0.3), plant - secs(0.08)), early = q(plant - secs(0.6), plant - secs(0.3)), acc = Number.isFinite(late) && Number.isFinite(early) && early > 0 ? late / early : null;
+      add("Approach", metric("accel", "Speeding up into the plant", acc, acc != null ? (acc >= 1 ? "Speeding up" : `Slowing down (${Math.round((1 - acc) * 100)}%)`) : "", "Last steps the fastest", band(acc, 0.95, 9, 0.8, 9), "Start slow and finish fast: the last two steps are the quickest. Slowing into the plant leaks height."));
       const hp = hip(plant), an = ank(plant), lean = hp && an ? Math.round((Math.atan2((an[0] - hp[0]) * dir, an[1] - hp[1]) * 180) / Math.PI) : null;
       add("Approach", metric("brake", "Heels plant ahead of the hips", lean, `${lean}° ahead`, "15–40°", band(lean, 15, 40, 8, 48), "Make the second-to-last step long and plant the heels out in front of the hips. That brakes the run and turns forward speed into lift."));
       const k = knee(plant), kv = k != null ? Math.round(k) : null;
@@ -341,8 +359,8 @@ export function analyze(raw: PoseFrame[], skill: Skill, opt: { heightM?: number 
   phases.sort((a, b) => a.i - b.i);
   // the angles behind the numbers, to draw on the frame at each phase
   const marks: Mark[] = [];
-  const mk = (phase: string, i: number | undefined, pts: [number, number, number]) => { if (i == null) return; const d = angle(at(i, pts[0]), at(i, pts[1]), at(i, pts[2])); if (d != null) marks.push({ phase, i, pts, deg: Math.round(d) }); };
-  const kneeSide = (i: number): [number, number, number] => { const a = angle(at(i, L.lHip), at(i, L.lKn), at(i, L.lAn)), b = angle(at(i, L.rHip), at(i, L.rKn), at(i, L.rAn)); return a != null && (b == null || a <= b) ? [L.lHip, L.lKn, L.lAn] : [L.rHip, L.rKn, L.rAn]; };
+  const mk = (phase: string, i: number | undefined, pts: [number, number, number]) => { if (i == null) return; const d = ang(i, pts[0], pts[1], pts[2]); if (d != null) marks.push({ phase, i, pts, deg: Math.round(d) }); };
+  const kneeSide = (i: number): [number, number, number] => { const a = ang(i, L.lHip, L.lKn, L.lAn), b = ang(i, L.rHip, L.rKn, L.rAn); return a != null && (b == null || a <= b) ? [L.lHip, L.lKn, L.lAn] : [L.rHip, L.rKn, L.rAn]; };
   const pI = (id: string) => phases.find((x) => x.id === id)?.i;
   const elbow: [number, number, number] = [S.sh, S.el, S.wr];
   for (const id of ["plant"]) { const i = pI(id); if (i != null) mk(id, i, kneeSide(i)); }
@@ -354,5 +372,11 @@ export function analyze(raw: PoseFrame[], skill: Skill, opt: { heightM?: number 
   const graded = metrics.filter((m) => m.status !== "info");
   const score = graded.length ? Math.round((100 * graded.reduce((s, m) => s + (m.status === "good" ? 1 : m.status === "ok" ? 0.55 : 0), 0)) / graded.length) : null;
   const cues = [...graded.filter((m) => m.status === "work"), ...graded.filter((m) => m.status === "ok")].slice(0, 3).map((m) => m.cue);
-  return { ok: true, skill, view, phases, metrics, score, hand, jump, flight, scale, cues, marks, dir, bodyPx, style };
+  const key = [L.lSh, L.rSh, L.lHip, L.rHip, L.lKn, L.rKn, L.lAn, L.rAn, S.el, S.wr];
+  const qa = phases.length ? Math.max(0, phases[0].i - secs(0.3)) : 0, qb = phases.length ? Math.min(n - 1, phases[phases.length - 1].i) : n - 1;
+  let clear = 0; for (let i = qa; i <= qb; i++) if (key.every((j) => ok(raw[i]?.k[j]))) clear++;
+  const quality = clear / Math.max(1, qb - qa + 1);
+  const hgt = (p: Pt | null) => (p ? +((ground - p[1]) * scale).toFixed(3) : null), r1 = (v: number | null) => (v == null ? null : Math.round(v * 10) / 10);
+  const series = { t: T, knee: F.map((_, i) => r1(knee(i))), elbow: F.map((_, i) => r1(ang(i, S.sh, S.el, S.wr))), hip: F.map((_, i) => hgt(hip(i))), hand: F.map((_, i) => { const w = at(i, S.wr); return ok(w) ? hgt(w) : null; }) };
+  return { ok: true, skill, view, phases, metrics, score, hand, jump, flight, scale, cues, marks, dir, bodyPx, style, ground, series, quality };
 }

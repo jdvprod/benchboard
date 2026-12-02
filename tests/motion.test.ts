@@ -123,9 +123,49 @@ test("the model spike passes every check and each common flaw is caught", () => 
   const m = analyze(synthAttack({ fps: 60 }), "attack");
   assert.equal(m.style!.name, "Bow and arrow, high");
   assert.deepEqual(m.metrics.filter((x) => x.status === "work" || x.status === "ok").map((x) => x.id), []);
-  const bad = (f: Parameters<typeof synthAttack>[0]["flaw"], id: string) => { const a = analyze(synthAttack({ fps: 60, flaw: f }), "attack"); const x = a.metrics.find((q) => q.id === id)!; assert.notEqual(x.status, "good", `${f}: ${id} ${x.text}`); return a; };
+  const bad = (f: any, id: string) => { const a = analyze(synthAttack({ fps: 60, flaw: f }), "attack"); const x = a.metrics.find((q) => q.id === id)!; assert.notEqual(x.status, "good", `${f}: ${id} ${x.text}`); return a; };
   bad("no-arms-back", "arms-back"); bad("low-elbow", "bow"); bad("no-snap", "snap"); bad("straight-arm", "ear");
   assert.equal(analyze(synthAttack({ flaw: "low-elbow" }), "attack").style!.name, "Bow and arrow, low");
   assert.equal(analyze(synthAttack({ flaw: "straight-arm" }), "attack").style!.name, "Straight");
   assert.equal(analyze(synthAttack({ flaw: "circular" }), "attack").style!.name, "Circular");
+});
+
+import { butterworth, dropGlitches, fixSwaps } from "../src/motion/filter";
+test("filter: Butterworth keeps the movement and removes the jitter, with no lag", () => {
+  const fs = 60, xs = Array.from({ length: 180 }, (_, i) => Math.sin((2 * Math.PI * 2 * i) / fs)), noisy = xs.map((v, i) => v + 0.3 * Math.sin(i * 2.9) * Math.cos(i * 1.7));
+  const y = butterworth(noisy, fs, 7), err = (a: number[]) => Math.sqrt(a.reduce((s, v, i) => s + (v - xs[i]) ** 2, 0) / a.length);
+  assert.ok(err(y) < err(noisy) * 0.5, `${err(y)} vs ${err(noisy)}`);
+  const am = (a: number[]) => { let b = 30; for (let i = 30; i < 46; i++) if (a[i] > a[b]) b = i; return b; };
+  assert.ok(Math.abs(am(xs) - am(y)) <= 1, `no lag ${am(xs)} ${am(y)}`);
+});
+test("filter: swapped arms go back to their own side, and a one-frame jump is dropped", () => {
+  const S = synthAttack({ fps: 60 }), bad = S.map((f) => ({ t: f.t, k: f.k.slice() }));
+  for (const i of [80, 81]) for (const [l, r] of [[13, 14], [15, 16], [19, 20]]) { const t = bad[i].k[l]; bad[i].k[l] = bad[i].k[r]; bad[i].k[r] = t; }
+  const fixed = fixSwaps(bad); assert.deepEqual(fixed[80].k[16], S[80].k[16]);
+  const g = S.map((f) => ({ t: f.t, k: f.k.slice() })); g[50].k[16] = [g[50].k[16]![0] + 200, g[50].k[16]![1], 0.9];
+  assert.equal(dropGlitches(g, 600)[50].k[16], null);
+});
+
+import { fromRoi, readPoses, roiFor, snapFps, testSource } from "../src/motion/pose";
+import { anglesCsv, mot, trc } from "../src/motion/export";
+test("tracking: crop box around her, back to full-picture points, and the clip's frame rate", () => {
+  const k = synthAttack()[0].k, r = roiFor(k, 3200, 1100)!;
+  assert.ok(r[2] === r[3] && r[0] >= 0 && r[1] >= 0 && r[1] + r[3] <= 1100);
+  for (const p of k) if (p) assert.ok(p[0] >= r[0] && p[0] <= r[0] + r[2] && p[1] >= r[1] && p[1] <= r[1] + r[3]);
+  assert.deepEqual(fromRoi([100, 50, 400, 400], 0.5, 0.25), [300, 150]);
+  assert.equal(snapFps([0, 1 / 120, 2 / 120, 3 / 120, 4 / 120]), 120);
+  assert.equal(snapFps([0, 0.0334, 0.0667, 0.1]), 30);
+});
+test("tracking: a tapped player is followed, not the person next to her", async () => {
+  const src = await testSource("model", 2), fr = await readPoses(src, { fps: 30, focus: [200, 880, 0.3] });
+  assert.ok(fr.length > 60 && fr.every((f) => f.poses.length === 1));
+  assert.ok(fr.every((f) => f.poses[0][27]![0] < 1500 || f.t > 1.5), "stays on her, not the bystander");
+});
+test("exports: spreadsheet, OpenSim TRC and MOT with one row per frame", () => {
+  const fr = synthAttack({ fps: 30 }), a = analyze(fr, "attack");
+  const csv = anglesCsv(a).trim().split("\n"); assert.equal(csv.length, fr.length + 1); assert.match(csv[0], /^time_s,knee_deg/);
+  assert.ok(csv.some((l) => l.endsWith(",Contact")));
+  const t = trc(fr, a).split("\n"); assert.match(t[0], /^PathFileType\t4/); assert.equal(t[2].split("\t")[3], "19");
+  const row = t.find((l) => l.startsWith("1\t"))!.split("\t"); assert.equal(row.length, 2 + 19 * 3);
+  assert.match(mot(a), /inDegrees=yes\nendheader\ntime\tknee_angle/);
 });
