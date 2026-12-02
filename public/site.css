@@ -182,15 +182,15 @@ footer nav{display:flex;gap:20px;flex-wrap:wrap}footer a{color:var(--grey)}
 /* ================= The gym look: court navy, the ball's blue and yellow, Archivo at broadcast widths =================
    Flat panels and 1px court-tape lines; the one moving thing is the live match on the phone. */
 :root{--white:#0D1624;--black:#FFFFFF;--ink:#DCE3EE;--grey:#9AA8BC;--soft:#111C2E;--line:#26385A;--sky:#7DB4FF;--blue:#7DB4FF;
-  --hi:#FFC72C;--hi-ink:#0F1828;--live:#FF4B3E;--display:"Archivo","Arial Narrow",system-ui,sans-serif;--body:"Archivo",-apple-system,"Segoe UI",system-ui,sans-serif;color-scheme:dark}
+  --hi:#7DB4FF;--hi-ink:#0D1624;--hi-rgb:125,180,255;--live:#FF4B3E;--display:"Archivo","Arial Narrow",system-ui,sans-serif;--body:"Archivo",-apple-system,"Segoe UI",system-ui,sans-serif;color-scheme:dark}
 body{background:#0D1624}
 h1,h2,h3{color:#fff;font-stretch:118%;font-weight:800}h1{letter-spacing:-.02em}h2{letter-spacing:-.015em}
 .nav{background:#0A111D;-webkit-backdrop-filter:none;backdrop-filter:none;border-bottom:1px solid #22324F}
 .nav ul a,.nav .signin{color:#C3CDDA}.nav a[aria-current=page]{color:#fff;box-shadow:inset 0 -3px 0 var(--hi)}
 .brand{color:#fff;text-transform:none;letter-spacing:-.01em;font-stretch:118%;font-weight:800}
-.nav .open{background:var(--hi);color:var(--hi-ink);font-weight:700;border-radius:6px}.nav .open:hover{background:#FFD45C}
+.nav .open{background:var(--hi);color:var(--hi-ink);font-weight:700;border-radius:6px}.nav .open:hover{background:#9CC6FF;box-shadow:0 0 24px -4px rgba(125,180,255,.7)}
 .btn{border-radius:6px}
-.btn.solid{background:var(--hi);color:var(--hi-ink);font-weight:700;box-shadow:none}.btn.solid:hover{background:#FFD45C}
+.btn.solid{background:var(--hi);color:var(--hi-ink);font-weight:700;box-shadow:none}.btn.solid:hover{background:#9CC6FF;box-shadow:0 0 30px -6px rgba(125,180,255,.8)}
 .btn.plain{color:#fff;border:1px solid #33496F;background:transparent}.btn.plain:hover{background:#132034}
 .sec.soft{background:#111C2E}.sec.dark{background:#0A111D}
 .screen{border-radius:8px;box-shadow:0 0 0 1px #26385A}
@@ -229,3 +229,21 @@ footer{background:transparent}
 @keyframes fcPop{0%{transform:translateY(0)}30%{transform:translateY(-5%)}100%{transform:translateY(0)}}
 .pop{animation:fcPop .3s ease}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+
+/* stadium lights: a spotlight over the hero, a lit scoreboard, cards that drift, sections that rise in */
+body{background:radial-gradient(1200px 640px at 50% -220px,rgba(125,180,255,.22),transparent 70%),#0D1624}
+.btn.solid{box-shadow:0 8px 26px -10px rgba(125,180,255,.9)}
+.stage::before{content:"";position:absolute;left:50%;top:40px;width:640px;height:520px;margin-left:-320px;background:radial-gradient(closest-side,rgba(125,180,255,.28),transparent);filter:blur(10px);z-index:-1}
+.stage .ph{box-shadow:0 40px 90px -30px rgba(0,0,0,.8),0 0 70px -20px rgba(125,180,255,.55)}
+.stage .sc{border-bottom-color:var(--hi);box-shadow:0 14px 40px -20px rgba(125,180,255,.8)}
+.stage .sc .us b{color:var(--hi);text-shadow:0 0 22px rgba(125,180,255,.7)}
+.stage .feed li:first-child{box-shadow:inset 3px 0 0 var(--hi)}
+.chip{box-shadow:0 20px 50px -24px rgba(0,0,0,.8)}.chip .bar i{background:var(--hi)}.chip.c3 small{color:var(--hi)}
+.kicker{border-left-color:var(--hi)}.nav a[aria-current=page]{box-shadow:inset 0 -3px 0 var(--hi)}
+.plan.main{border-color:var(--hi);box-shadow:inset 0 4px 0 var(--hi),0 24px 60px -30px rgba(125,180,255,.7)}.plan li::before{border-color:var(--hi)}
+@media (prefers-reduced-motion:no-preference){
+  .chip.c1,.chip.c3{animation:slFloat 7s ease-in-out infinite}.chip.c2,.chip.c4{animation:slFloat 8s ease-in-out -3s infinite}
+  .js .reveal{opacity:0;transform:translateY(22px);transition:opacity .7s cubic-bezier(.2,.7,.2,1),transform .7s cubic-bezier(.2,.7,.2,1)}
+  .js .reveal.in{opacity:1;transform:none}
+}
+@keyframes slFloat{0%,100%{transform:translateY(0)}50%{transform:translateY(-10px)}}

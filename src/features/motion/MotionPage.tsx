@@ -150,7 +150,7 @@ function Viewer({ url, vid, dims, frames, mframes, track, res, onTap, corners, t
     if (mframes) { const i = near(mframes, at); if (i >= 0) { const me = track?.[i]; for (const k of mframes[i].poses) skel(k, k === me); } }
     // corner and player taps
     x.font = `700 ${14 * dpr / k}px sans-serif`;
-    corners.forEach((p, i) => { x.fillStyle = "#FFC23D"; x.beginPath(); x.arc(p[0], p[1], 7 * dpr / k, 0, 7); x.fill(); x.fillStyle = "#05060A"; x.textAlign = "center"; x.textBaseline = "middle"; x.fillText(String(i + 1), p[0], p[1]); });
+    corners.forEach((p, i) => { x.fillStyle = HI(); x.beginPath(); x.arc(p[0], p[1], 7 * dpr / k, 0, 7); x.fill(); x.fillStyle = "#05060A"; x.textAlign = "center"; x.textBaseline = "middle"; x.fillText(String(i + 1), p[0], p[1]); });
     if (corners.length === 4) { x.strokeStyle = "rgba(255,194,61,.8)"; x.lineWidth = 2 * dpr / k; x.beginPath(); corners.forEach((p, i) => (i ? x.lineTo(p[0], p[1]) : x.moveTo(p[0], p[1]))); x.closePath(); x.stroke(); }
     if (tapAt) { x.strokeStyle = "#34D399"; x.lineWidth = 3 * dpr / k; x.beginPath(); x.arc(tapAt[0], tapAt[1], 16 * dpr / k, 0, 7); x.stroke(); }
   };
@@ -225,16 +225,19 @@ async function phaseStrip(fr: PoseFrame[], an: Analysis, v: HTMLVideoElement | n
 }
 
 /** Bones over the video: ours in blue with the hitting arm in yellow, other players faint. lw is the line width in video pixels. */
+const HI = () => getComputedStyle(document.documentElement).getPropertyValue("--hi").trim() || "#7DB4FF";
 function drawSkeleton(x: CanvasRenderingContext2D, pts: (Pt | null)[], main: boolean, hand: number[], lw: number) {
+  const hi = HI();
   x.lineCap = "round"; x.lineJoin = "round";
   for (const [a, b] of BONES) {
     const p = pts[a], q = pts[b]; if (!p || !q || (p[2] ?? 1) < 0.3 || (q[2] ?? 1) < 0.3) continue;
     const hot = main && hand.includes(a) && hand.includes(b);
     x.strokeStyle = "rgba(0,0,0,.55)"; x.lineWidth = (main ? lw * (hot ? 1.3 : 1) : lw * 0.6) + lw * 0.8;
     x.beginPath(); x.moveTo(p[0], p[1]); x.lineTo(q[0], q[1]); x.stroke();
-    x.strokeStyle = main ? (hot ? "#FFC72C" : "#7DB4FF") : "rgba(255,255,255,.35)"; x.lineWidth = main ? lw * (hot ? 1.3 : 1) : lw * 0.6;
+    x.strokeStyle = main ? (hot ? hi : "#E8EEF6") : "rgba(255,255,255,.35)"; x.shadowColor = hi; x.shadowBlur = main ? lw * 4 : 0; x.lineWidth = main ? lw * (hot ? 1.3 : 1) : lw * 0.6;
     x.beginPath(); x.moveTo(p[0], p[1]); x.lineTo(q[0], q[1]); x.stroke();
   }
+  x.shadowBlur = 0;
   if (main) for (const j of [0, 11, 12, 13, 14, 15, 16, 23, 24, 25, 26, 27, 28]) { const p = pts[j]; if (!p || (p[2] ?? 1) < 0.3) continue; x.fillStyle = "#fff"; x.beginPath(); x.arc(p[0], p[1], lw * 0.9, 0, 7); x.fill(); }
 }
 /** The measured angle at a joint: an arc between the two bones and the number of degrees. */
@@ -242,11 +245,11 @@ function drawAngle(x: CanvasRenderingContext2D, pts: (Pt | null)[], m: Mark, lw:
   const a = pts[m.pts[0]], b = pts[m.pts[1]], c = pts[m.pts[2]]; if (!a || !b || !c) return;
   const r = Math.max(lw * 9, Math.min(Math.hypot(a[0] - b[0], a[1] - b[1]), Math.hypot(c[0] - b[0], c[1] - b[1])) * 0.35);
   let a1 = Math.atan2(a[1] - b[1], a[0] - b[0]), a2 = Math.atan2(c[1] - b[1], c[0] - b[0]); let d = a2 - a1; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI;
-  x.save(); x.fillStyle = "rgba(255,199,44,.22)"; x.strokeStyle = "#FFC72C"; x.lineWidth = lw * 0.7;
+  const hi = HI(); x.save(); x.fillStyle = hi + "40"; x.strokeStyle = hi; x.lineWidth = lw * 0.7;
   x.beginPath(); x.moveTo(b[0], b[1]); x.arc(b[0], b[1], r, a1, a1 + d, d < 0); x.closePath(); x.fill(); x.stroke();
   const mid = a1 + d / 2, tx = b[0] + Math.cos(mid) * (r + lw * 7), ty = b[1] + Math.sin(mid) * (r + lw * 7);
   x.font = `800 ${lw * 5.5}px Archivo, sans-serif`; x.textAlign = "center"; x.textBaseline = "middle";
-  x.lineWidth = lw * 1.4; x.strokeStyle = "#0A111D"; x.strokeText(m.deg + "°", tx, ty); x.fillStyle = "#FFC72C"; x.fillText(m.deg + "°", tx, ty);
+  x.lineWidth = lw * 1.4; x.strokeStyle = "#0A111D"; x.strokeText(m.deg + "°", tx, ty); x.fillStyle = hi; x.fillText(m.deg + "°", tx, ty);
   x.restore();
 }
 
@@ -361,7 +364,7 @@ function MoveResults({ mv, canSave, saved, onSave }: { mv: MoveStats; canSave: b
       <div className="mo-big"><b>{mv.jumps.length}</b><span>Jumps{best != null ? ` · highest ${inches(best)} in` : ""}</span></div>
       <svg className="mo-path" viewBox="-10 -10 200 200" role="img" aria-label="Where she moved on the half court">
                 <rect x={0} y={0} width={180} height={180} className="mo-court" /><line x1={0} y1={60} x2={180} y2={60} className="mo-line" /><line x1={-6} y1={0} x2={186} y2={0} className="mo-net" />
-        {d && <path d={d} className="mo-trail" stroke="#FFC72C" />}
+        {d && <path d={d} className="mo-trail" />}
       </svg>
     </div>
     <div className="row">{canSave ? <button className="btn primary" disabled={saved} onClick={onSave}>{saved ? "Saved" : "Save to her history"}</button> : <span className="small muted">Pick a player above to save this and track it over time.</span>}</div>

@@ -1,3 +1,4 @@
+import { TEAM_COLORS } from "../../app/theme";
 import { TRACK_MODES } from "../../sports/volleyball/actions";
 import { isViewer } from "../../app/viewAs";
 import { setUi } from "../../app/ui";
@@ -6,7 +7,7 @@ import { can } from "../../app/plan";
 import { useEffect, useState } from "react";
 import { FORMATS, SCORING } from "../track/TrackPage";
 import { canPrompt, installed, isIOS, onInstallChange, promptInstall } from "../../app/install";
-import { all, setPrefs, setSettings, state, team, toast } from "../../data/store";
+import { all, patch, setPrefs, setSettings, state, team, toast } from "../../data/store";
 import { AI_DAILY_DEFAULT, AI_MODE } from "../../app/flags";
 import { Card, ConfirmButton, copyText, Seg, SetRow, Switch } from "../../ui/kit";
 import { ask, AiError, getKey, setKey } from "../../ai/client";
@@ -27,7 +28,11 @@ export function SettingsPage() {
     <Card title="Look">
       <SetRow title="Theme"><Seg value={p.theme} onChange={(v) => setPrefs({ theme: v })} options={[["light", "Light"], ["dark", "Dark"]]} label="Theme" /></SetRow>
       <SetRow title="Text and button size" sub="Large is easier to hit on a tablet courtside."><Seg value={p.size} onChange={(v) => setPrefs({ size: v })} options={[["normal", "Normal"], ["large", "Large"]]} label="Size" /></SetRow>
-      {!isViewer(t.id) && <SetRow title="Team color" sub="Change it on the Team tab."><button className="btn sm" onClick={() => go("team")}>Team tab</button></SetRow>}
+      {!isViewer(t.id) && <SetRow title="Team color" sub="Lights up the scoreboard, the main buttons and your team's Live pages.">
+        <div className="swatches" role="radiogroup" aria-label="Team color">
+          {TEAM_COLORS.map(([c, n]) => <button key={c} role="radio" aria-checked={t.color?.toLowerCase() === c.toLowerCase()} aria-label={n} title={n} style={{ background: c }} onClick={() => patch("teams", t.id, { color: c })} />)}
+          <label className="swatch-own" title="Your own color"><input type="color" value={/^#[0-9a-f]{6}$/i.test(t.color || "") ? t.color : "#2A78AE"} onChange={(e) => patch("teams", t.id, { color: e.target.value })} aria-label="Your own team color" /></label>
+        </div></SetRow>}
     </Card>
     {!isViewer(t.id) && <Card title={`Tracking · ${t.name}`}>
       <SetRow title="What to track" sub="Full stats has every button. Basic stats is the box score: kills, attempts, errors, aces, serve errors, assists, blocks and digs. Points only just keeps score, rally by rally. You can also switch on the Track screen."><Seg value={can("fullStats") ? s.trackMode || "full" : s.trackMode === "points" ? "points" : "basic"} onChange={(v) => setSettings({ trackMode: v })} options={TRACK_MODES.filter(([k]) => k !== "full" || can("fullStats")).map(([k, l]) => [k, l] as [typeof k, string])} label="What to track" /></SetRow>

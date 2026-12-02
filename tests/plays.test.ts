@@ -36,3 +36,15 @@ test("shared plays keep their timing through the server check", () => {
   assert.equal(back.dur, p.dur);
   assert.equal(cleanPlays([{ spots: [], flight: "x" }]).length, 0);
 });
+
+import { teamCss, TEAM_COLORS } from "../src/app/theme";
+test("every team color makes a readable highlight on dark and light screens", () => {
+  const lum = (h: string) => { const n = parseInt(h.slice(1), 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255].map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }).reduce((s, v, i) => s + v * [0.2126, 0.7152, 0.0722][i], 0); };
+  const cr = (a: string, b: string) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
+  for (const [c] of [...TEAM_COLORS, ["#FFFF00"], ["#000000"], ["#ffffff"]] as [string][]) {
+    const css = teamCss(c), dark = css.match(/data-theme="dark"\]\{--hi:(#[0-9a-f]{6});--hi-ink:(#[0-9A-F]{6})/i)!, light = css.match(/^:root\{--hi:(#[0-9a-f]{6});--hi-ink:(#[0-9A-F]{6})/i)!;
+    assert.ok(cr(dark[1], "#0D1624") >= 4.5, `${c} on dark: ${dark[1]}`);
+    assert.ok(cr(light[1], "#FFFFFF") >= 3, `${c} on light: ${light[1]}`);
+    assert.ok(cr(dark[1], dark[2]) >= 4.5 && cr(light[1], light[2]) >= 4.5, `${c} button text`);
+  }
+});
