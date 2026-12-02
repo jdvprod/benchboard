@@ -10,11 +10,11 @@ import { refine } from "./filter";
 export type Pt = [number, number, number?]; // x, y (pixels), visibility 0…1
 /** One frame: image points, and the model's 3D world points in meters when it gives them. */
 export interface PoseFrame { t: number; k: (Pt | null)[]; w?: ([number, number, number] | null)[] }
-export type Skill = "attack" | "serve" | "block" | "set" | "pass";
+export type Skill = "attack" | "serve" | "block" | "set" | "pass" | "jump";
 export type View = "side" | "front";
 export type Status = "good" | "ok" | "work" | "info";
 
-export const SKILLS: [Skill, string][] = [["attack", "Attack"], ["serve", "Serve"], ["block", "Block"], ["set", "Set"], ["pass", "Pass"]];
+export const SKILLS: [Skill, string][] = [["attack", "Attack"], ["serve", "Serve"], ["block", "Block"], ["set", "Set"], ["pass", "Pass"], ["jump", "Jump test"]];
 
 export interface Metric { id: string; label: string; value: number | null; text: string; target: string; status: Status; cue: string; /** Approach, Arm swing, Contact, Landing */ group?: string }
 export interface Phase { id: string; label: string; i: number; t: number }
@@ -27,7 +27,13 @@ export interface Analysis {
   /** where the floor is (pixels) and, frame by frame: knee and hitting-elbow angles (°), hip and hand heights (m) */
   /** share of frames (from the plant to the landing, or the whole rep) where every joint that matters was clearly seen */
   quality?: number;
-  ground?: number; series?: { t: number[]; knee: (number | null)[]; elbow: (number | null)[]; hip: (number | null)[]; hand: (number | null)[] };
+  ground?: number; series?: { t: number[]; knee: (number | null)[]; elbow: (number | null)[]; hip: (number | null)[]; hand: (number | null)[]; com?: (number | null)[] };
+  /** the body's center of mass in image pixels, frame by frame (de Leva's segment model) */
+  com?: (Pt | null)[];
+  /** the kinematic sequence: how fast each link turned through the swing (0–1 of its own peak), and when it peaked */
+  seq?: { t: number[]; links: { name: string; v: number[]; peak: number }[] };
+  /** jump tests: which test was read, and each jump in it */
+  test?: { kind: "cmj" | "drop" | "tuck"; jumps: { t0: number; t1: number; h: number; contact: number | null; flags: string[] }[] };
   phases: Phase[]; metrics: Metric[]; score: number | null;
   hand: "L" | "R"; jump: number | null; flight: number | null; scale: number; cues: string[];
 }
@@ -37,6 +43,31 @@ export const L = { nose: 0, lSh: 11, rSh: 12, lEl: 13, rEl: 14, lWr: 15, rWr: 16
 /** Bones to draw, as landmark pairs. */
 export const BONES: [number, number][] = [[11, 12], [11, 13], [13, 15], [12, 14], [14, 16], [11, 23], [12, 24], [23, 24], [23, 25], [25, 27], [24, 26], [26, 28], [27, 29], [29, 31], [27, 31], [28, 30], [30, 32], [28, 32]];
 export const G = 9.81;
+
+/** Body segments for the center of mass: de Leva (1996), adjusting Zatsiorsky–Seluyanov's gamma-scan data, female
+ * values. Each is [mass share, proximal point, distal point, center of mass as a share of the way from proximal]. */
+export const SEGMENTS: { name: string; m: number; a: number | "midSh" | "midHip"; b: number | "midSh" | "midHip"; c: number }[] = [
+  { name: "head", m: 0.0668, a: 0, b: "midSh", c: 0.3 },
+  { name: "trunk", m: 0.4257, a: "midSh", b: "midHip", c: 0.4964 },
+  { name: "upper arm L", m: 0.0255, a: 11, b: 13, c: 0.5754 }, { name: "upper arm R", m: 0.0255, a: 12, b: 14, c: 0.5754 },
+  { name: "forearm L", m: 0.0138, a: 13, b: 15, c: 0.4559 }, { name: "forearm R", m: 0.0138, a: 14, b: 16, c: 0.4559 },
+  { name: "hand L", m: 0.0056, a: 15, b: 19, c: 0.4 }, { name: "hand R", m: 0.0056, a: 16, b: 20, c: 0.4 },
+  { name: "thigh L", m: 0.1478, a: 23, b: 25, c: 0.3612 }, { name: "thigh R", m: 0.1478, a: 24, b: 26, c: 0.3612 },
+  { name: "shank L", m: 0.0481, a: 25, b: 27, c: 0.4416 }, { name: "shank R", m: 0.0481, a: 26, b: 28, c: 0.4416 },
+  { name: "foot L", m: 0.0129, a: 29, b: 31, c: 0.4014 }, { name: "foot R", m: 0.0129, a: 30, b: 32, c: 0.4014 },
+];
+/** Whole-body center of mass from one frame's points, or null if too much of the body is missing. A missing hand or
+ * foot is left out (they weigh little); a missing big segment means no answer. */
+export function centerOfMass(k: (Pt | null)[]): Pt | null {
+  const pt = (j: number | "midSh" | "midHip"): Pt | null => j === "midSh" ? mid(k[11], k[12]) : j === "midHip" ? mid(k[23], k[24]) : ok(k[j]) ? k[j] : null;
+  let sx = 0, sy = 0, sm = 0, big = 0;
+  for (const sg of SEGMENTS) {
+    const a = pt(sg.a), b = pt(sg.b);
+    if (!a || !b) { if (sg.m > 0.02) big += sg.m; continue; }
+    sx += sg.m * (a[0] + (b[0] - a[0]) * sg.c); sy += sg.m * (a[1] + (b[1] - a[1]) * sg.c); sm += sg.m;
+  }
+  return sm > 0.85 && big < 0.06 ? [sx / sm, sy / sm, 1] : null;
+}
 
 const MIN_VIS = 0.3;
 const ok = (p: Pt | null | undefined): p is Pt => !!p && Number.isFinite(p[0]) && Number.isFinite(p[1]) && (p[2] == null || p[2] >= MIN_VIS);
@@ -137,7 +168,15 @@ export function analyze(raw: PoseFrame[], skill: Skill, opt: { heightM?: number 
   const thrM = thr * scale;
   let flight = takeoff != null ? (() => { const fm = tLand - tTake; return (fm + Math.sqrt(fm * fm + (16 * thrM) / G)) / 2; })() : null;
   if (flight != null && (flight < 0.12 || flight > 1.3)) { flight = null; takeoff = landing = null; }
-  const jump = flight != null ? (G * flight * flight) / 8 : null;
+  let jump = flight != null ? (G * flight * flight) / 8 : null;
+  // every flight in the clip (jump tests have several), with the same edge correction
+  const runs: { a: number; b: number; tT: number; tL: number; fl: number; h: number; fromStart: boolean }[] = [];
+  for (let i = 0; i < n; i++) { if (!air[i]) continue; let j = i; while (j + 1 < n && air[j + 1]) j++;
+    if (j - i >= 2 && j < n - 1) { const tT = i > 0 ? cross(i - 1, i, feet) : T[0], tL = cross(j, j + 1, feet), fm = tL - tT, fl = (fm + Math.sqrt(fm * fm + (16 * thrM) / G)) / 2; runs.push({ a: i, b: j + 1, tT, tL, fl, h: (G * fl * fl) / 8, fromStart: i === 0 }); }
+    i = j; }
+  // the body's center of mass, frame by frame
+  const COM = F.map((f) => centerOfMass(f.k));
+  let test: Analysis["test"], seq: Analysis["seq"];
 
   const inFlight = (i: number) => takeoff != null && i >= takeoff && i < landing!;
   const range = (a: number, b: number) => { const out: number[] = []; for (let i = Math.max(0, a); i <= Math.min(n - 1, b); i++) out.push(i); return out; };
@@ -320,7 +359,7 @@ export function analyze(raw: PoseFrame[], skill: Skill, opt: { heightM?: number 
       add("Contact", metric("contact-height", "Contact height", gr, gr != null ? ftIn(gr) : "", "Higher every month", "info", `Height of the hand at contact, scaled from ${opt.heightM ? "the player's height" : "an average height (add hers on the Team page for better numbers)"}.`));
       // which of the five arm swings the world's best use is this
       const sw = range(takeoff, contact), minEl = Math.min(...sw.map((i) => elbowAt(i) ?? 999)), maxBack = Math.max(...sw.map(elBack).filter(Number.isFinite), -1);
-      const circ = sw.some((i) => { const w = at(i, S.wr), s0 = at(i, S.sh); return i > takeoff + secs(0.05) && ok(w) && ok(s0) && w[1] > s0[1] + 0.05 * bodyPx && (w[0] - s0[0]) * dir < 0; });
+      const circ = sw.some((i) => { const w = at(i, S.wr), s0 = at(i, S.sh); return i > takeoff! + secs(0.05) && ok(w) && ok(s0) && w[1] > s0[1] + 0.05 * bodyPx && (w[0] - s0[0]) * dir < 0; });
       const name = circ ? "Circular" : minEl > 140 ? "Straight" : maxBack < 0.03 ? "Snap" : draw != null && elUp(draw) >= 0.03 ? "Bow and arrow, high" : "Bow and arrow, low";
       const NOTES: Record<string, string> = {
         "Bow and arrow, high": "The elbow draws back above the shoulder with the hand by the ear, then leads the swing. The textbook swing.",
@@ -331,10 +370,129 @@ export function analyze(raw: PoseFrame[], skill: Skill, opt: { heightM?: number 
       };
       style = { name, note: NOTES[name] };
     }
+    // the kinematic sequence (as in pitching and golf labs): power should flow from the trunk out to the hand, each
+    // link peaking in speed just after the one before it. Side view only: these turns are in the camera's plane.
+    if (contact != null && draw != null && view === "side") {
+      const idx = range(Math.max(0, draw - secs(0.12)), Math.min(n - 1, contact + secs(0.06)));
+      const rate = (f: (i: number) => number | null) => idx.map((i) => { const a0 = Math.max(0, i - 1), a1 = Math.min(n - 1, i + 1), p = f(a0), q = f(a1); return p != null && q != null && a1 > a0 ? (q - p) / (T[a1] - T[a0]) : 0; });
+      const raw: [string, number[]][] = [
+        ["Trunk", rate(trunkFwd)],
+        ["Upper arm", rate((i) => ang(i, hand === "L" ? L.lHip : L.rHip, S.sh, S.el))],
+        ["Elbow", rate(elbowAt)],
+        ["Hand", idx.map((i) => { const v = speedOf(S.wr, i); return Number.isFinite(v) ? v : 0; })],
+      ];
+      // the arm links are timed from the top of the cock (the hand's slowest moment between the draw and contact, as
+      // it turns around by the ear); before that the arm is still loading, not swinging
+      const hs = raw[3][1], dI = idx.indexOf(draw), cI = idx.indexOf(contact);
+      let d0 = dI; for (let k = Math.max(0, dI); k < cI; k++) if (hs[k] < hs[d0]) d0 = k;
+      const links = raw.map(([name, r]) => { const from = name === "Trunk" ? 0 : Math.max(0, d0), mx = Math.max(...r.slice(from)), pi = from + r.slice(from).indexOf(mx); return { name, v: r.map((x) => (mx > 0 ? Math.max(0, x) / mx : 0)), peak: T[idx[Math.max(0, pi)]] }; });
+      if (idx.length >= 4 && links.every((l) => l.v.some((x) => x > 0))) {
+        seq = { t: idx.map((i) => T[i]), links };
+        // peaks within 10 ms (or a frame and a half) can't be told apart from video, so they count as in order
+        const tol = Math.max(0.01, 1.5 / fps);
+        let good = 0; for (let k = 1; k < links.length; k++) if (links[k].peak >= links[k - 1].peak - tol) good++;
+        const order = links.map((l, k) => ({ l, k })).sort((a, b) => (Math.abs(a.l.peak - b.l.peak) < tol ? a.k - b.k : a.l.peak - b.l.peak)).map((x) => x.l.name).join(" → ");
+        add("Arm swing", metric("sequence", "Kinematic sequence", good, order, "Trunk → Upper arm → Elbow → Hand", fps < 100 ? "info" : good === 3 ? "good" : good === 2 ? "ok" : "work", (fps < 100 ? "At this frame rate the whole swing is only a few frames, too few to time the links; film in slow motion (120 or 240 fps) to grade it. " : "") + "Power should flow from the core out: the trunk snaps first, then the upper arm, then the elbow whips straight, then the hand. A link firing out of turn is speed left on the table, and extra stress on the shoulder."));
+      }
+    }
     landingMetrics();
     for (const m of metrics) if (!m.group) m.group = "Landing";
     const t0 = hip(takeoff), t1 = hip(landing!), drift = t0 && t1 ? Math.abs(t1[0] - t0[0]) * scale : null;
     add("Landing", metric("drift", "Lands near where she took off", drift, `${Math.round((drift || 0) * 100)} cm forward`, "Under 60 cm", band(drift, 0, 0.6, 0, 1), "Jump up, not forward. Floating into the net is a violation and lands you on the blocker's feet."));
+  } else if (skill === "jump") {
+    // ---------- jump tests: a countermovement jump, a drop jump (RSI), or the tuck jump assessment ----------
+    const jumps = runs.filter((r) => !r.fromStart && r.fl >= 0.12 && r.fl <= 1.3);
+    const fromBox = runs.length >= 2 && runs[0].fromStart && jumps.length >= 1;
+    const kind: "cmj" | "drop" | "tuck" = fromBox ? "drop" : jumps.length >= 3 ? "tuck" : "cmj";
+    if (!jumps.length) return { ...empty("Didn't see a jump. Keep the feet in frame the whole time, from standing still to the last landing."), skill };
+    const peakOf = (r: { a: number; b: number }) => argBy(range(r.a, r.b - 1), (i) => hip(i)?.[1] ?? NaN, "min") ?? r.a;
+    const twoFeet = (ic: number) => { const lv = 0.6 * thr, first = (sd: "l" | "r") => { for (let i = Math.max(0, ic - secs(0.08)); i < Math.min(n, ic + secs(0.2)); i++) { const y = footOf(i, sd); if (Number.isFinite(y) && y >= ground - lv) return T[i]; } return null; }; const a = first("l"), b = first("r"); return a != null && b != null ? Math.abs(a - b) : null; };
+    if (kind === "cmj" || kind === "drop") {
+      const r = kind === "drop" ? jumps[0] : jumps.reduce((a, b) => (b.fl > a.fl ? b : a));
+      takeoff = r.a; landing = r.b; flight = r.fl; jump = r.h;
+      const box = kind === "drop" ? runs[0] : null, pk = peakOf(r);
+      if (box) { const top = pct(range(box.a, Math.min(box.b - 1, box.a + secs(0.2))).map((i) => feet[i]), 0.5); let off = box.a; while (off < box.b - 1 && !(feet[off] > top + 0.015 * bodyPx)) off++; ph("drop", "Off the box", Math.max(box.a, off - 1)); ph("contact", "Feet down", box.b); }
+      ph("takeoff", "Takeoff", takeoff); ph("peak", "Peak", pk); ph("landing", "Landing", landing);
+      jumpMetric();
+      if (box) {
+        // the feet are caught a few cm up on both sides of the contact; take off the time spent covering that
+        const boxH = Math.max(0.05, (ground - pct(range(0, Math.min(box.b - 1, secs(0.2))).map((i) => feet[i]), 0.5)) * scale);
+        const gct = Math.max(0.05, r.tT - box.tL - thrM / Math.sqrt(2 * G * boxH) - thrM / ((G * r.fl) / 2)), rsi = r.h / gct;
+        metrics.push(metric("gct", "Ground contact", gct, `${Math.round(gct * 1000)} ms`, "Under 250 ms", band(gct, 0, 0.25, 0, 0.32), "Spend as little time on the floor as you can: land and bounce, like the floor is hot. Over a quarter second and it's two movements, not one."));
+        metrics.push(metric("rsi", "Reactive strength (RSI)", rsi, rsi.toFixed(2), "1.5 or more", band(rsi, 1.5, 9, 0.9, 9), "Jump height divided by contact time: how springy she is. Trained athletes average about 1.8 off a 30 cm box. It climbs with plyometrics."));
+      } else {
+        // time to takeoff: from the first dip of the hips to leaving the floor; RSI-modified = jump height ÷ that time
+        const tk = r.a, base = pct(range(0, Math.min(tk - 1, secs(0.3))).map((i) => hip(i)?.[1] ?? NaN), 0.5), low = argBy(range(Math.max(0, tk - secs(1.2)), tk), (i) => hip(i)?.[1] ?? NaN, "max");
+        let on = low; if (on != null && Number.isFinite(base)) while (on > 0 && (hip(on - 1)?.[1] ?? Infinity) > base + 0.01 * bodyPx) on--;
+        const ttt = on != null && on < tk ? r.tT - T[on] : null, rsim = ttt ? r.h / ttt : null;
+        if (ttt) metrics.push(metric("ttt", "Time to takeoff", ttt, `${Math.round(ttt * 1000)} ms`, "Quicker is better", "info", "From the first dip to leaving the floor. A shorter time at the same height means a more explosive jump."));
+        if (rsim) metrics.push(metric("rsimod", "Explosiveness (RSI-modified)", rsim, rsim.toFixed(2), "Track it over time", "info", "Jump height divided by time to takeoff, the force-plate labs' favorite explosiveness number. Compare it rep to rep and month to month."));
+        const dip = low != null && Number.isFinite(base) ? ((hip(low)![1] - base) * scale) : null;
+        if (dip != null) metrics.push(metric("dip", "How deep she dips", dip, `${Math.round(dip * 100)} cm`, "Comfortable depth", "info", "How far the hips drop before the jump. Too shallow and the legs can't push for long; too deep and it gets slow."));
+        const w1 = at(tk, L.lWr), w2 = at(tk, L.rWr), s1 = mid(at(tk, L.lSh), at(tk, L.rSh));
+        const arms = ok(w1) && ok(w2) && s1 ? (s1[1] - (w1[1] + w2[1]) / 2) / bodyPx : null;
+        metrics.push(metric("arm-swing", "Arms swing up through takeoff", arms, arms != null ? (arms > 0 ? "Above the shoulders" : "Low") : "", "Hands above the shoulders as the feet leave", band(arms, 0, 2, -0.1, 2), "Swing the arms back as you dip and drive them up hard as you push. A full arm swing adds about 8–9 cm to a jump."));
+      }
+      const cv = COM.slice(r.a, r.b).filter((c): c is Pt => !!c), c0 = COM[Math.max(0, r.a - 1)];
+      if (cv.length && c0) { const rise = (c0[1] - Math.min(...cv.map((c) => c[1]))) * scale; metrics.push(metric("com-rise", "Body center rise (check)", rise, `${Math.round(rise * 100)} cm`, "Close to the jump height", "info", "The rise of her center of mass, from the segment model and her height: a second, independent read of the jump. If it's far from the hang-time number, the camera angle or scale is off.")); }
+      landingMetrics();
+      test = { kind, jumps: [{ t0: r.tT, t1: r.tL, h: r.h, contact: box ? metrics.find((m) => m.id === "gct")?.value ?? null : null, flags: [] }] };
+    } else {
+      // tuck jump assessment (Myer et al.): ten seconds of tuck jumps, scored on ten flaws. Video can see nine of them;
+      // landing noise needs ears. Each flaw: 0 if it shows in fewer than two jumps, otherwise 1 (small) or 2 (large).
+      const front = view === "front", stand = range(0, Math.max(1, jumps[0].a - 1));
+      const thighLen = pct(stand.flatMap((i) => [[L.lHip, L.lKn], [L.rHip, L.rKn]].map(([a, b]) => { const p = at(i, a), q = at(i, b); return ok(p) && ok(q) ? Math.hypot(q[0] - p[0], q[1] - p[1]) : NaN; })), 0.6);
+      const per = jumps.map((r, k) => {
+        const pk = peakOf(r), ic = r.b, nx = jumps[k + 1], f: Record<string, number> = {};
+        const hp = hip(pk), kl = at(pk, L.lKn), kr = at(pk, L.rKn);
+        if (hp && ok(kl) && ok(kr) && Number.isFinite(thighLen)) {
+          const drop = (Math.max(kl[1], kr[1]) - hp[1]) / thighLen; if (drop > 0.5) f.thighs = drop > 0.75 ? 2 : 1;
+          if (front && Math.abs(kl[1] - kr[1]) / thighLen > 0.25) f.uneven = Math.abs(kl[1] - kr[1]) / thighLen > 0.45 ? 2 : 1;
+        }
+        const win = range(ic, Math.min(n - 1, ic + secs(0.15)));
+        if (front) {
+          const v = Math.max(-90, ...win.flatMap((i) => [fppa(i, "l"), fppa(i, "r")]).filter((x): x is number => x != null)); if (v > 10) f.valgus = v > 20 ? 2 : 1;
+          const ls = at(ic, L.lSh), rs = at(ic, L.rSh), la = at(ic, L.lAn), ra = at(ic, L.rAn);
+          if (ok(ls) && ok(rs) && ok(la) && ok(ra)) { const st = Math.abs(la[0] - ra[0]) / Math.max(1, Math.abs(ls[0] - rs[0])); if (st < 0.8 || st > 1.45) f.width = st < 0.6 || st > 1.7 ? 2 : 1; }
+        } else { const la = at(ic, L.lAn), ra = at(ic, L.rAn); if (ok(la) && ok(ra)) { const d = Math.abs(la[0] - ra[0]) / bodyPx; if (d > 0.06) f.stagger = d > 0.12 ? 2 : 1; } }
+        const gap = twoFeet(ic); if (gap != null && gap > 0.06) f.timing = gap > 0.12 ? 2 : 1;
+        const c = nx ? nx.tT - r.tL : null; /* tucked feet leave the floor fast, so no edge correction here */ if (c != null && c > 0.35) f.pause = c > 0.6 ? 2 : 1;
+        const x0 = hip(jumps[0].b)?.[0], x1 = hip(ic)?.[0]; if (x0 != null && x1 != null) { const d = Math.abs(x1 - x0) / bodyPx; if (d > 0.1) f.spot = d > 0.25 ? 2 : 1; }
+        return { r, pk, f, contact: c };
+      });
+      per.forEach((p, k) => ph(`j${k + 1}`, `Jump ${k + 1}`, p.pk));
+      const ITEMS: [string, string, string, boolean][] = [
+        ["valgus", "Knees stay out on every landing", "Knees caving in as she lands. Push the knees out over the toes; strengthen the hips (side planks, banded walks).", front],
+        ["thighs", "Thighs reach level at the top", "Pull the knees up until the thighs are level with the floor at the top of each jump.", true],
+        ["uneven", "Both thighs come up together", "One knee comes up higher than the other: the weaker side often lags. Drive both knees up evenly.", front],
+        ["width", "Feet land shoulder width apart", "Land with the feet shoulder width apart every time; narrow landings let the knees cave.", front],
+        ["stagger", "Feet land side by side", "One foot lands ahead of the other. Land with the feet even, side by side.", !front],
+        ["timing", "Both feet land at the same time", "One foot lands first. Land on both feet at once so both legs share the load.", true],
+        ["pause", "No pause between jumps", "She stops between jumps. Bounce straight back up: the jumps should be continuous.", true],
+        ["spot", "Lands on the same spot", "She drifts across the floor. Land in the same footprint each time; mark a spot with tape.", true],
+      ];
+      let flagged = 0, total = 0;
+      for (const [id, label, cue, seen] of ITEMS) {
+        if (!seen) continue;
+        const hits = per.filter((p) => p.f[id]), score = hits.length < 2 ? 0 : Math.round(hits.reduce((s, p) => s + p.f[id], 0) / hits.length);
+        if (score) flagged++; total += score;
+        metrics.push({ ...metric(`tj-${id}`, label, score, hits.length < 2 ? (hits.length ? "Once" : "Clean") : `${hits.length} of ${per.length} jumps${score === 2 ? ", large" : ""}`, "Every jump", score === 0 ? "good" : score === 1 ? "ok" : "work", cue), group: "Tuck jumps" });
+      }
+      // technique declining before the ten seconds are up: more flaws or lower jumps in the second half
+      const half = Math.floor(per.length / 2), cnt = (ps: typeof per) => ps.reduce((s, p) => s + Object.keys(p.f).length, 0) / Math.max(1, ps.length), hgt = (ps: typeof per) => ps.reduce((s, p) => s + p.r.h, 0) / Math.max(1, ps.length);
+      const worse = cnt(per.slice(half)) - cnt(per.slice(0, half)), lower = 1 - hgt(per.slice(half)) / Math.max(1e-6, hgt(per.slice(0, half)));
+      const dec = per.length >= 4 && (worse >= 1 || lower > 0.15) ? (worse >= 2 || lower > 0.3 ? 2 : 1) : 0; if (dec) flagged++; total += dec;
+      metrics.push({ ...metric("tj-decline", "Holds her form to the end", dec, dec ? (lower > 0.15 ? `Jumps ${Math.round(lower * 100)}% lower by the end` : "More flaws by the end") : "Steady", "Same form start to finish", dec === 0 ? "good" : dec === 1 ? "ok" : "work", "Form falls apart as she tires. Fatigue is when knees cave; build the endurance with shorter sets first, then go longer."), group: "Tuck jumps" });
+      const items = ITEMS.filter((x) => x[3]).length + 1;
+      metrics.unshift({ ...metric("tj-score", "Tuck jump assessment", flagged, `${flagged} of ${items} flaws`, "Fewer than 6 flaws", flagged <= 3 ? "good" : flagged <= 5 ? "ok" : "work", `Total ${total} of ${items * 2} on the modified 0–2 scale. Six or more flaws marks an athlete for landing technique training. From ${front ? "the front this checks knees, width and evenness; film the side too for foot placement" : "the side this checks foot placement; film the front too for knees caving in"}. Landing noise needs a listen: soft, quiet landings are the goal.`), group: "Tuck jumps" });
+      const hs = per.map((p) => p.r.h), cs = per.map((p) => p.contact).filter((c): c is number => c != null);
+      const dur = jumps[jumps.length - 1].tL - jumps[0].tT;
+      metrics.push({ ...metric("tj-count", "Jumps", per.length, `${per.length} in ${dur.toFixed(1)} s`, "As many as she can in 10 s", "info", "Each jump is marked on the timeline; tap one to see it."), group: "Tuck jumps" });
+      metrics.push({ ...metric("tj-height", "Average jump height", hs.reduce((a, b) => a + b, 0) / hs.length, `${inches(hs.reduce((a, b) => a + b, 0) / hs.length)} in`, "Steady through the set", "info", "From each jump's hang time."), group: "Tuck jumps" });
+      if (cs.length) { const ca = cs.reduce((a, b) => a + b, 0) / cs.length, rsi = (hs.reduce((a, b) => a + b, 0) / hs.length) / ca; metrics.push({ ...metric("tj-rsi", "Reactive strength (RSI)", rsi, `${rsi.toFixed(2)} (${Math.round(ca * 1000)} ms on the floor)`, "Track it over time", "info", "Average jump height divided by average floor time between jumps: how springy the repeated jumps are."), group: "Tuck jumps" }); }
+      const best = jumps.reduce((a, b) => (b.fl > a.fl ? b : a)); takeoff = best.a; landing = best.b; flight = best.fl; jump = best.h;
+      test = { kind, jumps: per.map((p) => ({ t0: p.r.tT, t1: p.r.tL, h: p.r.h, contact: p.contact, flags: Object.keys(p.f) })) };
+    }
   } else if (skill === "block" || (skill === "serve" && takeoff != null)) {
     if (takeoff == null) return { ...empty(skill === "block" ? "Didn't see a jump. Film the whole block, feet included, from the side or the front." : "Didn't see a jump. Keep the feet in frame through the takeoff and landing."), skill };
     const plant = argBy(range(takeoff - secs(0.6), takeoff - 1), (i) => knee(i) ?? NaN, "min");
@@ -452,6 +610,6 @@ export function analyze(raw: PoseFrame[], skill: Skill, opt: { heightM?: number 
   let clear = 0; for (let i = qa; i <= qb; i++) if (key.every((j) => ok(raw[i]?.k[j]))) clear++;
   const quality = clear / Math.max(1, qb - qa + 1);
   const hgt = (p: Pt | null) => (p ? +((ground - p[1]) * scale).toFixed(3) : null), r1 = (v: number | null) => (v == null ? null : Math.round(v * 10) / 10);
-  const series = { t: T, knee: F.map((_, i) => r1(knee(i))), elbow: F.map((_, i) => r1(ang(i, S.sh, S.el, S.wr))), hip: F.map((_, i) => hgt(hip(i))), hand: F.map((_, i) => { const w = at(i, S.wr); return ok(w) ? hgt(w) : null; }) };
-  return { ok: true, skill, view, phases, metrics, score, hand, jump, flight, scale, cues, marks, dir, bodyPx, style, ground, series, quality, viewAuto };
+  const series = { t: T, knee: F.map((_, i) => r1(knee(i))), elbow: F.map((_, i) => r1(ang(i, S.sh, S.el, S.wr))), hip: F.map((_, i) => hgt(hip(i))), com: COM.map((c) => (c ? hgt(c) : null)), hand: F.map((_, i) => { const w = at(i, S.wr); return ok(w) ? hgt(w) : null; }) };
+  return { ok: true, skill, view, phases, metrics, score, hand, jump, flight, scale, cues, marks, dir, bodyPx, style, ground, series, quality, viewAuto, com: COM, seq, test };
 }

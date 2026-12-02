@@ -73,10 +73,12 @@ export function synthAttack(opt: { fps?: number; flight?: number; speed?: number
   if (fl === "no-snap") { R[7] = [tC + 0.07, -1.05, -0.75, 0]; R[8] = [tC + 0.3, 0.9, 1.25, 0]; }
   if (fl === "hand-first") { R[5] = [F(0.43), -2.9, -1.3, 0]; }
   }
+  // proximal to distal: the upper arm comes through first while the forearm lags, then the elbow whips straight
+  if (!fls.some((f) => f === "hand-first" || f === "straight-arm" || f === "circular")) { R.push([F(0.465), -1.6, -2.45, -0.3]); R.sort((a, b) => a[0] - b[0]); }
   const fl = fls.includes("no-arms-back") ? "no-arms-back" : undefined;
   const Lk = [[0, 1.42, 1.47], [tPlant - 0.4, 1.42, 1.47], fl === "no-arms-back" ? [tPlant + 0.04, 1.3, 1.4] : [tPlant + 0.04, Math.PI - 0.35, Math.PI - 0.25], [tTake, -1.25, -1.35], [F(0.3), -1.35, -1.45], [tC - 0.06, -1.3, -1.4], [tC, 0.3, 0.7], [tC + 0.3, 1.42, 1.47]];
   // trunk: leaning into the run, upright off the floor, arched back on the draw, folding forward through contact
-  const TR = [[0, 10], [tPlant, 16], [tTake, 4], [F(0.3), -10], [tC, 4], [tC + 0.1, 18], [tLand, 16], [tLand + 0.3, 30]];
+  const TR = [[0, 10], [tPlant, 16], [tTake, 4], [F(0.3), -10], [F(0.4), -9], [F(0.47), 6], [tC, 10], [tC + 0.1, 22], [tLand, 16], [tLand + 0.3, 30]];
   const out: PoseFrame[] = [];
   let x = 200;
   for (let i = 0; i * (1 / fps) <= tEnd; i++) {
@@ -138,6 +140,52 @@ export function synthFrontLanding(opt: { fps?: number; valgus?: boolean; stance?
       P(side < 0 ? 29 : 30, ax, ay + 0.02 * B); P(side < 0 ? 31 : 32, ax + side * 0.02 * B, ay + 0.03 * B);
     }
     out.push({ t, k });
+  }
+  return out;
+}
+
+/** A front-on jump test: a countermovement jump, a drop jump off a 30 cm box, or ten seconds of tuck jumps. Heights
+ * and hang times agree (h = g·t²/8 at 1.7 m tall), so jump height, contact time and RSI have known answers.
+ * Flaws: knees caving on the landings, thighs short of parallel, a pause between tucks, drifting off the spot. */
+export function synthJumps(opt: { kind: "cmj" | "drop" | "tuck"; fps?: number; valgus?: boolean; lowTuck?: boolean; pause?: boolean; drift?: boolean; n?: number; contact?: number; flight?: number } = { kind: "cmj" }): PoseFrame[] {
+  const fps = opt.fps || 60, PXM = B / 1.7, cx = 800, sw = 0.12 * B, foot = 0.11 * B, thigh = 0.245 * B, out: PoseFrame[] = [];
+  const box = opt.kind === "drop" ? 0.3 * PXM : 0, g = 9.81 * PXM;
+  // a timeline of segments: what the hips and feet are doing
+  type Seg = { t0: number; t1: number; kind: "stand" | "dip" | "fly" | "fall" | "ground" | "settle"; lift?: number; x0?: number; x1?: number };
+  const segs: Seg[] = []; let t = 0;
+  const flight = opt.flight || (opt.kind === "tuck" ? 0.52 : 0.5), contact = opt.contact || (opt.kind === "drop" ? 0.2 : 0.22);
+  if (opt.kind === "cmj") { segs.push({ t0: 0, t1: 0.4, kind: "stand" }, { t0: 0.4, t1: 0.8, kind: "dip" }); t = 0.8; segs.push({ t0: t, t1: t + flight, kind: "fly" }); t += flight; }
+  else if (opt.kind === "drop") { const fall = Math.sqrt((2 * box) / g); segs.push({ t0: 0, t1: 0.35, kind: "stand" }, { t0: 0.35, t1: 0.35 + fall, kind: "fall" }); t = 0.35 + fall; segs.push({ t0: t, t1: t + contact, kind: "ground" }); t += contact; segs.push({ t0: t, t1: t + flight, kind: "fly" }); t += flight; }
+  else { segs.push({ t0: 0, t1: 0.3, kind: "stand" }, { t0: 0.3, t1: 0.55, kind: "dip" }); t = 0.55; const n = opt.n || 10;
+    for (let j = 0; j < n; j++) { const x0 = opt.drift ? j * 0.05 * B : 0; segs.push({ t0: t, t1: t + flight, kind: "fly", x0, x1: x0 }); t += flight; if (j < n - 1) { const c = opt.pause && j % 2 === 1 ? 0.55 : contact; segs.push({ t0: t, t1: t + c, kind: "ground", x0 }); t += c; } } }
+  segs.push({ t0: t, t1: t + 0.6, kind: "settle" }); const end = t + 0.6;
+  let landN = 0;
+  for (let i = 0; i * (1 / fps) <= end; i++) {
+    const tt = i / fps, sg = segs.find((s) => tt >= s.t0 && tt < s.t1) || segs[segs.length - 1], f = (tt - sg.t0) / (sg.t1 - sg.t0);
+    let lift = 0, sink = 0, cave = 0, tuck = 0, up = 0.2, xo = sg.x0 || 0, footUp = 0;
+    const fly = sg.kind === "fly";
+    const jumpIdx = segs.filter((s) => s.kind === "fly" && s.t0 <= tt).length;
+    if (sg.kind === "stand") { footUp = box; lift = box; }
+    else if (sg.kind === "dip") { sink = Math.sin(Math.PI * f) * 0.14 * B; up = 0.2 - 0.5 * Math.sin(Math.PI * f) + 0.9 * f; }
+    else if (sg.kind === "fall") { const d = 0.5 * g * (tt - sg.t0) ** 2; lift = box - d; footUp = lift; up = 0.6; }
+    else if (fly) { const tf = sg.t1 - sg.t0, s0 = tt - sg.t0; lift = (g * tf / 2) * s0 - 0.5 * g * s0 * s0; footUp = lift; up = 1; tuck = opt.kind === "tuck" ? Math.sin(Math.PI * f) * (opt.lowTuck ? 0.45 : 1) : 0; }
+    else if (sg.kind === "ground") { sink = Math.sin(Math.PI * f) * 0.1 * B; up = 0.4; if (opt.valgus) cave = Math.sin(Math.PI * f) * 0.045 * B; landN++; }
+    else { const s = Math.min(1, f / 0.5); sink = (s < 1 ? Math.sin(Math.PI * s / 2) : 1) * 0.14 * B * (1 - Math.max(0, f - 0.6)); if (opt.valgus) cave = Math.min(1, f * 3) * 0.045 * B; up = 0.3; }
+    const hy = STAND - lift + sink, ay = GROUND - 0.03 * B - footUp, k: (Pt | null)[] = Array.from({ length: 33 }, () => null);
+    const P = (j: number, x: number, y: number) => { k[j] = [x, y, 0.95]; }, X = cx + xo;
+    P(0, X, hy - 0.38 * B); P(11, X - sw, hy - 0.29 * B); P(12, X + sw, hy - 0.29 * B);
+    const ey = hy - 0.14 * B - up * 0.3 * B, wy = hy - up * 0.62 * B;
+    P(13, X - sw - 0.03 * B, ey); P(14, X + sw + 0.03 * B, ey); P(15, X - sw, wy); P(16, X + sw, wy); P(19, X - sw, wy - 0.05 * B); P(20, X + sw, wy - 0.05 * B);
+    for (const side of [-1, 1]) {
+      const hx = X + side * 0.09 * B, ax = X + side * foot;
+      // tucked: the knee comes up toward hip height and the shin hangs under it
+      const ky = tuck > 0 ? hy + thigh * (1 - 0.95 * tuck) : (hy + ay) / 2 - sink * 0.2, kx = (hx + ax) / 2 - side * cave;
+      const ayy = tuck > 0 ? Math.min(ay, ky + 0.245 * B) : ay;
+      P(side < 0 ? 23 : 24, hx, hy); P(side < 0 ? 25 : 26, kx, ky); P(side < 0 ? 27 : 28, ax, ayy);
+      P(side < 0 ? 29 : 30, ax, ayy + 0.02 * B); P(side < 0 ? 31 : 32, ax + side * 0.02 * B, ayy + 0.03 * B);
+    }
+    void jumpIdx; void landN;
+    out.push({ t: tt, k });
   }
   return out;
 }

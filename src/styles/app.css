@@ -1521,3 +1521,8 @@ h3{font-stretch:105%}
 .mo-quality{margin:0;padding:10px 14px;border-radius:8px;border:1px solid var(--line);background:var(--surface);font-size:14px;border-left:4px solid var(--muted)}
 .mo-quality.good{border-left-color:#34D399}.mo-quality.ok{border-left-color:#FFC23D}.mo-quality.work{border-left-color:#FF5A5F}
 .mo-viewnote{display:block;margin-top:6px}
+.mo-seq,.mo-jumps{margin:4px 0 0}
+.mo-seq .mo-seq-lab{fill:var(--ink);font-weight:700}
+.mo-seq p{margin:2px 0 0}
+.mo-jumps svg{cursor:default}
+.mo-seq-warn{margin:2px 0 0;color:var(--ink)}

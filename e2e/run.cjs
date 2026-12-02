@@ -1937,6 +1937,24 @@ const scenarios = {
       ok("motion: reads a front-on camera by itself", /front view/i.test(await p.locator(".mo-viewnote").innerText()));
       ok("motion: knees caving in on the landing are flagged", /Knees stay out as she sinks\s*Work on it\s*Caving in/.test(t), t.slice(0, 300));
       ok("motion: a landing screen sums up the checks", /Landing screen/.test(t) && !/Knee bend before the jump/.test(t)); }
+    // jump tests: ten seconds of tuck jumps scored like the tuck jump assessment, and a drop jump's reactive strength
+    await p.getByRole("button", { name: "Sample tuck jumps" }).click(); await p.getByRole("button", { name: "Analyze the rep" }).click();
+    await p.locator(".mo-results").waitFor({ timeout: 30000 });
+    { const t = await p.locator(".mo-results").innerText();
+      ok("motion: tuck jumps are counted and scored flaw by flaw", /Tuck jump assessment[\s\S]*of \d+ flaws/.test(t) && /Knees stay out on every landing\s*Work on it/.test(t) && (await p.locator(".mo-jumps svg g").count()) === 10, t.slice(0, 300));
+      ok("motion: each tuck jump is on the timeline", (await p.locator(".mo-ph").count()) === 10); }
+    await p.getByRole("button", { name: "Sample drop jump" }).click(); await p.getByRole("button", { name: "Analyze the rep" }).click();
+    await p.locator(".mo-results").waitFor({ timeout: 30000 });
+    { const t = await p.locator(".mo-results").innerText(); const gct = +(/Ground contact\s*\w[\w ]*\s*(\d+) ms/.exec(t) || [])[1];
+      ok("motion: a drop jump gives contact time and reactive strength", gct >= 220 && gct <= 265 && /Reactive strength \(RSI\)\s*\w+\s*1\.\d\d/.test(t), t.slice(0, 400)); }
+    // the spike again: the kinematic sequence chart, the body's center of mass, and a video with the tracking drawn on
+    await p.getByRole("button", { name: "Try a sample rep" }).click(); await p.getByRole("button", { name: "Analyze the rep" }).click();
+    await p.locator(".mo-results").waitFor({ timeout: 20000 });
+    ok("motion: the kinematic sequence chart, trunk to hand", (await p.locator(".mo-seq .jc-key").count()) === 4 && /Kinematic sequence/.test(await p.locator(".mo-results").innerText()));
+    ok("motion: the body's center of mass is drawn and charted", (await p.getByRole("button", { name: "Body center" }).getAttribute("aria-pressed")) === "true" && /Body center/.test(await p.locator(".jcs").innerText()));
+    await p.getByRole("button", { name: "Slow", exact: true }).click();
+    { const [dl] = await Promise.all([p.waitForEvent("download", { timeout: 30000 }), p.getByRole("button", { name: "Save video" }).click()]); ok("motion: saves a video of the rep with the tracking on it", /^floorcall-rep\.(mp4|webm)$/.test(dl.suggestedFilename()), dl.suggestedFilename()); }
+    await p.getByRole("button", { name: "Slow", exact: true }).click();
     // movement: tap the four corners, then the player
     await p.getByRole("button", { name: "Movement", exact: true }).click();
     await p.getByRole("button", { name: "Try a sample rep" }).click(); await p.getByRole("button", { name: "Find the players" }).click();

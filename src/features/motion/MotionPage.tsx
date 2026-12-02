@@ -4,7 +4,7 @@
 import { ChangeEvent, PointerEvent as RPointerEvent, useEffect, useRef, useState } from "react";
 import { activePlayers, patch, player, playerName, todayISO, uid } from "../../data/store";
 import type { MotionRep } from "../../data/model";
-import { analyze, Analysis, BONES, heightMeters, inches, Mark, PoseFrame, Pt, Skill, SKILLS, View } from "../../motion/mechanics";
+import { analyze, Analysis, BONES, centerOfMass, heightMeters, inches, Mark, PoseFrame, Pt, Skill, SKILLS, View } from "../../motion/mechanics";
 import { follow, homography, movement, MFrame, MoveStats } from "../../motion/movement";
 import { takeHandoff } from "../../motion/handoff";
 import { PoseSource, Quality, readPoses, testSource, videoSource } from "../../motion/pose";
@@ -20,6 +20,7 @@ const TIPS: Record<Skill | "move", string> = {
   block: "From the side or from behind the blocker's antenna. Feet in frame for the takeoff and landing.",
   set: "From the side of the setter, whole body in frame, from before the ball arrives until it leaves the hands.",
   pass: "From the side of the passer, whole body in frame, from the serve contact until the pass is away.",
+  jump: "Tripod at hip height, about 4 m away, whole body and the floor in frame. One jump, a drop jump off a 30 cm box, or 10 seconds of tuck jumps. Film from the front to see the knees.",
   move: "Tripod, high and behind the end line, with one whole half of the court in view. Any length of rally or drill.",
 };
 
@@ -44,10 +45,11 @@ export function MotionPage() {
   useEffect(() => () => drop(url), [url]);
   const pick = (e: ChangeEvent<HTMLInputElement>) => { const f = e.target.files?.[0]; e.target.value = ""; if (!f) return; drop(url); reset(); setDemo(false); const u = URL.createObjectURL(f); ownUrl.current = true; setUrl(u); };
   const [demoKind, setDemoKind] = useState("attack");
-  const tryDemo = (kind = "attack") => { drop(url); setUrl(null); reset(); setDemo(true); setDemoKind(kind); setDims(kind === "front" ? [1600, 1100] : [3200, 1100]); if (mode === "technique") setSkill(kind === "front" ? "block" : skill === "pass" ? "pass" : "attack"); };
+  const FRONT = ["front", "tuck", "drop"];
+  const tryDemo = (kind = "attack") => { drop(url); setUrl(null); reset(); setDemo(true); setDemoKind(kind); setDims(FRONT.includes(kind) ? [1600, 1100] : [3200, 1100]); if (mode === "technique") setSkill(kind === "front" ? "block" : kind === "tuck" || kind === "drop" ? "jump" : skill === "pass" ? "pass" : "attack"); };
 
   const [quality, setQuality] = useState<Quality>("full");
-  const source = async (num: number): Promise<PoseSource> => (demo ? testSource(demoKind === "front" ? "front" : skill === "pass" && mode === "technique" ? "pass" : "attack", num) : videoSource(vid.current!, num, quality));
+  const source = async (num: number): Promise<PoseSource> => (demo ? testSource(FRONT.includes(demoKind) ? demoKind : skill === "pass" && mode === "technique" ? "pass" : "attack", num) : videoSource(vid.current!, num, quality));
   const run = async () => {
     setErr(""); setBusy(0); stopRef.current = false;
     try {
@@ -116,6 +118,8 @@ export function MotionPage() {
             <label className="btn primary mo-file">Choose or film a video<input type="file" accept="video/*" onChange={pick} aria-label="Choose or film a video" /></label>
             <button className="btn" onClick={() => tryDemo()}>Try a sample rep</button>
             {mode === "technique" && <button className="btn ghost" onClick={() => tryDemo("front")}>Sample landing, from the front</button>}
+            {mode === "technique" && <button className="btn ghost" onClick={() => tryDemo("tuck")}>Sample tuck jumps</button>}
+            {mode === "technique" && <button className="btn ghost" onClick={() => tryDemo("drop")}>Sample drop jump</button>}
           </div>
           {p && !heightMeters(p.height) && mode === "technique" && <p className="small muted">Add {p.first ? p.first + "'s" : "her"} height on the Team page so speeds and reach are scaled to her.</p>}
         </div>
@@ -148,7 +152,7 @@ function Viewer({ url, vid, dims, frames, mframes, track, res, onTap, corners, t
   onTap?: (x: number, y: number, t: number) => void; corners: [number, number][]; tapAt: [number, number] | null; onDims: (d: [number, number]) => void;
   trim?: { range: [number, number] | null; set: (r: [number, number] | null) => void };
 }) {
-  const cv = useRef<HTMLCanvasElement>(null), [t, setT] = useState(0), [play, setPlay] = useState(false), [slow, setSlow] = useState(true), [ghost, setGhost] = useState(true);
+  const cv = useRef<HTMLCanvasElement>(null), [t, setT] = useState(0), [play, setPlay] = useState(false), [slow, setSlow] = useState(true), [ghost, setGhost] = useState(true), [showCom, setShowCom] = useState(true), [rec, setRec] = useState<number | null>(null);
   const dur = frames?.length ? frames[frames.length - 1].t : mframes?.length ? mframes[mframes.length - 1].t : vid.current?.duration || 0;
   const near = <F extends { t: number }>(fs: F[] | null, x: number) => { if (!fs?.length) return -1; let lo = 0, hi = fs.length - 1; while (lo < hi) { const m = (lo + hi) >> 1; if (fs[m].t < x) lo = m + 1; else hi = m; } return lo > 0 && Math.abs(fs[lo - 1].t - x) < Math.abs(fs[lo].t - x) ? lo - 1 : lo; };
   const hand = res?.hand === "L" ? [11, 13, 15] : [12, 14, 16];
@@ -178,6 +182,18 @@ function Viewer({ url, vid, dims, frames, mframes, track, res, onTap, corners, t
         x.restore();
       }
       if (res?.ok && res.view === "front") drawKnees(x, pose, lw);
+      // the body's center of mass and its path over the last second: the arc a jump really follows
+      if (showCom && res?.ok && res.com) {
+        x.save(); x.lineCap = "round";
+        let prev: Pt | null = null;
+        for (let j = Math.max(0, i0 - 90); j <= i0; j++) { const c = res.com[j], age = (at - frames[j].t) / 1; if (!c || age > 1) { prev = c; continue; }
+          if (prev) { x.globalAlpha = Math.max(0, 1 - age) * 0.8; x.strokeStyle = COM_COLOR; x.lineWidth = lw * 0.9; x.beginPath(); x.moveTo(prev[0], prev[1]); x.lineTo(c[0], c[1]); x.stroke(); }
+          prev = c; }
+        x.globalAlpha = 1; const c = centerOfMass(pose);
+        if (c) { const r = lw * 3.2; x.fillStyle = "#0A111D"; x.strokeStyle = COM_COLOR; x.lineWidth = lw * 0.9; x.beginPath(); x.arc(c[0], c[1], r, 0, 7); x.fill(); x.stroke();
+          x.fillStyle = COM_COLOR; x.beginPath(); x.moveTo(c[0], c[1]); x.arc(c[0], c[1], r, -Math.PI / 2, 0); x.lineTo(c[0], c[1]); x.arc(c[0], c[1], r, Math.PI / 2, Math.PI); x.closePath(); x.fill(); }
+        x.restore();
+      }
       skel(pose, true); for (const m of res?.marks || []) if (Math.abs(m.i - i) <= 1 && !(res?.view === "front" && (m.pts[1] === 25 || m.pts[1] === 26))) drawAngle(x, frames[m.i].k, m, lw); } }
     if (mframes) { const i = near(mframes, at); if (i >= 0) { const me = track?.[i]; for (const k of mframes[i].poses) skel(k, k === me); } }
     // corner and player taps
@@ -187,6 +203,40 @@ function Viewer({ url, vid, dims, frames, mframes, track, res, onTap, corners, t
     if (tapAt) { x.strokeStyle = "#34D399"; x.lineWidth = 3 * dpr / k; x.beginPath(); x.arc(tapAt[0], tapAt[1], 16 * dpr / k, 0, 7); x.stroke(); }
   };
   useEffect(() => { draw(t); });
+  /** Records the rep with the tracking drawn on (at the viewer's speed) and downloads it, to send to the player. */
+  const saveVideo = async () => {
+    const c = cv.current; if (!c || !frames?.length || typeof MediaRecorder === "undefined") return;
+    const W0 = Math.min(1280, dims[0]), H0 = Math.round((W0 * dims[1]) / dims[0] / 2) * 2, out = document.createElement("canvas"); out.width = W0; out.height = H0;
+    const ox = out.getContext("2d"); if (!ox) return;
+    const mime = ["video/mp4;codecs=avc1", "video/mp4", "video/webm;codecs=vp9", "video/webm"].find((m) => MediaRecorder.isTypeSupported?.(m)) || "";
+    const mr = new MediaRecorder((out as any).captureStream(30), mime ? { mimeType: mime, videoBitsPerSecond: 6e6 } : undefined), chunks: Blob[] = [];
+    mr.ondataavailable = (e) => { if (e.data.size) chunks.push(e.data); };
+    const stopped = new Promise<void>((r) => { mr.onstop = () => r(); });
+    setPlay(false); setRec(0);
+    const rate = slow ? 0.25 : 1, t0 = frames[0].t, t1 = frames[frames.length - 1].t, v = url ? vid.current : null;
+    const paint = (at: number) => {
+      draw(at); ox.fillStyle = "#0A111D"; ox.fillRect(0, 0, W0, H0);
+      if (v) ox.drawImage(v, 0, 0, W0, H0);
+      ox.drawImage(c, 0, 0, W0, H0);
+      ox.font = `700 ${Math.round(H0 / 36)}px Archivo, sans-serif`; ox.textAlign = "right"; ox.textBaseline = "bottom"; ox.fillStyle = "rgba(237,241,247,.75)"; ox.fillText("FloorCall motion lab", W0 - H0 / 40, H0 - H0 / 40);
+    };
+    if (v) { v.pause(); v.currentTime = t0; await new Promise((r) => setTimeout(r, 120)); v.playbackRate = rate; }
+    paint(t0); mr.start(250);
+    if (v) await v.play().catch(() => {});
+    const start = performance.now();
+    await new Promise<void>((resolve) => {
+      const tick = () => {
+        const at = v ? v.currentTime : t0 + ((performance.now() - start) / 1000) * rate;
+        if (at >= t1 || (v && v.ended)) { paint(t1); resolve(); return; }
+        paint(at); setT(at); setRec((at - t0) / (t1 - t0 || 1)); requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+    });
+    v?.pause(); await new Promise((r) => setTimeout(r, 300)); mr.stop(); await stopped;
+    const blob = new Blob(chunks, { type: mime.split(";")[0] || "video/webm" }), a = document.createElement("a");
+    a.href = URL.createObjectURL(blob); a.download = `floorcall-rep.${mime.includes("mp4") ? "mp4" : "webm"}`; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 4000); setRec(null);
+  };
   useEffect(() => {
     if (!play) return; let raf = 0, last = performance.now();
     const v = vid.current;
@@ -218,6 +268,8 @@ function Viewer({ url, vid, dims, frames, mframes, track, res, onTap, corners, t
         <button className="btn sm ghost" onClick={() => step(1)} aria-label="Forward one frame">›</button>
         <button className="btn sm ghost" aria-pressed={slow} onClick={() => setSlow(!slow)}>Slow</button>
         {res?.ok && res.skill === "attack" && <button className="btn sm ghost" aria-pressed={ghost} onClick={() => setGhost(!ghost)} title="The model swing, lined up with hers, drawn dashed in green">Model</button>}
+        {res?.ok && res.com && <button className="btn sm ghost" aria-pressed={showCom} onClick={() => setShowCom(!showCom)} title="Her center of mass (from a 14-segment body model) and the path it follows">Body center</button>}
+        {res?.ok && frames && <button className="btn sm ghost" disabled={rec != null} onClick={() => saveVideo()} title="A video of the rep with the tracking drawn on, to send to the player">{rec != null ? `Recording… ${Math.round(rec * 100)}%` : "Save video"}</button>}
       </div>
       {trim && <div className="mo-trim">
         <button className="btn sm" onClick={() => trim.set([t, Math.max(t + 0.5, trim.range?.[1] ?? dur)])}>Rep starts here</button>
@@ -233,6 +285,9 @@ function Viewer({ url, vid, dims, frames, mframes, track, res, onTap, corners, t
     </>}
   </div>;
 }
+
+/** Chart colors, checked for color-blind separation and contrast on the dark court surface (trunk, upper arm, elbow, hand). */
+const SEQ_COLORS = ["#4C9AFF", "#E8762A", "#B57BFF", "#26A880"], COM_COLOR = SEQ_COLORS[2];
 
 /** Frame-by-frame graphs under the video, like a lab's: joint angles in one, heights in the other (different units,
  * so two charts, never two scales on one). Phases are marked; the line under the playhead shows the value now. */
@@ -263,8 +318,8 @@ function JointCharts({ res, t, onSeek }: { res: Analysis; t: number; onSeek: (t:
   };
   const deg = (x: number) => Math.round(x) + "°", m = (x: number) => (x * 3.281).toFixed(1) + " ft";
   return <div className="jcs">
-    {chart("Joint angles", "°", [{ name: "Knee", color: "#7DB4FF", v: s.knee, fmt: deg }, { name: res.skill === "pass" ? "Elbow" : "Hitting elbow", color: "#E879F9", v: s.elbow, fmt: deg }])}
-    {chart("Height off the floor", "m", [{ name: "Hips", color: "#7DB4FF", v: s.hip, fmt: m }, { name: "Hand", color: "#E879F9", v: s.hand, fmt: m }])}
+    {chart("Joint angles", "°", [{ name: "Knee", color: SEQ_COLORS[0], v: s.knee, fmt: deg }, ...(res.skill === "jump" ? [] : [{ name: res.skill === "pass" ? "Elbow" : "Hitting elbow", color: SEQ_COLORS[1], v: s.elbow, fmt: deg }])])}
+    {chart("Height off the floor", "m", [s.com && s.com.some((v) => v != null) ? { name: "Body center", color: COM_COLOR, v: s.com, fmt: m } : { name: "Hips", color: SEQ_COLORS[0], v: s.hip, fmt: m }, { name: "Hand", color: SEQ_COLORS[1], v: s.hand, fmt: m }])}
   </div>;
 }
 
@@ -483,6 +538,8 @@ function Results({ res, prev, canSave, saved, onSave, name, fps, strip, frames }
     </div>
     {res.quality != null && <p className={"mo-quality " + (res.quality >= 0.9 ? "good" : res.quality >= 0.7 ? "ok" : "work")}><b>Tracking: {Math.round(res.quality * 100)}% of frames clear.</b> {res.quality >= 0.9 ? "Every joint was seen clearly through the rep." : res.quality >= 0.7 ? "A few frames were filled in; the numbers are close." : "Parts of her body were hidden or blurry for much of the rep, so some numbers may be off. Film from the side with her whole body in frame, in good light, in slow motion if you can."}</p>}
     {res.style && <div className="mo-style"><span className="small muted">Arm swing</span><b>{res.style.name}</b><p className="small">{res.style.note} Textbooks teach bow and arrow; a study of Olympic hitters found most actually swing circular or snap. Any of them can work: what matters is a high, fast, in-front contact.</p></div>}
+    {res.test?.kind === "tuck" && <JumpBars res={res} />}
+    {res.seq && <SeqChart res={res} />}
     {res.skill === "attack" && <ModelCompare res={res} strip={strip} />}
     {res.skill !== "attack" && strip.length > 0 && <div className="mo-strip" role="list" aria-label="The rep, phase by phase">{strip.map((f) => <figure key={f.id} role="listitem"><img src={f.img} alt={`${f.label} at ${f.t.toFixed(2)} s`} /><figcaption><b>{f.label}</b><span>{f.t.toFixed(2)} s</span></figcaption></figure>)}</div>}
     {res.skill !== "attack" && <div className="mo-metrics">{graded.map((m) => <div key={m.id} className={"mo-m " + m.status}>
@@ -500,6 +557,49 @@ function Results({ res, prev, canSave, saved, onSave, name, fps, strip, frames }
     {fps != null && fps < 50 && <p className="banner mo-fps">This clip was filmed at about {fps} frames a second, so jump height is good to about {fps <= 30 ? 2 : 1} inches and fast arms blur. Filming in slow motion (120 or 240) sharpens every number.</p>}
     <p className="keys">Measured from the video with a body-tracking model, {res.view === "side" ? "side view" : "front view"}, {res.hand === "L" ? "left" : "right"} hand. Jump height comes from hang time; speeds and reach are scaled from the player's height. Use it to compare reps and track progress, alongside your own eye.</p>
   </div>;
+}
+
+/** The kinematic sequence, the chart pitching and golf labs lead with: each link's turning speed through the swing
+ * (scaled to its own peak), with the peaks marked. Good swings peak in order, trunk to hand, like a whip. */
+function SeqChart({ res }: { res: Analysis }) {
+  const q = res.seq!, tc = res.phases.find((p) => p.id === "contact")?.t ?? q.t[q.t.length - 1], W = 640, H = 196, P = { l: 14, r: 14, t: 56, b: 24 };
+  const t0 = q.t[0], t1 = q.t[q.t.length - 1], X = (t: number) => P.l + ((t - t0) / (t1 - t0 || 1)) * (W - P.l - P.r), Y = (v: number) => P.t + (1 - v) * (H - P.t - P.b);
+  const m = res.metrics.find((x) => x.id === "sequence");
+  // peak labels: stagger into rows so close peaks don't collide
+  const rows: number[][] = [[], [], [], []], lab = q.links.map((l) => { const x = X(l.peak), r = rows.findIndex((xs) => xs.every((o) => Math.abs(o - x) > 84)); (rows[r] || rows[3]).push(x); return { x, r: Math.max(0, r) }; });
+  return <figure className="jc mo-seq">
+    <figcaption><b>Kinematic sequence</b>{q.links.map((l, k) => <span key={l.name} className="jc-key"><i style={{ background: SEQ_COLORS[k] }} />{l.name} <b>{Math.round((l.peak - tc) * 1000)} ms</b></span>)}</figcaption>
+    <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`Kinematic sequence: ${m?.text || ""}. Peak times relative to contact: ${q.links.map((l) => `${l.name} ${Math.round((l.peak - tc) * 1000)} ms`).join(", ")}.`}>
+      <line x1={P.l} x2={W - P.r} y1={Y(0)} y2={Y(0)} className="jc-grid" />
+      <line x1={X(tc)} x2={X(tc)} y1={P.t - 6} y2={H - P.b} className="jc-phase" /><text x={X(tc) + 4} y={H - 8} className="jc-ax">Contact</text>
+      {q.links.map((l, k) => <path key={l.name} d={"M" + l.v.map((v, i) => `${X(q.t[i]).toFixed(1)} ${Y(v).toFixed(1)}`).join("L")} fill="none" stroke={SEQ_COLORS[k]} strokeWidth={2} strokeLinejoin="round" />)}
+      {q.links.map((l, k) => <g key={l.name}><line x1={X(l.peak)} x2={X(l.peak)} y1={Y(1)} y2={12 + lab[k].r * 11 + 4} className="jc-now" style={{ opacity: 0.35 }} />
+        <circle cx={X(l.peak)} cy={Y(1)} r={5} fill={SEQ_COLORS[k]} stroke="var(--surface)" strokeWidth={2}><title>{`${l.name} peaks ${Math.round((l.peak - tc) * 1000)} ms ${l.peak <= tc ? "before" : "after"} contact`}</title></circle>
+        <text x={lab[k].x} y={12 + lab[k].r * 11} className="jc-ax mo-seq-lab" textAnchor="middle">{l.name}</text></g>)}
+    </svg>
+    {m?.status === "info" && <p className="small mo-seq-warn">Too few frames to grade the order at this frame rate. Film in slow motion (120 or 240 fps) and this chart becomes exact.</p>}
+    <p className="small muted">How fast each part turned, scaled to its own top speed. In a whip-like swing the peaks run in order, trunk first and hand last, each a few hundredths of a second after the one before.</p>
+  </figure>;
+}
+
+/** Tuck jumps, jump by jump: the height of each, with the flaws seen on that jump. */
+function JumpBars({ res }: { res: Analysis }) {
+  const js = res.test!.jumps, W = 640, H = 150, P = { l: 30, r: 10, t: 22, b: 40 }, hi = Math.max(...js.map((j) => j.h), 0.01);
+  const bw = (W - P.l - P.r) / js.length, best = js.reduce((a, j, i) => (j.h > js[a].h ? i : a), 0);
+  const NAMES: Record<string, string> = { valgus: "knees in", thighs: "thighs low", uneven: "uneven", width: "feet width", stagger: "feet staggered", timing: "feet uneven", pause: "paused", spot: "drifted" };
+  return <figure className="jc mo-jumps">
+    <figcaption><b>Jump by jump</b><span className="jc-key"><i style={{ background: SEQ_COLORS[0] }} />Height</span><span className="jc-key"><i style={{ background: "var(--bad, #F87171)" }} />Flaw seen</span></figcaption>
+    <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`${js.length} tuck jumps. Heights ${js.map((j) => inches(j.h)).join(", ")} inches.`}>
+      <line x1={P.l} x2={W - P.r} y1={H - P.b} y2={H - P.b} className="jc-grid" />
+      {js.map((j, i) => { const h = (j.h / hi) * (H - P.t - P.b), x = P.l + i * bw + 3;
+        return <g key={i}><title>{`Jump ${i + 1}: ${inches(j.h)} in${j.contact != null ? `, ${Math.round(j.contact * 1000)} ms on the floor after` : ""}${j.flags.length ? ` — ${j.flags.map((f) => NAMES[f] || f).join(", ")}` : " — clean"}`}</title>
+          <path d={`M${x} ${H - P.b}V${H - P.b - h + 4}q0 -4 4 -4h${bw - 14}q4 0 4 4V${H - P.b}Z`} fill={SEQ_COLORS[0]} />
+          {(i === best || i === 0 || i === js.length - 1) && <text x={x + (bw - 6) / 2} y={H - P.b - h - 6} textAnchor="middle" className="jc-ax">{inches(j.h)}″</text>}
+          <text x={x + (bw - 6) / 2} y={H - P.b + 14} textAnchor="middle" className="jc-ax">{i + 1}</text>
+          {j.flags.slice(0, 4).map((f, k) => <circle key={f} cx={x + (bw - 6) / 2 + (k - (Math.min(4, j.flags.length) - 1) / 2) * 9} cy={H - P.b + 27} r={3.2} fill="var(--bad, #F87171)"><title>{NAMES[f] || f}</title></circle>)}
+        </g>; })}
+    </svg>
+  </figure>;
 }
 
 function MoveResults({ mv, canSave, saved, onSave }: { mv: MoveStats; canSave: boolean; saved: boolean; onSave: () => void }) {

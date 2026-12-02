@@ -189,3 +189,38 @@ test("landing screen from the front: knees caving in, a narrow stance and leanin
   assert.notEqual(st({ lean: true }, "lat-trunk"), "good");
   assert.ok(!a.metrics.some((m) => m.id === "ic-knee"), "side-only checks wait for a side view");
 });
+
+import { centerOfMass, SEGMENTS } from "../src/motion/mechanics";
+import { synthJumps } from "../src/motion/synth";
+test("center of mass: de Leva's segment masses add to the whole body, and the center sits near the hips", () => {
+  assert.ok(Math.abs(SEGMENTS.reduce((s, g) => s + g.m, 0) - 1) < 0.002);
+  const k = synthAttack()[0].k, c = centerOfMass(k)!, hip = k[23]!, sh = k[11]!;
+  assert.ok(c[1] < hip[1] + 5 && c[1] > sh[1], `COM ${c[1]} between shoulders ${sh[1]} and hips ${hip[1]}`);
+  assert.equal(centerOfMass(k.map(() => null)), null);
+});
+
+test("jump tests: a countermovement jump, a drop jump with contact time and RSI, and tuck jumps", () => {
+  const cmj = analyze(synthJumps({ kind: "cmj", flight: 0.5 }), "jump", { heightM: 1.7 });
+  assert.equal(cmj.test!.kind, "cmj");
+  assert.ok(Math.abs(cmj.jump! - 0.306) < 0.02, String(cmj.jump));
+  const rise = cmj.metrics.find((m) => m.id === "com-rise")!.value!;
+  assert.ok(Math.abs(rise - 0.306) < 0.06, `body center rise ${rise}`);
+  const dj = analyze(synthJumps({ kind: "drop", contact: 0.2 }), "jump", { heightM: 1.7 });
+  assert.equal(dj.test!.kind, "drop");
+  const gct = dj.metrics.find((m) => m.id === "gct")!.value!, rsi = dj.metrics.find((m) => m.id === "rsi")!.value!;
+  assert.ok(Math.abs(gct - 0.2) < 0.02, `contact ${gct}`);
+  assert.ok(Math.abs(rsi - 0.306 / 0.2) < 0.2, `rsi ${rsi}`);
+  const good = analyze(synthJumps({ kind: "tuck", n: 8 }), "jump", { heightM: 1.7 });
+  assert.equal(good.test!.kind, "tuck"); assert.equal(good.test!.jumps.length, 8);
+  assert.equal(good.metrics.find((m) => m.id === "tj-score")!.value, 0);
+  const bad = analyze(synthJumps({ kind: "tuck", n: 8, valgus: true, lowTuck: true, pause: true, drift: true }), "jump", { heightM: 1.7 });
+  const st = (id: string) => bad.metrics.find((m) => m.id === id)!.status;
+  assert.notEqual(st("tj-valgus"), "good"); assert.notEqual(st("tj-thighs"), "good"); assert.notEqual(st("tj-pause"), "good"); assert.notEqual(st("tj-spot"), "good");
+  assert.ok(bad.metrics.find((m) => m.id === "tj-score")!.value! >= 4);
+});
+
+test("kinematic sequence: trunk, upper arm, elbow, hand in order on the model swing in slow motion; ungraded at 60 fps", () => {
+  const slow = analyze(synthAttack({ fps: 120 }), "attack"), m = slow.metrics.find((x) => x.id === "sequence")!;
+  assert.equal(m.status, "good", m.text); assert.equal(m.text, "Trunk → Upper arm → Elbow → Hand"); assert.equal(slow.seq!.links.length, 4);
+  assert.equal(analyze(synthAttack({ fps: 60 }), "attack").metrics.find((x) => x.id === "sequence")!.status, "info");
+});
