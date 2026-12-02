@@ -6,6 +6,10 @@
 const http = require("http"), fs = require("fs"), path = require("path");
 const { chromium } = require("playwright");
 const startMock = require("./mock-supabase.cjs");
+const md = (n) => { const d = dayOut(n); return `${d.getMonth() + 1}/${d.getDate()}`; };
+// dates a few days out, so schedule tests stay "upcoming" whatever day they run
+const dayOut = (n) => { const d = new Date(); d.setDate(d.getDate() + n); return d; };
+const mmdd = (n) => { const d = dayOut(n); return String(d.getMonth() + 1).padStart(2, "0") + String(d.getDate()).padStart(2, "0"); };
 
 const DIST = process.env.E2E_DIST || path.join(__dirname, "..", "dist"), APP_PORT = 5199, MOCK_PORT = 54399, U = `http://localhost:${APP_PORT}/`;
 const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".json": "application/json", ".webmanifest": "application/manifest+json", ".png": "image/png", ".webp": "image/webp", ".svg": "image/svg+xml" };
@@ -545,7 +549,7 @@ const scenarios = {
     const cards = await download(p, () => p.getByRole("button", { name: "Lineup cards" }).click()); ok("lineup cards for 5 sets", (cards.text().match(/class="card"/g) || []).length === 5);
     ok("start-rotation advice shows", (await p.locator(".card", { hasText: "Which rotation to start in" }).count()) === 1);
     await go(p, "matchup"); await p.getByRole("button", { name: "Paste schedule" }).click();
-    { const md = (n) => { const d = new Date(); d.setDate(d.getDate() + n); return `${d.getMonth() + 1}/${d.getDate()}`; }; // always upcoming, whatever day the tests run
+    {  // always upcoming, whatever day the tests run
       await p.locator('textarea[placeholder*="Buchanan 6:00"]').fill(`${md(3)} vs Buchanan 6:00 PM\n${md(7)} @ Clovis West 5:30pm (League)\nnot a game`); }
     await p.getByRole("button", { name: /^Add 2 to schedule/ }).click(); await p.waitForTimeout(150);
     ok("pasted schedule adds 2 games", (await p.locator(".mu-sched li", { hasText: "Clovis West" }).count()) >= 1);
@@ -883,7 +887,7 @@ const scenarios = {
     await go(A, "team"); await A.getByRole("button", { name: "Paste list" }).click();
     await A.locator("textarea").first().fill(["1 Ava Ramirez S", "3 Lily Torres L", "4 Jordan Lee OH", "7 Maya Chen OH", "8 Zoe Grant MB", "9 Riley Brooks MB", "12 Sofia Nguyen OPP"].join("\n")); await A.getByRole("button", { name: "Add players" }).click(); await A.waitForTimeout(300);
     await go(A, "lineup"); await A.getByRole("button", { name: "Save as starting lineup" }).click(); await A.waitForTimeout(200);
-    await go(A, "matchup"); await A.getByRole("button", { name: "Paste a whole schedule" }).click(); await A.locator("textarea").first().fill("12/1 vs Central 6:00 PM\n12/4 @ Clovis West 5:30pm (League)"); await A.getByRole("button", { name: /^Add 2 to schedule/ }).click(); await A.waitForTimeout(200);
+    await go(A, "matchup"); await A.getByRole("button", { name: "Paste a whole schedule" }).click(); await A.locator("textarea").first().fill(`${md(3)} vs Central 6:00 PM\n${md(6)} @ Clovis West 5:30pm (League)`); await A.getByRole("button", { name: /^Add 2 to schedule/ }).click(); await A.waitForTimeout(200);
     await go(A, "track"); await A.getByPlaceholder("e.g. Buchanan").fill("Buchanan"); await A.getByRole("button", { name: "Start · we serve first" }).click(); await A.waitForTimeout(300);
     await go(A, "team"); await A.getByRole("button", { name: "Sync now" }).click(); await A.waitForTimeout(800); await A.getByRole("button", { name: "Share team page" }).click(); await A.waitForTimeout(1000);
     const teamUrl = await A.locator("a", { hasText: "/live/#/t/" }).first().getAttribute("href");
@@ -900,7 +904,7 @@ const scenarios = {
     // families: calendar and their teams list
     await P.goto(teamUrl + "/schedule"); await P.waitForTimeout(800);
     { const f = await download(P, () => P.getByRole("button", { name: "Add to calendar" }).click()); const ics = f.text();
-      ok("Add to calendar gives the upcoming matches", f.name.endsWith(".ics") && (ics.match(/BEGIN:VEVENT/g) || []).length === 2 && ics.includes("SUMMARY:Clovis North vs Central") && ics.includes("SUMMARY:Clovis North at Clovis West") && /DTSTART:\d{4}1201T180000/.test(ics), ics.slice(0, 400)); }
+      ok("Add to calendar gives the upcoming matches", f.name.endsWith(".ics") && (ics.match(/BEGIN:VEVENT/g) || []).length === 2 && ics.includes("SUMMARY:Clovis North vs Central") && ics.includes("SUMMARY:Clovis North at Clovis West") && new RegExp(`DTSTART:\\d{4}${mmdd(3)}T180000`).test(ics), ics.slice(0, 400)); }
     // availability: a parent says she can make the next match; the coach sees who answered
     ok("signed out, the schedule invites families to answer", (await P.locator(".lv-rsvp-in").count()) === 1 && (await P.locator(".lv-rsvp").count()) === 0);
     await P.locator(".lv-rsvp-in").click();
