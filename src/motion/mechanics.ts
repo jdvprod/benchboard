@@ -23,7 +23,7 @@ export interface Mark { phase: string; i: number; pts: [number, number, number];
 export interface Analysis {
   ok: boolean; reason?: string; skill: Skill; view: View; marks?: Mark[];
   /** travel direction (+1 right, -1 left), body height in pixels, and the arm swing style seen (attacks) */
-  dir?: number; bodyPx?: number; style?: { name: string; note: string };
+  dir?: number; bodyPx?: number; viewAuto?: boolean; style?: { name: string; note: string };
   /** where the floor is (pixels) and, frame by frame: knee and hitting-elbow angles (°), hip and hand heights (m) */
   /** share of frames (from the plant to the landing, or the whole rep) where every joint that matters was clearly seen */
   quality?: number;
@@ -88,8 +88,9 @@ const metric = (id: string, label: string, value: number | null, text: string, t
 /** good inside [g0,g1], ok inside [o0,o1], otherwise work. */
 const band = (v: number | null, g0: number, g1: number, o0: number, o1: number): Status => (v == null ? "info" : v >= g0 && v <= g1 ? "good" : v >= o0 && v <= o1 ? "ok" : "work");
 
-export function analyze(raw: PoseFrame[], skill: Skill, opt: { heightM?: number | null; view?: View } = {}): Analysis {
-  const view = opt.view || "side";
+export function analyze(raw: PoseFrame[], skill: Skill, opt: { heightM?: number | null; view?: View | "auto" } = {}): Analysis {
+  const viewAuto = opt.view !== "side" && opt.view !== "front";
+  let view: View = opt.view === "front" ? "front" : "side";
   const empty = (reason: string): Analysis => ({ ok: false, reason, skill, view, phases: [], metrics: [], score: null, hand: "R", jump: null, flight: null, scale: 0, cues: [] });
   if (raw.length < 8) return empty("The clip is too short. Film the whole rep, from a step before the approach to the landing.");
   const seen = raw.filter((f) => ok(f.k[L.lHip]) || ok(f.k[L.rHip])).length;
@@ -117,6 +118,8 @@ export function analyze(raw: PoseFrame[], skill: Skill, opt: { heightM?: number 
   const tall = pct(F.map((f, i) => { const a = at(i, L.nose), b = ank(i); return ok(a) && b ? Math.hypot(a[0] - b[0], a[1] - b[1]) : NaN; }), 0.85);
   if (!Number.isFinite(tall) || tall < 20) return empty("The player is too small in the frame. Get closer so the body fills most of the picture.");
   const bodyPx = tall / 0.87, heightM = opt.heightM && opt.heightM > 1.2 ? opt.heightM : 1.7, scale = heightM / bodyPx;
+  // which way the camera faced: from the side the shoulders and hips overlap; from the front (or back) they're wide
+  if (viewAuto) { const wide = pct(F.map((f) => { const a = f.k[L.lSh], b = f.k[L.rSh], c = f.k[L.lHip], d = f.k[L.rHip]; return ok(a) && ok(b) && ok(c) && ok(d) ? (Math.abs(a[0] - b[0]) + Math.abs(c[0] - d[0])) / 2 / bodyPx : NaN; }), 0.5); view = Number.isFinite(wide) && wide > 0.13 ? "front" : "side"; }
 
   // flight: the longest run where even the lowest foot is clearly off the floor
   const feet = F.map((_, i) => foot(i)), ground = pct(feet, 0.9), thr = 0.035 * bodyPx;
@@ -154,20 +157,62 @@ export function analyze(raw: PoseFrame[], skill: Skill, opt: { heightM?: number 
 
   const phases: Phase[] = [], metrics: Metric[] = [];
   const ph = (id: string, label: string, i: number | null) => { if (i != null) phases.push({ id, label, i, t: T[i] }); };
+  // ---------- the landing, checked like the Landing Error Scoring System (LESS), the standard ACL-risk screen ----------
+  // From the side: knee, hip and trunk bend as the feet touch, toes first, and how much she sinks after. From the front:
+  // knees caving in (the frontal plane projection angle), trunk leaning sideways, stance width, and even loading.
+  const trunkFwd = (i: number) => { const sh = mid(at(i, L.lSh), at(i, L.rSh)), hp = hip(i); return sh && hp ? (Math.atan2((sh[0] - hp[0]) * dir, hp[1] - sh[1]) * 180) / Math.PI : null; };
+  const midX = (i: number) => hip(i)?.[0] ?? NaN;
+  /** Knee caving in for one leg (degrees, + = the knee falls inside the line from hip to ankle). Front view only. */
+  const fppa = (i: number, side: "l" | "r") => {
+    const h = at(i, side === "l" ? L.lHip : L.rHip), k = at(i, side === "l" ? L.lKn : L.rKn), a = at(i, side === "l" ? L.lAn : L.rAn);
+    const d = angle(h, k, a); if (d == null || !ok(h) || !ok(k) || !ok(a)) return null;
+    const f = (k[1] - h[1]) / ((a[1] - h[1]) || 1), lineX = h[0] + (a[0] - h[0]) * f, m = midX(i);
+    const medial = Math.abs(k[0] - m) < Math.abs(lineX - m);
+    return (medial ? 1 : -1) * (180 - d);
+  };
   const landingMetrics = () => {
     if (landing == null) return;
-    const after = range(landing, landing + secs(0.35)), kMin = Math.min(...after.map(knee).filter((v): v is number => v != null));
-    const kv = Number.isFinite(kMin) ? Math.round(kMin) : null;
-    metrics.push(metric("land-knee", "Landing knee bend", kv, `${kv}°`, "140° or less", kv == null ? "info" : kv <= 140 ? "good" : kv <= 155 ? "ok" : "work", "Land soft: hips back and knees bent, so the legs take the landing, not the knees and back."));
-    const lv = 0.6 * thr, landT = (s: "l" | "r") => { const ys = F.map((_, i) => footOf(i, s)); for (let i = Math.max(1, takeoff! + 1); i < n; i++) if (Number.isFinite(ys[i]) && ys[i] >= ground - lv && i >= landing! - 2) return T[i]; return null; };
-    const a = landT("l"), b = landT("r"), gap = a != null && b != null ? Math.abs(a - b) : null;
+    const ic = landing, after = range(ic, ic + secs(0.4)), deep = argBy(after, (k) => knee(k) ?? NaN, "min") ?? ic, kMin = knee(deep);
+    const kv = kMin != null ? Math.round(kMin) : null;
+    const side = view === "side";
+    const lv = 0.6 * thr, landT = (s: "l" | "r") => { const ys = F.map((_, i) => footOf(i, s)); for (let i = Math.max(1, takeoff! + 1); i < n; i++) if (Number.isFinite(ys[i]) && ys[i] >= ground - lv && i >= ic - 2) return T[i]; return null; };
+    const ta = landT("l"), tb = landT("r"), gap = ta != null && tb != null ? Math.abs(ta - tb) : null;
     metrics.push(metric("two-feet", "Both feet land together", gap, gap != null ? (gap <= 0.04 ? "Together" : `${Math.round(gap * 1000)} ms apart`) : "", "Within 60 ms", gap == null ? "info" : gap <= 0.06 ? "good" : gap <= 0.12 ? "ok" : "work", "Land on two feet at once; landing on one leg is a common way ankles and knees get hurt."));
-    if (view === "front") {
-      const i = argBy(after, (k) => knee(k) ?? NaN, "min") ?? landing;
-      const kn = [at(i, L.lKn), at(i, L.rKn)], an = [at(i, L.lAn), at(i, L.rAn)];
-      const r = ok(kn[0]) && ok(kn[1]) && ok(an[0]) && ok(an[1]) ? Math.abs(kn[0][0] - kn[1][0]) / Math.max(1, Math.abs(an[0][0] - an[1][0])) : null;
-      metrics.push(metric("valgus", "Knees over toes on landing", r, r != null ? `${Math.round(r * 100)}% of foot width` : "", "Knees at least as wide as the feet", r == null ? "info" : r >= 0.9 ? "good" : r >= 0.75 ? "ok" : "work", "Push the knees out over the toes when you land; knees caving in is the pattern tied to ACL injuries."));
+    if (side) {
+      const k0 = knee(ic), k0v = k0 != null ? Math.round(180 - k0) : null;
+      metrics.push(metric("ic-knee", "Knees bent as the feet touch", k0v, `${k0v}° of bend`, "30° or more", band(k0v, 30, 180, 20, 180), "Reach for the floor with bent knees, not straight legs. Landing straight-legged is the most common landing error tied to ACL injuries."));
+      const hipAng = (i: number) => { const a1 = ang(i, L.lSh, L.lHip, L.lKn), a2 = ang(i, L.rSh, L.rHip, L.rKn); return a1 != null && a2 != null ? Math.min(a1, a2) : a1 ?? a2; };
+      const h0 = hipAng(ic), h0v = h0 != null ? Math.round(180 - h0) : null;
+      metrics.push(metric("ic-hip", "Hips bent as the feet touch", h0v, `${h0v}° of bend`, "15° or more", band(h0v, 15, 180, 8, 180), "Sit the hips back as you land, so the big hip muscles help absorb it."));
+      const t0 = trunkFwd(ic), t0v = t0 != null ? Math.round(t0) : null;
+      metrics.push(metric("ic-trunk", "Chest over the knees as the feet touch", t0v, t0v != null ? (t0v >= 0 ? `${t0v}° forward` : `${-t0v}° back`) : "", "Leaning a little forward", band(t0v, 5, 60, 0, 60), "Land with the chest slightly forward over the knees. Landing upright or leaning back puts the load on the knee ligaments."));
+      const toe = at(ic, dir > 0 ? L.rToe : L.lToe) || at(ic, L.lToe), heel = at(ic, dir > 0 ? L.rHeel : L.lHeel) || at(ic, L.lHeel);
+      const tf = ok(toe) && ok(heel) ? (toe[1] - heel[1]) / bodyPx : null;
+      metrics.push(metric("toe-heel", "Lands toes first", tf, tf != null ? (tf > 0.01 ? "Toes first" : tf > -0.01 ? "Flat-footed" : "Heels first") : "", "Toes, then heels", band(tf, 0.01, 1, -0.01, 1), "Land on the balls of the feet and roll back to the heels. Flat-footed or heel-first landings send the shock straight up into the knees."));
+      const disp = k0 != null && kMin != null ? Math.round(k0 - kMin) : null;
+      metrics.push(metric("knee-disp", "Sinks into the landing", disp, `${disp}° more knee bend`, "45° or more", band(disp, 45, 180, 30, 180), "Keep bending after the feet touch, soaking up the landing over a fraction of a second. A stiff landing stops in a few degrees."));
+      const tD = t0 != null ? trunkFwd(deep) : null, td = tD != null && t0 != null ? Math.round(tD - t0) : null;
+      metrics.push(metric("trunk-disp", "Chest keeps coming forward", td, `${td}° more`, "Some", band(td, 3, 90, 0, 90), "Let the chest keep folding forward as you sink; staying upright makes the knees do all the work."));
+      metrics.push(metric("land-knee", "Deepest knee bend", kv, `${kv}°`, "140° or less", kv == null ? "info" : kv <= 140 ? "good" : kv <= 155 ? "ok" : "work", "Land soft: hips back and knees bent, so the legs take the landing, not the knees and back."));
+    } else {
+      const v0 = [fppa(ic, "l"), fppa(ic, "r")].filter((x): x is number => x != null), vmax = after.flatMap((i) => [fppa(i, "l"), fppa(i, "r")]).filter((x): x is number => x != null);
+      const vi = v0.length ? Math.round(Math.max(...v0)) : null, vm = vmax.length ? Math.round(Math.max(...vmax)) : null;
+      metrics.push(metric("valgus-ic", "Knees over the feet as she lands", vi, vi != null ? (vi > 2 ? `Caving in ${vi}°` : "Over the feet") : "", "Under 8° in", band(vi, -90, 8, -90, 13), "Knees should land straight over the middle of the feet. Knees falling inward is the movement most tied to ACL tears in volleyball players."));
+      metrics.push(metric("valgus", "Knees stay out as she sinks", vm, vm != null ? (vm > 2 ? `Caving in up to ${vm}°` : "Stay out") : "", "Under 10° in", band(vm, -90, 10, -90, 15), "Push the knees out over the toes all the way down. Strong hips (side planks, banded walks) fix this more than reminders do."));
+      const k0 = [at(ic, L.lKn), at(ic, L.rKn)], a0 = [at(ic, L.lAn), at(ic, L.rAn)];
+      const sep = ok(k0[0]) && ok(k0[1]) && ok(a0[0]) && ok(a0[1]) ? Math.abs(k0[0][0] - k0[1][0]) / Math.max(1, Math.abs(a0[0][0] - a0[1][0])) : null;
+      if (sep != null) metrics.push(metric("sep", "Knee to ankle width", sep, `${Math.round(sep * 100)}%`, "100% or more", "info", "Knee width divided by ankle width at landing, a second measure of knees caving in. Under about 80% is a flag."));
+      const sh = mid(at(ic, L.lSh), at(ic, L.rSh)), hp = hip(ic), lat = sh && hp ? Math.round(Math.abs((Math.atan2(sh[0] - hp[0], hp[1] - sh[1]) * 180) / Math.PI)) : null;
+      metrics.push(metric("lat-trunk", "Trunk upright side to side", lat, `${lat}° lean`, "Under 6°", band(lat, 0, 6, 0, 11), "Land with the trunk centered over both legs. Leaning to one side loads that knee much harder."));
+      const ls = at(ic, L.lSh), rs = at(ic, L.rSh), la = at(ic, L.lAn), ra = at(ic, L.rAn), st = ok(ls) && ok(rs) && ok(la) && ok(ra) ? Math.abs(la[0] - ra[0]) / Math.max(1, Math.abs(ls[0] - rs[0])) : null;
+      metrics.push(metric("stance", "Feet about shoulder width", st, st != null ? (st < 0.8 ? "Narrow" : st > 1.45 ? "Wide" : "Shoulder width") : "", "About shoulder width", band(st, 0.8, 1.45, 0.65, 1.7), "Land with the feet about shoulder width apart. Narrow landings let the knees cave; very wide ones are unstable."));
+      const kl = ang(deep, L.lHip, L.lKn, L.lAn), kr = ang(deep, L.rHip, L.rKn, L.rAn), asym = kl != null && kr != null ? Math.round(Math.abs(kl - kr)) : null;
+      metrics.push(metric("asym", "Both legs take the landing", asym, `${asym}° difference`, "Under 10°", band(asym, 0, 10, 0, 18), "Share the landing between both legs. Favoring one leg often hides an old injury or a weak side."));
     }
+    // the screen in one line: how many of these landing checks were flagged
+    const ids = side ? ["two-feet", "ic-knee", "ic-hip", "ic-trunk", "toe-heel", "knee-disp", "trunk-disp"] : ["two-feet", "valgus-ic", "valgus", "lat-trunk", "stance", "asym"];
+    const checked = metrics.filter((m) => ids.includes(m.id) && m.value != null), errs = checked.filter((m) => m.status === "work").length;
+    if (checked.length >= 3) metrics.push(metric("landing-screen", "Landing screen", errs, `${errs} of ${checked.length} flagged`, side ? "0–1 (also film one from the front)" : "0–1 (also film one from the side)", errs <= 1 ? "good" : errs <= 2 ? "ok" : "work", side ? "From the side this checks bend, toes-first and absorption. Film a landing from the front to also check knees caving in, trunk lean and stance." : "From the front this checks knees caving in, lean, stance and both legs. Film a landing from the side to also check knee bend, toes-first and absorption."));
   };
   const jumpMetric = () => metrics.push(metric("jump", "Jump height", jump, `${inches(jump || 0)} in`, "Track it over time", "info", "From hang time, so it's accurate without any calibration. Compare it rep to rep and month to month."));
 
@@ -175,7 +220,9 @@ export function analyze(raw: PoseFrame[], skill: Skill, opt: { heightM?: number 
   if (skill === "attack") {
     // ---------- the spike, phase by phase: approach, arms back, takeoff, bow and arrow, contact, snap, landing ----------
     if (takeoff == null) return { ...empty("Didn't see a jump. Keep the feet in frame through the takeoff and landing."), skill };
-    const add = (g: string, m: Metric) => { m.group = g; metrics.push(m); };
+    // from the front, forward/back distances can't be seen, so those checks wait for a side view
+    const SIDE_ONLY = ["approach", "accel", "brake", "arms-back", "draw", "in-front", "drift", "trunk-snap", "hand-speed"];
+    const add = (g: string, m: Metric) => { if (view === "front" && SIDE_ONLY.includes(m.id)) return; m.group = g; metrics.push(m); };
     const plant = argBy(range(takeoff - secs(0.6), takeoff - 1), (i) => knee(i) ?? NaN, "min");
     const peak = argBy(range(takeoff, landing! - 1), (i) => hip(i)?.[1] ?? NaN, "min");
     const contact = argBy(range(takeoff, landing! - 1), (i) => wristY(i, hand), "min");
@@ -203,6 +250,15 @@ export function analyze(raw: PoseFrame[], skill: Skill, opt: { heightM?: number 
       const low = ok(w1) && ok(w2) && shY != null ? w1[1] > shY + 0.05 * bodyPx && w2[1] > shY + 0.05 * bodyPx : false;
       add("Approach", metric("arms-back", "Both arms back and low at the plant", behind, behind === 2 ? (low ? "Back and low" : "Back, but high") : behind === 1 ? "One arm" : "No", "Both behind the hips, below the shoulders", behind == null ? "info" : behind === 2 && low ? "good" : behind >= 1 ? "ok" : "work", "On the last step swing both arms back low and long, behind the hips. That's the bow being drawn: the bigger the swing back, the harder the arms drive you up."));
       const kt = knee(Math.max(0, takeoff - 1)), ktv = kt != null ? Math.round(kt) : null;
+      const prop = T[takeoff] - T[plant];
+      add("Approach", metric("propel", "Quick off the plant", prop, `${Math.round(prop * 1000)} ms`, "100–220 ms", band(prop, 0.08, 0.22, 0.06, 0.3), "Bounce out of the plant: load and explode in one quick motion. Sitting in the bottom of the plant wastes the stretch the approach built."));
+      const kv2 = range(plant, takeoff).map((i) => { const a0 = knee(Math.max(0, i - 1)), a1 = knee(Math.min(n - 1, i + 1)); return a0 != null && a1 != null ? (a1 - a0) / (T[Math.min(n - 1, i + 1)] - T[Math.max(0, i - 1)]) : NaN; }).filter(Number.isFinite);
+      const legDrive = kv2.length ? Math.round(Math.max(...kv2)) : null;
+      if (legDrive != null && legDrive > 0) add("Approach", metric("leg-drive", "Leg drive speed", legDrive, `${legDrive}°/s`, "Faster is higher", "info", "How fast the knees straighten on the takeoff. Research ties this speed directly to jump height; it climbs with plyometrics and a faster approach."));
+      if (view === "front") {
+        const pv = [fppa(plant, "l"), fppa(plant, "r")].filter((x): x is number => x != null), pvm = pv.length ? Math.round(Math.max(...pv)) : null;
+        add("Approach", metric("valgus-plant", "Knees over the feet at the plant", pvm, pvm != null ? (pvm > 2 ? `Caving in ${pvm}°` : "Over the feet") : "", "Under 10° in", band(pvm, -90, 10, -90, 15), "Plant with the knees tracking over the toes. Knees falling in on the plant leaks power and strains the knee."));
+      }
       add("Approach", metric("extend", "Full extension at takeoff", ktv, `${ktv}°`, "160° or straighter", band(ktv, 160, 181, 150, 181), "Push all the way through the floor: ankles, knees and hips straight as you leave the ground."));
     }
     if (contact != null) {
@@ -242,6 +298,24 @@ export function analyze(raw: PoseFrame[], skill: Skill, opt: { heightM?: number 
       const fw = range(contact, Math.min(n - 1, contact + secs(0.35))).map((i) => { const w = at(i, S.wr), s0 = at(i, S.sh); return ok(w) && ok(s0) ? (w[1] - s0[1]) / bodyPx : NaN; }).filter(Number.isFinite);
       const ft = fw.length ? Math.max(...fw) : null;
       add("Contact", metric("follow", "Follow through down", ft, ft != null ? (ft > 0.1 ? "Down past the shoulder" : "Stopped high") : "", "Hand finishes below the shoulder", band(ft, 0.1, 2, -0.05, 2), "Follow through down and across the body to the opposite hip. Stopping the arm high puts the brakes on with the shoulder."));
+      // the trunk arches back on the draw, then folds forward through contact (the "jackknife" that powers the arm)
+      const after2 = Math.min(n - 1, contact + secs(0.1)), tDraw = draw != null ? trunkFwd(draw) : null, tAfter = trunkFwd(after2);
+      const snapT = tDraw != null && tAfter != null ? Math.round(tAfter - tDraw) : null;
+      add("Contact", metric("trunk-snap", "Trunk snaps forward through contact", snapT, `${snapT}° forward`, "15° or more", band(snapT, 15, 120, 8, 120), "Arch the back slightly on the draw, then crunch forward through the ball. The core, not just the arm, makes a fast swing."));
+      const shAng = ang(contact, hand === "L" ? L.lHip : L.rHip, S.sh, S.el), shv = shAng != null ? Math.round(shAng) : null;
+      add("Contact", metric("arm-up", "Hitting arm up by the ear at contact", shv, `${shv}° from the body`, "150° or more", band(shv, 150, 181, 135, 181), "At contact the hitting arm is up near the ear, not out to the side. A low, side-arm contact loses height and strains the shoulder."));
+      const ev = range(draw ?? takeoff, Math.min(n - 1, contact + secs(0.03))).map((i) => { const a0 = elbowAt(Math.max(0, i - 1)), a1 = elbowAt(Math.min(n - 1, i + 1)); return a0 != null && a1 != null ? (a1 - a0) / (T[Math.min(n - 1, i + 1)] - T[Math.max(0, i - 1)]) : NaN; }).filter(Number.isFinite);
+      const whipV = ev.length ? Math.round(Math.max(...ev)) : null;
+      if (whipV != null && whipV > 0) add("Arm swing", metric("arm-whip", "Arm whip speed", whipV, `${whipV}°/s`, "Elite hitters around 1,400°/s", "info", "How fast the elbow straightens into contact. Lab studies of skilled hitters measure about 1,400°/s; phone video undercounts the fastest arms unless it's slow motion."));
+      const wz = (i: number, a: number, b: number) => { const w = F[i].w; return w?.[a] && w?.[b] ? [w[b]![0] - w[a]![0], w[b]![2] - w[a]![2]] : null; };
+      if (draw != null) {
+        const shl = wz(draw, L.lSh, L.rSh), hpl = wz(draw, L.lHip, L.rHip);
+        if (shl && hpl) {
+          let d = (Math.atan2(shl[1], shl[0]) - Math.atan2(hpl[1], hpl[0])) * 180 / Math.PI; while (d > 180) d -= 360; while (d < -180) d += 360;
+          const sep = Math.round(Math.abs(d));
+          add("Arm swing", metric("separation", "Hip-shoulder separation on the draw", sep, `${sep}°`, "20° or more", band(sep, 20, 90, 10, 90), "Turn the shoulders away from the net further than the hips on the draw, like winding a spring. Separation between hips and shoulders is linked to faster spikes."));
+        }
+      }
       const gr = ok(wr) ? (ground - wr[1]) * scale : null;
       add("Contact", metric("contact-height", "Contact height", gr, gr != null ? ftIn(gr) : "", "Higher every month", "info", `Height of the hand at contact, scaled from ${opt.heightM ? "the player's height" : "an average height (add hers on the Team page for better numbers)"}.`));
       // which of the five arm swings the world's best use is this
@@ -274,7 +348,8 @@ export function analyze(raw: PoseFrame[], skill: Skill, opt: { heightM?: number 
       const p0 = plant - secs(0.45), a = hip(Math.max(0, p0)), b = hip(plant), v = a && b && plant > Math.max(0, p0) ? (Math.abs(b[0] - a[0]) * scale) / (T[plant] - T[Math.max(0, p0)]) : null;
       metrics.push(metric("approach", "Approach speed", v, `${v?.toFixed(1)} m/s`, "3.0–4.5 m/s", band(v, 3, 4.8, 2.3, 5.5), "Accelerate through the approach: slow first step, fast last two. Speed in the approach turns into height."));
     }
-    if (plant != null) {
+    // knee bend is a side-on angle: from the front it only reads true with the model's 3D points
+    if (plant != null && (view !== "front" || !!F[plant].w)) {
       const k = knee(plant), kv = k != null ? Math.round(k) : null;
       metrics.push(metric("load", skill === "block" ? "Knee bend before the jump" : "Knee bend at the plant", kv, `${kv}°`, skill === "block" ? "100–140°" : "90–130°", skill === "block" ? band(kv, 100, 140, 90, 155) : band(kv, 90, 130, 80, 145), kv != null && kv > (skill === "block" ? 140 : 130) ? "Load deeper: sit into the plant so the legs can push. Too straight, and the jump comes from the back." : "A deep, quick load. Too deep and the takeoff slows down; aim for a fast bounce out of it."));
       if ((skill as Skill) === "attack") {
@@ -378,5 +453,5 @@ export function analyze(raw: PoseFrame[], skill: Skill, opt: { heightM?: number 
   const quality = clear / Math.max(1, qb - qa + 1);
   const hgt = (p: Pt | null) => (p ? +((ground - p[1]) * scale).toFixed(3) : null), r1 = (v: number | null) => (v == null ? null : Math.round(v * 10) / 10);
   const series = { t: T, knee: F.map((_, i) => r1(knee(i))), elbow: F.map((_, i) => r1(ang(i, S.sh, S.el, S.wr))), hip: F.map((_, i) => hgt(hip(i))), hand: F.map((_, i) => { const w = at(i, S.wr); return ok(w) ? hgt(w) : null; }) };
-  return { ok: true, skill, view, phases, metrics, score, hand, jump, flight, scale, cues, marks, dir, bodyPx, style, ground, series, quality };
+  return { ok: true, skill, view, phases, metrics, score, hand, jump, flight, scale, cues, marks, dir, bodyPx, style, ground, series, quality, viewAuto };
 }

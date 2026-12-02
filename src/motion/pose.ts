@@ -108,12 +108,12 @@ export async function videoSource(v: HTMLVideoElement, numPoses = 1, q: Quality 
 
 /** The synthetic athlete, for tests and for trying the lab without a video. */
 export async function testSource(kind: string, numPoses = 1): Promise<PoseSource> {
-  const { synthAttack, synthPass } = await import("./synth");
+  const { synthAttack, synthPass, synthFrontLanding } = await import("./synth");
   // the sample rep is a typical young hitter: no arm swing back, a low elbow on the draw, no wrist snap
-  const fr = kind === "pass" ? synthPass({ fps: 30 }) : kind === "model" ? synthAttack({ fps: 30, flight: 0.6 }) : synthAttack({ fps: 30, flight: 0.6, flaw: ["no-arms-back", "low-elbow", "no-snap"] });
+  const fr = kind === "front" ? synthFrontLanding({ fps: 30, valgus: true }) : kind === "pass" ? synthPass({ fps: 30 }) : kind === "model" ? synthAttack({ fps: 30, flight: 0.6 }) : synthAttack({ fps: 30, flight: 0.6, flaw: ["no-arms-back", "low-elbow", "no-snap"] });
   const shift = (k: (Pt | null)[], dx: number) => k.map((p) => (p ? [p[0] + dx, p[1], p[2]] as Pt : null));
   return {
-    duration: fr[fr.length - 1].t, w: 3200, h: 1100, fps: 30,
+    duration: fr[fr.length - 1].t, w: kind === "front" ? 1600 : 3200, h: 1100, fps: 30,
     async at(t, roi) {
       let i = 0; while (i + 1 < fr.length && fr[i + 1].t <= t + 1e-6) i++;
       const k = fr[i].k;

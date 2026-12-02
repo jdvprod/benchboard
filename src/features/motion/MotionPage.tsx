@@ -25,7 +25,7 @@ const TIPS: Record<Skill | "move", string> = {
 
 export function MotionPage() {
   const [mode, setMode] = useState<Mode>("technique");
-  const [who, setWho] = useState(""), [skill, setSkill] = useState<Skill>("attack"), [view, setView] = useState<View>("side");
+  const [who, setWho] = useState(""), [skill, setSkill] = useState<Skill>("attack"), [view, setView] = useState<View | "auto">("auto");
   const handed = useRef(takeHandoff()), ownUrl = useRef(false); // a clip sent over from the film room stays the film room's
   const [url, setUrl] = useState<string | null>(handed.current?.src || null), [demo, setDemo] = useState(false);
   const [techTap, setTechTap] = useState<[number, number, number] | null>(null);
@@ -43,10 +43,11 @@ export function MotionPage() {
   const drop = (u: string | null) => { if (u && ownUrl.current) URL.revokeObjectURL(u); ownUrl.current = false; };
   useEffect(() => () => drop(url), [url]);
   const pick = (e: ChangeEvent<HTMLInputElement>) => { const f = e.target.files?.[0]; e.target.value = ""; if (!f) return; drop(url); reset(); setDemo(false); const u = URL.createObjectURL(f); ownUrl.current = true; setUrl(u); };
-  const tryDemo = () => { drop(url); setUrl(null); reset(); setDemo(true); setDims([3200, 1100]); if (mode === "technique") setSkill(skill === "pass" ? "pass" : "attack"); };
+  const [demoKind, setDemoKind] = useState("attack");
+  const tryDemo = (kind = "attack") => { drop(url); setUrl(null); reset(); setDemo(true); setDemoKind(kind); setDims(kind === "front" ? [1600, 1100] : [3200, 1100]); if (mode === "technique") setSkill(kind === "front" ? "block" : skill === "pass" ? "pass" : "attack"); };
 
   const [quality, setQuality] = useState<Quality>("full");
-  const source = async (num: number): Promise<PoseSource> => (demo ? testSource(skill === "pass" && mode === "technique" ? "pass" : "attack", num) : videoSource(vid.current!, num, quality));
+  const source = async (num: number): Promise<PoseSource> => (demo ? testSource(demoKind === "front" ? "front" : skill === "pass" && mode === "technique" ? "pass" : "attack", num) : videoSource(vid.current!, num, quality));
   const run = async () => {
     setErr(""); setBusy(0); stopRef.current = false;
     try {
@@ -108,12 +109,13 @@ export function MotionPage() {
           {mode === "technique" && <>
             <div><div className="label">Skill</div><Seg value={skill} onChange={(v) => { setSkill(v); if (frames) setRes(analyze(frames, v, { heightM: heightMeters(p?.height), view })); }} options={SKILLS} label="Skill" /></div>
             <div><div className="label">Tracking</div><Seg value={quality} onChange={setQuality} options={[["full", "Fast"], ["heavy", "Most accurate"]]} label="Tracking" /></div>
-            <div><div className="label">Camera</div><Seg value={view} onChange={(v) => { setView(v); if (frames) setRes(analyze(frames, skill, { heightM: heightMeters(p?.height), view: v })); }} options={[["side", "From the side"], ["front", "From the front"]]} label="Camera" /></div>
+            <div><div className="label">Camera</div><Seg value={view} onChange={(v) => { setView(v); if (frames) setRes(analyze(frames, skill, { heightM: heightMeters(p?.height), view: v })); }} options={[["auto", "Auto"], ["side", "Side"], ["front", "Front"]]} label="Camera" />{res?.ok && <span className="small muted mo-viewnote">{res.viewAuto ? `Read as a ${res.view} view.` : `Set to the ${res.view} view.`} {res.view === "side" ? "Film one from the front to check the knees." : "Film one from the side to check bend and timing."}</span>}</div>
           </>}
           <p className="small muted mo-tip">{TIPS[mode === "move" ? "move" : skill]} {mode === "technique" ? "Slow motion (120 or 240 fps) makes the numbers sharper." : ""}</p>
           <div className="row">
             <label className="btn primary mo-file">Choose or film a video<input type="file" accept="video/*" onChange={pick} aria-label="Choose or film a video" /></label>
-            <button className="btn" onClick={tryDemo}>Try a sample rep</button>
+            <button className="btn" onClick={() => tryDemo()}>Try a sample rep</button>
+            {mode === "technique" && <button className="btn ghost" onClick={() => tryDemo("front")}>Sample landing, from the front</button>}
           </div>
           {p && !heightMeters(p.height) && mode === "technique" && <p className="small muted">Add {p.first ? p.first + "'s" : "her"} height on the Team page so speeds and reach are scaled to her.</p>}
         </div>
@@ -162,7 +164,21 @@ function Viewer({ url, vid, dims, frames, mframes, track, res, onTap, corners, t
     const skel = (pts: (Pt | null)[], main: boolean) => drawSkeleton(x, pts, main, hand, lw);
     if (frames) { const i = near(frames, at); if (i >= 0) {
       if (ghost && res?.ok && res.skill === "attack") { const gk = ghostAt(res, frames, i); if (gk) { x.save(); x.globalAlpha = 0.85; x.setLineDash([lw * 2.2, lw * 1.4]); drawSkeleton(x, gk, true, hand, lw * 0.8, MODEL_COLOR); x.restore(); } }
-      skel(frames[i].k, true); for (const m of res?.marks || []) if (Math.abs(m.i - i) <= 1) drawAngle(x, frames[m.i].k, m, lw); } }
+      // the pose between the two frames either side of now, so slow motion glides instead of stepping
+      let i0 = 0; while (i0 + 1 < frames.length && frames[i0 + 1].t <= at) i0++;
+      const i1 = Math.min(frames.length - 1, i0 + 1), f = i1 > i0 ? Math.max(0, Math.min(1, (at - frames[i0].t) / (frames[i1].t - frames[i0].t))) : 0;
+      const pose = frames[i0].k.map((p, j) => { const q = frames[i1].k[j]; return p && q ? [p[0] + (q[0] - p[0]) * f, p[1] + (q[1] - p[1]) * f, Math.min(p[2] ?? 1, q[2] ?? 1)] as Pt : p || q; });
+      // the hitting hand's path over the last third of a second, fading out behind it
+      if (res?.ok && (res.skill === "attack" || res.skill === "serve")) {
+        const wj = res.hand === "L" ? 15 : 16, hi = HI(); x.save(); x.lineCap = "round";
+        let prev: Pt | null = null;
+        for (let j = Math.max(0, i0 - 24); j <= i0; j++) { const w = frames[j].k[wj], age = (at - frames[j].t) / 0.35; if (!w || age > 1) { prev = w; continue; }
+          if (prev) { x.globalAlpha = Math.max(0, 1 - age) * 0.9; x.strokeStyle = hi; x.lineWidth = lw * (0.4 + 1.6 * (1 - age)); x.beginPath(); x.moveTo(prev[0], prev[1]); x.lineTo(w[0], w[1]); x.stroke(); }
+          prev = w; }
+        x.restore();
+      }
+      if (res?.ok && res.view === "front") drawKnees(x, pose, lw);
+      skel(pose, true); for (const m of res?.marks || []) if (Math.abs(m.i - i) <= 1 && !(res?.view === "front" && (m.pts[1] === 25 || m.pts[1] === 26))) drawAngle(x, frames[m.i].k, m, lw); } }
     if (mframes) { const i = near(mframes, at); if (i >= 0) { const me = track?.[i]; for (const k of mframes[i].poses) skel(k, k === me); } }
     // corner and player taps
     x.font = `700 ${14 * dpr / k}px sans-serif`;
@@ -234,7 +250,10 @@ function JointCharts({ res, t, onSeek }: { res: Analysis; t: number; onSeek: (t:
       <figcaption><b>{title}</b>{lines.map((l) => <span key={l.name} className="jc-key"><i style={{ background: l.color }} />{l.name} <b>{l.v[i] != null ? l.fmt(l.v[i]!) : "—"}</b></span>)}</figcaption>
       <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`${title} through the rep`} onClick={(e) => { const r = (e.currentTarget as SVGSVGElement).getBoundingClientRect(), x = ((e.clientX - r.left) / r.width) * W; onSeek(t0 + ((x - P.l) / (W - P.l - P.r)) * (t1 - t0)); }}>
         {ticks.map((y, k) => <g key={k}><line x1={P.l} x2={W - P.r} y1={Y(y)} y2={Y(y)} className="jc-grid" /><text x={P.l - 6} y={Y(y) + 4} className="jc-ax" textAnchor="end">{unit === "°" ? Math.round(y) + "°" : (y * 3.281).toFixed(1) + "′"}</text></g>)}
-        {(() => { const last = [-1e9, -1e9]; return res.phases.map((p) => { const x = X(p.t), row = x - last[0] >= 74 ? 0 : x - last[1] >= 74 ? 1 : -1; if (row >= 0) last[row] = x;
+        {(() => { // labels go on in order of importance, two rows, and one that would overlap is left as a bare tick
+          const rank = ["contact", "takeoff", "landing", "plant", "load", "peak", "draw", "snap"], rows: number[][] = [[], []], rowOf = new Map<string, number>();
+          for (const p of [...res.phases].sort((a, b) => (rank.indexOf(a.id) + 99) % 99 - (rank.indexOf(b.id) + 99) % 99)) { const x = X(p.t), r = rows.findIndex((xs) => xs.every((o) => Math.abs(o - x) >= 74)); rowOf.set(p.id, r); if (r >= 0) rows[r].push(x); }
+          return res.phases.map((p) => { const x = X(p.t), row = rowOf.get(p.id) ?? -1;
           return <g key={p.id}><line x1={x} x2={x} y1={P.t} y2={H - P.b} className="jc-phase" />{row >= 0 && <text x={x + 3} y={row ? P.t + 10 : H - 6} className="jc-ax">{p.label}</text>}</g>; }); })()}
         {lines.map((l) => <path key={l.name} d={path(l.v)} fill="none" stroke={l.color} strokeWidth={2} strokeLinejoin="round" />)}
         <line x1={X(t)} x2={X(t)} y1={P.t - 4} y2={H - P.b} className="jc-now" />
@@ -289,6 +308,25 @@ function drawSkeleton(x: CanvasRenderingContext2D, pts: (Pt | null)[], main: boo
   x.shadowBlur = 0;
   if (main) for (const j of [0, 11, 12, 13, 14, 15, 16, 23, 24, 25, 26, 27, 28]) { const p = pts[j]; if (!p || (p[2] ?? 1) < 0.3) continue; x.fillStyle = "#fff"; x.beginPath(); x.arc(p[0], p[1], lw * 0.9, 0, 7); x.fill(); }
 }
+/** Front view: each leg's hip-knee-ankle line, red with the angle when the knee caves inside it. */
+function drawKnees(x: CanvasRenderingContext2D, k: (Pt | null)[], lw: number) {
+  const hipMid = k[23] && k[24] ? (k[23][0] + k[24][0]) / 2 : null; if (hipMid == null) return;
+  for (const [h, kn, a] of [[23, 25, 27], [24, 26, 28]]) {
+    const H = k[h], K = k[kn], A = k[a]; if (!H || !K || !A) continue;
+    const v1 = [H[0] - K[0], H[1] - K[1]], v2 = [A[0] - K[0], A[1] - K[1]], c = (v1[0] * v2[0] + v1[1] * v2[1]) / (Math.hypot(v1[0], v1[1]) * Math.hypot(v2[0], v2[1]) || 1);
+    const bend = 180 - (Math.acos(Math.max(-1, Math.min(1, c))) * 180) / Math.PI, f = (K[1] - H[1]) / ((A[1] - H[1]) || 1), lineX = H[0] + (A[0] - H[0]) * f;
+    const caving = Math.abs(K[0] - hipMid) < Math.abs(lineX - hipMid) && bend > 8;
+    x.save(); x.setLineDash([lw * 1.5, lw * 1.2]); x.strokeStyle = caving ? "rgba(255,90,95,.95)" : "rgba(52,211,153,.6)"; x.lineWidth = lw * 0.7;
+    x.beginPath(); x.moveTo(H[0], H[1]); x.lineTo(A[0], A[1]); x.stroke(); x.setLineDash([]);
+    if (caving) {
+      x.lineWidth = lw * 1.6; x.beginPath(); x.moveTo(H[0], H[1]); x.lineTo(K[0], K[1]); x.lineTo(A[0], A[1]); x.stroke();
+      x.font = `800 ${lw * 5}px Archivo, sans-serif`; x.textAlign = K[0] < hipMid ? "right" : "left"; x.textBaseline = "middle";
+      const out = K[0] < hipMid ? -1 : 1, tx = Math.max(K[0] * out, lineX * out, H[0] * out, A[0] * out) * out + out * lw * 5; x.lineWidth = lw * 1.2; x.strokeStyle = "#0A111D"; x.strokeText(`Knee in ${Math.round(bend)}°`, tx, K[1]); x.fillStyle = "#FF8A8D"; x.fillText(`Knee in ${Math.round(bend)}°`, tx, K[1]);
+    }
+    x.restore();
+  }
+}
+
 /** The measured angle at a joint: an arc between the two bones and the number of degrees. */
 function drawAngle(x: CanvasRenderingContext2D, pts: (Pt | null)[], m: Mark, lw: number, color?: string) {
   const a = pts[m.pts[0]], b = pts[m.pts[1]], c = pts[m.pts[2]]; if (!a || !b || !c) return;
@@ -397,12 +435,12 @@ function ghostAt(res: Analysis, frames: PoseFrame[], i: number): (Pt | null)[] |
 }
 /** What each phase should look like, and which checks belong to it. */
 const GUIDE: { id: string; title: string; text: string; checks: string[] }[] = [
-  { id: "plant", title: "Approach and plant", text: "Start slow and finish fast. The second-to-last step is the longest; the heels plant out ahead of the hips, knees bend to about 100–130°, and both arms swing back low behind the hips: the bow being drawn.", checks: ["approach", "accel", "brake", "load", "arms-back"] },
-  { id: "takeoff", title: "Takeoff", text: "Both arms whip forward and up together as the ankles, knees and hips straighten all the way. The arm swing alone adds inches.", checks: ["extend", "arms-up"] },
-  { id: "draw", title: "Bow and arrow", text: "The hitting elbow pulls back behind the shoulder and up at ear level, hand by the ear and elbow bent about 90°. The off arm reaches up at the ball. Shoulders turn sideways to the net.", checks: ["bow", "draw", "ear", "lead-arm"] },
-  { id: "contact", title: "High contact", text: "The elbow leads and the forearm whips through. Contact at full reach, a little in front of the hitting shoulder, at the very top of the jump, as the off arm pulls down.", checks: ["whip", "reach", "high", "in-front", "top"] },
+  { id: "plant", title: "Approach and plant", text: "Start slow and finish fast. The second-to-last step is the longest; the heels plant out ahead of the hips, knees bend to about 100–130°, and both arms swing back low behind the hips: the bow being drawn.", checks: ["approach", "accel", "brake", "load", "arms-back", "valgus-plant"] },
+  { id: "takeoff", title: "Takeoff", text: "Both arms whip forward and up together as the ankles, knees and hips straighten all the way. The arm swing alone adds inches.", checks: ["propel", "extend", "arms-up", "leg-drive"] },
+  { id: "draw", title: "Bow and arrow", text: "The hitting elbow pulls back behind the shoulder and up at ear level, hand by the ear and elbow bent about 90°. The off arm reaches up at the ball. Shoulders turn sideways to the net.", checks: ["bow", "draw", "ear", "lead-arm", "separation"] },
+  { id: "contact", title: "High contact", text: "The elbow leads and the forearm whips through. Contact at full reach, a little in front of the hitting shoulder, at the very top of the jump, as the off arm pulls down.", checks: ["whip", "arm-whip", "reach", "high", "arm-up", "in-front", "top", "trunk-snap"] },
   { id: "snap", title: "Snap and follow-through", text: "The wrist snaps over the top of the ball for topspin, and the arm keeps going down and across the body to the opposite hip.", checks: ["snap", "follow"] },
-  { id: "landing", title: "Landing", text: "Both feet at once, near where she took off, hips back and knees bending to soak it up.", checks: ["land-knee", "two-feet", "valgus", "drift"] },
+  { id: "landing", title: "Landing", text: "Toes first on both feet at once, knees and hips already bent and the chest a little forward, then sinking deep to soak it up. From the front: knees straight over the feet, never caving in, trunk centered, feet about shoulder width. These are the checks of the Landing Error Scoring System, the standard ACL-risk screen.", checks: ["landing-screen", "two-feet", "ic-knee", "ic-hip", "ic-trunk", "toe-heel", "knee-disp", "trunk-disp", "land-knee", "valgus-ic", "valgus", "sep", "lat-trunk", "stance", "asym", "drift"] },
 ];
 
 const STATUS: Record<string, string> = { good: "Good", ok: "Close", work: "Work on it", info: "" };

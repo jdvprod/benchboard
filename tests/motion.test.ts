@@ -169,3 +169,23 @@ test("exports: spreadsheet, OpenSim TRC and MOT with one row per frame", () => {
   const row = t.find((l) => l.startsWith("1\t"))!.split("\t"); assert.equal(row.length, 2 + 19 * 3);
   assert.match(mot(a), /inDegrees=yes\nendheader\ntime\tknee_angle/);
 });
+
+import { synthFrontLanding } from "../src/motion/synth";
+test("landing screen from the side: a stiff, straight-legged, flat landing is flagged; the model's isn't", () => {
+  const st = (a: any, id: string) => a.metrics.find((m: any) => m.id === id)?.status;
+  const good = analyze(synthAttack({ fps: 60 }), "attack"), stiff = analyze(synthAttack({ fps: 60, flaw: "stiff-landing" }), "attack");
+  assert.equal(good.view, "side");
+  for (const id of ["ic-knee", "ic-hip", "toe-heel", "knee-disp", "landing-screen"]) assert.equal(st(good, id), "good", id);
+  for (const id of ["ic-knee", "knee-disp"]) assert.equal(st(stiff, id), "work", id);
+  assert.notEqual(st(stiff, "toe-heel"), "good"); assert.notEqual(st(stiff, "landing-screen"), "good");
+});
+test("landing screen from the front: knees caving in, a narrow stance and leaning are each caught", () => {
+  const st = (o: any, id: string) => analyze(synthFrontLanding(o), "block").metrics.find((m) => m.id === id)?.status;
+  const a = analyze(synthFrontLanding(), "block");
+  assert.equal(a.view, "front"); assert.equal(a.viewAuto, true);
+  for (const id of ["valgus", "stance", "lat-trunk", "asym"]) assert.equal(st({}, id), "good", id);
+  assert.equal(st({ valgus: true }, "valgus"), "work");
+  assert.equal(st({ stance: "narrow" }, "stance"), "work");
+  assert.notEqual(st({ lean: true }, "lat-trunk"), "good");
+  assert.ok(!a.metrics.some((m) => m.id === "ic-knee"), "side-only checks wait for a side view");
+});

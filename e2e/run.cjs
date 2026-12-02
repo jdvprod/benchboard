@@ -1926,6 +1926,13 @@ const scenarios = {
     ok("motion: the rep is saved to her history", /Attack/.test(await p.locator(".card", { hasText: "Maya's reps" }).innerText()));
     await p.getByRole("button", { name: "Pass", exact: true }).click(); await p.waitForTimeout(200);
     ok("motion: switching the skill re-reads the same rep", (await p.locator(".mo-results, .banner.warn").count()) >= 1);
+    // a landing filmed from the front: the view is read from the body, knees caving in are caught, side-only checks wait
+    await p.getByRole("button", { name: "Sample landing, from the front" }).click(); await p.getByRole("button", { name: "Analyze the rep" }).click();
+    await p.locator(".mo-results").waitFor({ timeout: 20000 });
+    { const t = await p.locator(".mo-results").innerText();
+      ok("motion: reads a front-on camera by itself", /front view/i.test(await p.locator(".mo-viewnote").innerText()));
+      ok("motion: knees caving in on the landing are flagged", /Knees stay out as she sinks\s*Work on it\s*Caving in/.test(t), t.slice(0, 300));
+      ok("motion: a landing screen sums up the checks", /Landing screen/.test(t) && !/Knee bend before the jump/.test(t)); }
     // movement: tap the four corners, then the player
     await p.getByRole("button", { name: "Movement", exact: true }).click();
     await p.getByRole("button", { name: "Try a sample rep" }).click(); await p.getByRole("button", { name: "Find the players" }).click();

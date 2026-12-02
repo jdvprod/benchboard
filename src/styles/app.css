@@ -1520,3 +1520,4 @@ h3{font-stretch:105%}
 .mo-export{gap:6px;flex-wrap:wrap}
 .mo-quality{margin:0;padding:10px 14px;border-radius:8px;border:1px solid var(--line);background:var(--surface);font-size:14px;border-left:4px solid var(--muted)}
 .mo-quality.good{border-left-color:#34D399}.mo-quality.ok{border-left-color:#FFC23D}.mo-quality.work{border-left-color:#FF5A5F}
+.mo-viewnote{display:block;margin-top:6px}

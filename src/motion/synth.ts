@@ -20,12 +20,13 @@ function arm(s: [number, number], a1: number, a2: number, dir: number): [[number
   return [e, [e[0] + FORE * Math.cos(a2) * dir, e[1] + FORE * Math.sin(a2)]];
 }
 
-interface Key { hx: number; hy: number; feetY: number; stride: number; r: [number, number]; l: [number, number]; /** feet ahead of the hips, in body heights */ fa?: number; /** hitting wrist bend */ rh?: number }
+interface Key { hx: number; hy: number; feetY: number; stride: number; r: [number, number]; l: [number, number]; /** feet ahead of the hips, in body heights */ fa?: number; /** hitting wrist bend */ rh?: number; /** trunk lean, degrees forward */ tr?: number; /** toes pointed down, in body heights */ toe?: number }
 function pose(k: Key, dir: number): (Pt | null)[] {
   const out: (Pt | null)[] = Array.from({ length: 33 }, () => null);
-  const h: [number, number] = [k.hx, k.hy], sh: [number, number] = [k.hx + 0.03 * B * dir, k.hy - 0.29 * B];
+  const tr = ((k.tr ?? 6) * Math.PI) / 180;
+  const h: [number, number] = [k.hx, k.hy], sh: [number, number] = [k.hx + Math.sin(tr) * 0.29 * B * dir, k.hy - Math.cos(tr) * 0.29 * B];
   const P = (i: number, p: [number, number]) => { out[i] = [p[0], p[1], 0.95]; };
-  P(0, [k.hx + 0.07 * B * dir, k.hy - 0.38 * B]);
+  P(0, [k.hx + (Math.sin(tr) * 0.38 + 0.03) * B * dir, k.hy - Math.cos(tr) * 0.38 * B]);
   P(11, sh); P(12, [sh[0] + 2, sh[1]]); P(23, h); P(24, [h[0] + 2, h[1]]);
   const [le, lw] = arm(sh, k.l[0], k.l[1], dir), [re, rw] = arm([sh[0] + 2, sh[1]], k.r[0], k.r[1], dir);
   P(13, le); P(15, lw); P(14, re); P(16, rw);
@@ -34,7 +35,8 @@ function pose(k: Key, dir: number): (Pt | null)[] {
   P(19, hand(le, lw, 0)); P(20, hand(re, rw, k.rh || 0));
   for (const [s, an, kn, he, to] of [[-1, 27, 25, 29, 31], [1, 28, 26, 30, 32]] as const) {
     const a: [number, number] = [k.hx + (s * k.stride + (k.fa || 0) * B) * dir, k.feetY - 0.03 * B], kk = knee(h, a, dir);
-    P(kn, kk); P(an, a); P(he, [a[0] - 0.04 * B * dir, a[1] + 0.02 * B]); P(to, [a[0] + 0.06 * B * dir, a[1] + 0.03 * B]);
+    const td = k.toe || 0;
+    P(kn, kk); P(an, a); P(he, [a[0] - 0.04 * B * dir, a[1] + 0.02 * B - td * 0.5]); P(to, [a[0] + 0.06 * B * dir, a[1] + 0.03 * B + td]);
   }
   return out;
 }
@@ -54,17 +56,17 @@ function keyed(keys: number[][], t: number): number[] {
  * swung back low, both arms whip up as the legs straighten, the hitting elbow draws back high (bow and arrow) while
  * the off arm reaches for the ball, the elbow leads, contact at full reach in front at the top of the jump, the wrist
  * snaps over the ball, the arm follows through down, and she lands soft on both feet near where she took off. */
-export type Flaw = "no-arms-back" | "low-elbow" | "straight-arm" | "circular" | "no-snap" | "hand-first";
+export type Flaw = "no-arms-back" | "low-elbow" | "straight-arm" | "circular" | "no-snap" | "hand-first" | "stiff-landing";
 export function synthAttack(opt: { fps?: number; flight?: number; speed?: number; dir?: 1 | -1; flaw?: Flaw | Flaw[] } = {}): PoseFrame[] {
   const fps = opt.fps || 60, flight = opt.flight ?? 0.6, speed = opt.speed ?? 3.6, dir = opt.dir ?? 1, mpp = 1.7 / B;
   const tPlant = 1.0, tTake = tPlant + 0.16, tLand = tTake + flight, tEnd = tLand + 0.6, vx = speed / mpp;
   const v0 = (9.81 * flight) / 2 / mpp, g = 9.81 / mpp, F = (f: number) => tTake + f * flight, tC = F(0.5);
   // hitting arm: [t, upper arm, forearm, wrist bend] in radians (0 forward, -π/2 up, π/2 down, ±π back)
-  const R: number[][] = [[0, 1.42, 1.47, 0], [tPlant - 0.4, 1.42, 1.47, 0], [tPlant - 0.03, Math.PI - 0.35, Math.PI - 0.25, 0], [tTake, -1.25, -1.35, 0],
+  const R: number[][] = [[0, 1.42, 1.47, 0], [tPlant - 0.4, 1.42, 1.47, 0], [tPlant + 0.04, Math.PI - 0.35, Math.PI - 0.25, 0], [tTake, -1.25, -1.35, 0],
     [F(0.3), -Math.PI + 0.35, -1.25, 0.2], [F(0.43), -2.0, -2.7, -0.3], [tC, -1.42, -1.38, 0], [tC + 0.07, -1.05, -0.75, 1.1], [tC + 0.3, 0.9, 1.25, 0.6], [tLand + 0.3, 1.42, 1.47, 0]];
   const fls = ([] as (Flaw | undefined)[]).concat(opt.flaw);
   for (const fl of fls) {
-  if (fl === "no-arms-back") { R[2] = [tPlant - 0.03, 1.3, 1.4, 0]; }
+  if (fl === "no-arms-back") { R[2] = [tPlant + 0.04, 1.3, 1.4, 0]; }
   if (fl === "low-elbow") { R[4] = [F(0.3), -Math.PI - 0.45, -1.6, 0.2]; }
   if (fl === "straight-arm") { R[4] = [F(0.3), -Math.PI + 0.3, -Math.PI + 0.3, 0]; R[5] = [F(0.43), -2.2, -2.2, 0]; }
   if (fl === "circular") { R[3] = [tTake, 1.2, 1.3, 0]; R[4] = [F(0.25), Math.PI - 0.2, 2.2, 0]; R[5] = [F(0.42), Math.PI + 1.2, Math.PI + 0.4, 0]; R[6] = [tC, Math.PI * 2 - 1.42, Math.PI * 2 - 1.38, 0]; }
@@ -72,25 +74,29 @@ export function synthAttack(opt: { fps?: number; flight?: number; speed?: number
   if (fl === "hand-first") { R[5] = [F(0.43), -2.9, -1.3, 0]; }
   }
   const fl = fls.includes("no-arms-back") ? "no-arms-back" : undefined;
-  const Lk = [[0, 1.42, 1.47], [tPlant - 0.4, 1.42, 1.47], fl === "no-arms-back" ? [tPlant - 0.03, 1.3, 1.4] : [tPlant - 0.03, Math.PI - 0.35, Math.PI - 0.25], [tTake, -1.25, -1.35], [F(0.3), -1.35, -1.45], [tC - 0.06, -1.3, -1.4], [tC, 0.3, 0.7], [tC + 0.3, 1.42, 1.47]];
+  const Lk = [[0, 1.42, 1.47], [tPlant - 0.4, 1.42, 1.47], fl === "no-arms-back" ? [tPlant + 0.04, 1.3, 1.4] : [tPlant + 0.04, Math.PI - 0.35, Math.PI - 0.25], [tTake, -1.25, -1.35], [F(0.3), -1.35, -1.45], [tC - 0.06, -1.3, -1.4], [tC, 0.3, 0.7], [tC + 0.3, 1.42, 1.47]];
+  // trunk: leaning into the run, upright off the floor, arched back on the draw, folding forward through contact
+  const TR = [[0, 10], [tPlant, 16], [tTake, 4], [F(0.3), -10], [tC, 4], [tC + 0.1, 18], [tLand, 16], [tLand + 0.3, 30]];
   const out: PoseFrame[] = [];
   let x = 200;
   for (let i = 0; i * (1 / fps) <= tEnd; i++) {
-    const t = i / fps, dt = 1 / fps, [ru, rf, rh] = keyed(R, t), [lu, lf] = keyed(Lk, t);
+    const t = i / fps, dt = 1 / fps, [ru, rf, rh] = keyed(R, t), [lu, lf] = keyed(Lk, t), [tr] = keyed(TR, t);
     let k: Key;
     if (t < tPlant) {
       const f = t / tPlant; x += dir * vx * dt * (0.6 + 0.6 * f); // speeding up into the plant
       const fa = 0.18 * ease(Math.max(0, (f - 0.75) / 0.25)); // heels reach out ahead of the hips on the last step
-      k = { hx: x, hy: STAND + 0.1 * B * ease(f), feetY: GROUND, stride: 0.12 * B * Math.sin(t * 9) * (1 - fa * 5), fa, r: [ru, rf], l: [lu, lf], rh };
+      k = { hx: x, hy: STAND + 0.1 * B * ease(f), feetY: GROUND, stride: 0.12 * B * Math.sin(t * 9) * (1 - fa * 5), fa, r: [ru, rf], l: [lu, lf], rh, tr };
     } else if (t < tTake) {
       const f = (t - tPlant) / (tTake - tPlant); x += dir * vx * dt * 0.3;
-      k = { hx: x, hy: lerp(STAND + 0.15 * B, STAND - 0.02 * B, ease(f)), feetY: GROUND, stride: 0.06 * B, fa: lerp(0.18, 0, ease(f)), r: [ru, rf], l: [lu, lf], rh };
+      k = { hx: x, hy: lerp(STAND + 0.15 * B, STAND - 0.02 * B, ease(f)), feetY: GROUND, stride: 0.06 * B, fa: lerp(0.18, 0, ease(f)), r: [ru, rf], l: [lu, lf], rh, tr };
     } else if (t < tLand) {
-      const s = t - tTake, rise = v0 * s - (g * s * s) / 2; x += dir * vx * dt * 0.15;
-      k = { hx: x, hy: STAND - 0.02 * B - rise, feetY: GROUND - rise - 0.01 * B, stride: 0.04 * B, r: [ru, rf], l: [lu, lf], rh };
+      const s = t - tTake, rise = v0 * s - (g * s * s) / 2, ff = s / flight; x += dir * vx * dt * 0.15;
+      const reach = fls.includes("stiff-landing") ? 0 : ease(Math.max(0, (ff - 0.65) / 0.35)); // reaching for the floor: knees and hips bend, toes point
+      k = { hx: x, hy: STAND - 0.02 * B - rise + reach * 0.1 * B, feetY: GROUND - rise - 0.01 * B, stride: 0.04 * B, r: [ru, rf], l: [lu, lf], rh, tr, toe: reach * 0.03 * B };
     } else {
       const f = Math.min(1, (t - tLand) / 0.25);
-      k = { hx: x, hy: STAND + 0.2 * B * Math.sin(Math.min(1, f) * Math.PI / 2) * (t - tLand < 0.45 ? 1 : 0.6), feetY: GROUND, stride: 0.1 * B, r: [ru, rf], l: [lu, lf], rh };
+      const stiff = fls.includes("stiff-landing");
+      k = { hx: x, hy: stiff ? STAND - 0.02 * B + 0.03 * B * f : STAND + 0.08 * B + 0.19 * B * Math.sin(Math.min(1, f) * Math.PI / 2) * (t - tLand < 0.45 ? 1 : 0.6), feetY: GROUND, stride: 0.1 * B, r: [ru, rf], l: [lu, lf], rh, tr: stiff ? 0 : tr, toe: stiff ? 0 : Math.max(0, 1 - f * 3) * 0.03 * B };
     }
     out.push({ t, k: pose(k, dir) });
   }
@@ -106,6 +112,32 @@ export function synthPass(opt: { fps?: number; tall?: boolean } = {}): PoseFrame
     const f = Math.min(1, Math.max(0, (t - 0.8) / 0.4)), low = opt.tall ? 0.02 : 0.11;
     const arms: [number, number] = [lerp(DOWN[0], 0.85, f), lerp(DOWN[1], 0.85, f)];
     out.push({ t, k: pose({ hx: x, hy: STAND + low * B, feetY: GROUND, stride: 0.14 * B, r: arms, l: arms }, 1) });
+  }
+  return out;
+}
+
+/** A jump landing filmed from the front, for the knee and trunk checks: she drops in from the air, lands, and sinks
+ * into the landing. Flaws: knees caving in, a narrow or wide stance, the trunk leaning to one side, a stiff landing. */
+export function synthFrontLanding(opt: { fps?: number; valgus?: boolean; stance?: "narrow" | "wide"; lean?: boolean; stiff?: boolean } = {}): PoseFrame[] {
+  const fps = opt.fps || 60, out: PoseFrame[] = [], cx = 800, tUp = 0.25, tLand = 0.75, sw = 0.12 * B;
+  const foot = opt.stance === "narrow" ? 0.05 * B : opt.stance === "wide" ? 0.2 * B : 0.11 * B;
+  for (let i = 0; i * (1 / fps) <= 1.4; i++) {
+    const t = i / fps, k: (Pt | null)[] = Array.from({ length: 33 }, () => null);
+    const air = t >= tUp && t < tLand, s = t < tLand ? 0 : Math.min(1, (t - tLand) / 0.3), sink = ease(s) * (opt.stiff ? 0.03 : 0.16) * B;
+    const f = (t - tUp) / (tLand - tUp), lift = air ? 4 * 0.25 * B * f * (1 - f) : 0, hy = STAND - lift + sink, ay = GROUND - 0.03 * B - lift;
+    const lean = opt.lean ? 0.07 * B * (t < tLand ? 0.3 : 1) : 0;
+    const P = (j: number, x: number, y: number) => { k[j] = [x, y, 0.95]; };
+    P(0, cx + lean * 1.2, hy - 0.38 * B); P(11, cx - sw + lean, hy - 0.29 * B); P(12, cx + sw + lean, hy - 0.29 * B);
+    // a blocker: hands up at the shoulders before the jump, pressed over the head in the air, down to the hips after
+    const up = t < tUp ? 0.5 : air ? 1 : Math.max(0, 1 - s * 1.4), ey = hy - 0.14 * B - up * 0.3 * B, wy = hy - up * 0.62 * B;
+    P(13, cx - sw - 0.03 * B + lean, ey); P(14, cx + sw + 0.03 * B + lean, ey); P(15, cx - sw + lean, wy); P(16, cx + sw + lean, wy);
+    for (const side of [-1, 1]) {
+      const hx = cx + side * 0.09 * B, ax = cx + side * foot, kxStraight = (hx + ax) / 2, cave = opt.valgus ? ease(s) * 0.045 * B : 0;
+      const ky = (hy + ay) / 2 - sink * 0.2;
+      P(side < 0 ? 23 : 24, hx, hy); P(side < 0 ? 25 : 26, kxStraight - side * cave, ky); P(side < 0 ? 27 : 28, ax, ay);
+      P(side < 0 ? 29 : 30, ax, ay + 0.02 * B); P(side < 0 ? 31 : 32, ax + side * 0.02 * B, ay + 0.03 * B);
+    }
+    out.push({ t, k });
   }
   return out;
 }
