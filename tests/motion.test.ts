@@ -249,3 +249,18 @@ test("approach footwork: four touchdowns, the long second-to-last step measured,
   const s = analyze(synthAttack({ fps: 60, flaw: "short-step" }), "attack", { heightM: 1.7 });
   assert.equal(m(s, "orient-step").status, "work", m(s, "orient-step").text);
 });
+
+import { trackBall, ballStats } from "../src/motion/ball";
+import { synthServe, synthBall, SERVE_CONTACT } from "../src/motion/synth";
+test("the ball: followed through a serve and a spike; speed, launch angle and toss against known answers", async () => {
+  for (const [kind, fr, speed, angle] of [["serve", synthServe({ fps: 60 }), 15, 6], ["spike", synthAttack({ fps: 60 }), 17, -18]] as const) {
+    const balls = synthBall(fr, kind === "serve" ? { kind, contactT: SERVE_CONTACT, h: 5000 } : { kind, h: 5000 });
+    const det = async (t: number, roi: [number, number, number, number]) => { const i = fr.findIndex((f) => f.t >= t - 1e-6), b = balls[i]; return b && b[0] >= roi[0] && b[0] <= roi[0] + roi[2] && b[1] >= roi[1] && b[1] <= roi[1] + roi[3] ? [[b[0], b[1], b[2], 0.8] as [number, number, number, number]] : []; };
+    const res = analyze(fr, kind === "serve" ? "serve" : "attack", { heightM: 1.7 });
+    const st = ballStats(await trackBall(fr, det, { heightM: 1.7, w: 3200, h: 5000 }), fr, res, false);
+    assert.ok(st.speed != null && Math.abs(st.speed - speed) < 1, `${kind} speed ${st.speed}`);
+    assert.ok(st.angle != null && Math.abs(st.angle - angle) < 2.5, `${kind} angle ${st.angle}`);
+    assert.ok(st.scaleFromBall);
+    if (kind === "serve") assert.ok(st.toss != null && Math.abs(st.toss - 0.45) < 0.06, `toss ${st.toss}`);
+  }
+});

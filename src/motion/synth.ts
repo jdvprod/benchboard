@@ -207,3 +207,50 @@ export function synthJumps(opt: { kind: "cmj" | "drop" | "tuck"; oneLeg?: "l" | 
   }
   return out;
 }
+
+/** A standing float serve from the side: a step forward, the toss hand lifts and releases, the hitting elbow draws
+ * back high, contact at full reach a little in front, then follow-through. `contactT` is when the hand meets the ball. */
+export function synthServe(opt: { fps?: number } = {}): PoseFrame[] {
+  const fps = opt.fps || 60, dir = 1, out: PoseFrame[] = [], tC = 1.15, end = 2.0;
+  // hitting arm and toss arm: [t, upper arm, forearm] (0 forward, -π/2 up, π/2 down, ±π back)
+  const R = [[0, 1.42, 1.47], [0.5, 1.3, 1.0], [0.9, -2.55, -1.0], [tC - 0.05, -1.55, -1.5], [tC, -1.38, -1.36], [tC + 0.15, -0.3, 0.1], [end, 1.3, 1.4]];
+  const Lk = [[0, 0.9, 0.2], [0.45, 0.6, -0.2], [0.72, -1.5, -1.55], [0.95, -1.45, -1.45], [1.3, 1.2, 1.3], [end, 1.42, 1.47]];
+  const H = (t: number) => 600 + dir * 0.28 / (1.7 / B) * ease(Math.min(1, Math.max(0, (t - 0.3) / 0.9)));
+  for (let i = 0; i * (1 / fps) <= end; i++) {
+    const t = i / fps, [ru, rf] = keyed(R, t), [lu, lf] = keyed(Lk, t);
+    // the left foot steps forward 0.3–0.6 s; the right stays put
+    const step = ease(Math.min(1, Math.max(0, (t - 0.3) / 0.3))), lift = Math.sin(Math.PI * step) * 0.04 * B;
+    const k: Key = { hx: H(t), hy: STAND + 0.02 * B, feetY: GROUND, stride: 0, r: [ru, rf], l: [lu, lf], tr: 8, fx: [600 + dir * (0.05 + 0.3 * step) * B, 600 - dir * 0.1 * B], fy: [lift, 0] };
+    out.push({ t, k: pose(k, dir) });
+  }
+  return out;
+}
+export const SERVE_CONTACT = 1.15;
+
+/** The ball for a synthetic rep, frame by frame: [x, y, radius] in pixels or null when it's out of the picture.
+ *  serve: held in the toss hand, released, a low toss peaking `toss` m above contact, hit at `speed` m/s, `angle`° up.
+ *  spike: a set arcing in from behind the hitter, met at the hand at contact, driven down at `speed`, `angle`°. */
+export function synthBall(fr: PoseFrame[], opt: { kind: "serve" | "spike"; contactT?: number; speed?: number; angle?: number; toss?: number; w?: number; h?: number; dir?: number }): ([number, number, number] | null)[] {
+  const PXM = B / 1.7, g = 9.81 * PXM, r = 0.105 * PXM, dir = opt.dir ?? 1, W = opt.w ?? 3200, Hh = opt.h ?? 1100;
+  // contact: given, or when the hitting hand is highest
+  let ci = 0; if (opt.contactT != null) { while (ci + 1 < fr.length && fr[ci + 1].t <= opt.contactT + 1e-6) ci++; } else fr.forEach((f, i) => { if (f.k[20] && fr[ci].k[20] && f.k[20]![1] < fr[ci].k[20]![1]) ci = i; });
+  const tc = fr[ci].t, hand = fr[ci].k[20]!, cp: [number, number] = [hand[0] + dir * 0.02 * B, hand[1] - r * 0.9];
+  const speed = (opt.speed ?? (opt.kind === "serve" ? 15 : 17)) * PXM, ang = ((opt.angle ?? (opt.kind === "serve" ? 6 : -18)) * Math.PI) / 180;
+  const vx = dir * speed * Math.cos(ang), vy = -speed * Math.sin(ang);
+  // before contact: a toss from the left hand, or a set from behind
+  const toss = (opt.toss ?? 0.45) * PXM, up = Math.sqrt(2 * g * toss), tPeak = tc - up / g; // falling `up` px/s... peak above contact
+  const tRel = opt.kind === "serve" ? 0.78 : tc - 1.1;
+  return fr.map((f) => {
+    const t = f.t;
+    let p: [number, number];
+    if (t >= tc) { const s = t - tc; p = [cp[0] + vx * s, cp[1] + vy * s + 0.5 * g * s * s]; }
+    else if (opt.kind === "serve") {
+      if (t < tRel) { const lh = f.k[19]; if (!lh) return null; p = [lh[0], lh[1] - r]; }
+      else { // from release to contact along one arc: through the peak `toss` above contact at tPeak
+        const s = t - tPeak; p = [cp[0], cp[1] - toss + 0.5 * g * s * s];
+        const rh = fr.find((q) => q.t >= tRel)!.k[19]!, f0 = Math.min(1, (t - tRel) / Math.max(0.05, tPeak - tRel)); p[0] = rh[0] + (cp[0] - rh[0]) * Math.min(1, f0 * 1.2);
+      }
+    } else { const s = t - tc, vin = [dir * 3 * PXM, 2.5 * PXM]; p = [cp[0] + vin[0] * s, cp[1] + vin[1] * s + 0.5 * g * s * s]; if (t < tRel) return null; }
+    return p[0] < -r || p[0] > W + r || p[1] < -r || p[1] > Hh + r ? null : [p[0], p[1], r];
+  });
+}

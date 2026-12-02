@@ -25,7 +25,7 @@ export interface PoseHit { poses: (Pt | null)[][]; worlds?: (W3 | null)[][] }
 export type Roi = [number, number, number, number];
 /** Something that can give the poses at a time: a real video with the model, or the test athlete.
  *  `roi` asks for one person inside a box (x, y, w, h in video pixels), enlarged first. */
-export interface PoseSource { duration: number; w: number; h: number; fps?: number; at(t: number, roi?: Roi): Promise<PoseHit>; close?(): void }
+export interface PoseSource { duration: number; w: number; h: number; fps?: number; at(t: number, roi?: Roi): Promise<PoseHit>; /** balls found inside a box: [x, y, radius, confidence] in video pixels */ ball?(t: number, roi: Roi): Promise<[number, number, number, number][]>; close?(): void }
 
 const models = new Map<string, Promise<any>>();
 let lastTs = 0;
@@ -40,6 +40,24 @@ async function landmarker(numPoses: number, q: Quality, tag = ""): Promise<any> 
     try { return await make("GPU"); } catch { return await make("CPU"); }
   })().catch((e) => { models.delete(key); throw e; }));
   return models.get(key)!;
+}
+
+/** The ball finder: MediaPipe's object detector (EfficientDet-Lite, trained on COCO, which has a "sports ball"
+ * class), run on a crop around where the ball should be, enlarged, since a ball is only a few pixels across in a
+ * wide shot. Loaded only when ball tracking is on. */
+const DETECTORS = ["efficientdet_lite2/float16/1/efficientdet_lite2.tflite", "efficientdet_lite2/float32/1/efficientdet_lite2.tflite", "efficientdet_lite0/float16/1/efficientdet_lite0.tflite", "efficientdet_lite0/int8/1/efficientdet_lite0.tflite"].map((f) => "https://storage.googleapis.com/mediapipe-models/object_detector/" + f);
+let detector: Promise<any> | null = null;
+function ballDetector(): Promise<any> {
+  if (!detector) detector = (async () => {
+    const vision: any = await import(/* @vite-ignore */ CDN + "/vision_bundle.mjs");
+    const files = await vision.FilesetResolver.forVisionTasks(`${CDN}/wasm`);
+    const make = (model: string, delegate: "GPU" | "CPU") => vision.ObjectDetector.createFromOptions(files, { baseOptions: { modelAssetPath: model, delegate }, runningMode: "IMAGE", scoreThreshold: 0.15, maxResults: 6, categoryAllowlist: ["sports ball"] });
+    // the most accurate model this device can load (448-pixel EfficientDet-Lite2), falling back to the smaller one
+    let last: unknown;
+    for (const model of DETECTORS) for (const d of ["GPU", "CPU"] as const) { try { return await make(model, d); } catch (e) { last = e; } }
+    throw last;
+  })().catch((e) => { detector = null; throw e; });
+  return detector;
 }
 
 const seek = (v: HTMLVideoElement, t: number) => new Promise<void>((res) => {
@@ -90,8 +108,17 @@ export async function videoSource(v: HTMLVideoElement, numPoses = 1, q: Quality 
   const crop = document.createElement("canvas"); crop.width = crop.height = 512;
   const cx = crop.getContext("2d")!;
   const worldsOf = (r: any): (W3 | null)[][] | undefined => r?.worldLandmarks?.map((ps: any[]) => ps.map((p) => [p.x, p.y, p.z] as W3));
+  const bcrop = document.createElement("canvas"); bcrop.width = bcrop.height = 448;
+  const bx = bcrop.getContext("2d")!;
   return {
     duration: v.duration, w: v.videoWidth, h: v.videoHeight, fps,
+    async ball(t, roi) {
+      const det = await ballDetector();
+      await seek(v, t);
+      bx.clearRect(0, 0, 448, 448); bx.drawImage(v, roi[0], roi[1], roi[2], roi[3], 0, 0, 448, 448);
+      const r = det.detect(bcrop), k = roi[2] / 448;
+      return (r?.detections || []).map((d: any) => { const bb = d.boundingBox; return [roi[0] + (bb.originX + bb.width / 2) * k, roi[1] + (bb.originY + bb.height / 2) * k, ((bb.width + bb.height) / 4) * k, d.categories?.[0]?.score ?? 0] as [number, number, number, number]; });
+    },
     async at(t, roi) {
       await seek(v, t);
       lastTs = Math.max(lastTs + 1, Math.round(t * 1000));
@@ -108,12 +135,22 @@ export async function videoSource(v: HTMLVideoElement, numPoses = 1, q: Quality 
 
 /** The synthetic athlete, for tests and for trying the lab without a video. */
 export async function testSource(kind: string, numPoses = 1): Promise<PoseSource> {
-  const { synthAttack, synthPass, synthFrontLanding, synthJumps } = await import("./synth");
+  const { synthAttack, synthPass, synthFrontLanding, synthJumps, synthServe, synthBall, SERVE_CONTACT } = await import("./synth");
   // the sample rep is a typical young hitter: no arm swing back, a low elbow on the draw, no wrist snap
-  const fr = kind === "hopL" || kind === "hopR" ? synthJumps({ kind: "cmj", fps: 60, oneLeg: kind === "hopL" ? "l" : "r", flight: kind === "hopL" ? 0.36 : 0.42 }) : kind === "tuck" ? synthJumps({ kind: "tuck", fps: 60, n: 10, valgus: true, lowTuck: true }) : kind === "drop" ? synthJumps({ kind: "drop", fps: 60, contact: 0.24 }) : kind === "front" ? synthFrontLanding({ fps: 30, valgus: true }) : kind === "pass" ? synthPass({ fps: 30 }) : kind === "model" ? synthAttack({ fps: 30, flight: 0.6 }) : synthAttack({ fps: 30, flight: 0.6, flaw: ["no-arms-back", "low-elbow", "no-snap"] });
+  const fr = kind === "serve" ? synthServe({ fps: 60 }) : kind === "hopL" || kind === "hopR" ? synthJumps({ kind: "cmj", fps: 60, oneLeg: kind === "hopL" ? "l" : "r", flight: kind === "hopL" ? 0.36 : 0.42 }) : kind === "tuck" ? synthJumps({ kind: "tuck", fps: 60, n: 10, valgus: true, lowTuck: true }) : kind === "drop" ? synthJumps({ kind: "drop", fps: 60, contact: 0.24 }) : kind === "front" ? synthFrontLanding({ fps: 30, valgus: true }) : kind === "pass" ? synthPass({ fps: 30 }) : kind === "model" ? synthAttack({ fps: 30, flight: 0.6 }) : synthAttack({ fps: 30, flight: 0.6, flaw: ["no-arms-back", "low-elbow", "no-snap"] });
+  // side-view hits and serves get headroom above, so the ball at the top of the reach stays in the picture
+  const top = ["attack", "model", "serve"].includes(kind) ? 160 : 0;
+  if (top) for (const f of fr) f.k = f.k.map((p) => (p ? [p[0], p[1] + top, p[2]] as Pt : null));
+  let balls: ([number, number, number] | null)[] | undefined;
   const shift = (k: (Pt | null)[], dx: number) => k.map((p) => (p ? [p[0] + dx, p[1], p[2]] as Pt : null));
   return {
-    duration: fr[fr.length - 1].t, w: ["front", "tuck", "drop", "hopL", "hopR"].includes(kind) ? 1600 : 3200, h: 1100, fps: ["tuck", "drop", "hopL", "hopR"].includes(kind) ? 60 : 30,
+    duration: fr[fr.length - 1].t, w: ["front", "tuck", "drop", "hopL", "hopR"].includes(kind) ? 1600 : 3200, h: 1100 + top, fps: ["tuck", "drop", "hopL", "hopR", "serve"].includes(kind) ? 60 : 30,
+    async ball(t, roi) {
+      balls ??= kind === "serve" ? synthBall(fr, { kind: "serve", contactT: SERVE_CONTACT, w: 3200, h: 1100 + top }) : kind === "attack" || kind === "model" ? synthBall(fr, { kind: "spike", w: 3200, h: 1100 + top }) : fr.map(() => null);
+      let i = 0; while (i + 1 < fr.length && fr[i + 1].t <= t + 1e-6) i++;
+      const b = balls[i];
+      return b && b[0] >= roi[0] && b[0] <= roi[0] + roi[2] && b[1] >= roi[1] && b[1] <= roi[1] + roi[3] ? [[b[0], b[1], b[2], 0.8]] : [];
+    },
     async at(t, roi) {
       let i = 0; while (i + 1 < fr.length && fr[i + 1].t <= t + 1e-6) i++;
       const k = fr[i].k;

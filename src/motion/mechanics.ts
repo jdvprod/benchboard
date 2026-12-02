@@ -32,6 +32,8 @@ export interface Analysis {
   com?: (Pt | null)[];
   /** the kinematic sequence: how fast each link turned through the swing (0–1 of its own peak), and when it peaked */
   seq?: { t: number[]; links: { name: string; v: number[]; peak: number }[] };
+  /** the ball, when it was followed: where it was each frame, the contact frame, speed (m/s), launch angle and toss (m) */
+  ball?: { track: ({ x: number; y: number; r: number; filled?: boolean } | null)[]; contact: number | null; speed: number | null; angle: number | null; toss: number | null };
   /** approach footwork: each touchdown (image x, the floor's y), and which one starts the long step */
   steps?: { t: number; x: number; y: number; sd: "l" | "r"; m?: number }[];
   /** jump tests: which test was read, and each jump in it */

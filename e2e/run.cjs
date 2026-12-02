@@ -1952,6 +1952,8 @@ const scenarios = {
     await p.locator(".mo-results").waitFor({ timeout: 20000 });
     { const t = await p.locator(".mo-results").innerText();
       ok("motion: approach footwork: steps counted and the long step measured", /Approach steps\s*4 steps/.test(t) && /Long second-to-last step\s*1\.\d\d m/.test(t), (t.match(/Approach steps[\s\S]{0,120}/) || [""])[0]); }
+    { const t = await p.locator(".mo-ball").innerText(); const mph = +(/(\d+)\s*mph/.exec(t) || [])[1];
+      ok("motion: the ball is followed: speed off the hand and launch angle", mph >= 35 && mph <= 41 && /\d+° down/.test(t), t.slice(0, 120)); }
     ok("motion: the kinematic sequence chart, trunk to hand", (await p.locator(".mo-seq .jc-key").count()) === 4 && /Kinematic sequence/.test(await p.locator(".mo-results").innerText()));
     ok("motion: the body's center of mass is drawn and charted", (await p.getByRole("button", { name: "Body center" }).getAttribute("aria-pressed")) === "true" && /Body center/.test(await p.locator(".jcs").innerText()));
     await p.getByRole("button", { name: "Slow", exact: true }).click();
@@ -1964,6 +1966,18 @@ const scenarios = {
       ok("motion: progress tracks jump height, latest against best", /Jump height/.test(t) && /Latest[\s\S]*Best[\s\S]*Since first/.test(t) && (await card.locator("svg.mo-trend circle").count()) >= 2, t.slice(0, 200));
       ok("motion: drop jumps and spikes are kept apart", /Drop jump/.test(t) || (await card.getByRole("button", { name: "Attack", exact: true }).count()) <= 1); }
     ok("motion: a printable report of the rep", (await p.getByRole("button", { name: "Print report" }).count()) === 1);
+    // the serve: the toss and the ball off the hand
+    await p.getByRole("button", { name: "Serve", exact: true }).click();
+    await p.getByRole("button", { name: "Sample serve, with the ball" }).click(); await p.getByRole("button", { name: "Analyze the rep" }).click();
+    await p.locator(".mo-results").waitFor({ timeout: 30000 });
+    { const t = await p.locator(".mo-ball").innerText(), mph = +(/(\d+)\s*mph/.exec(t) || [])[1], toss = +(/(\d+) cm/.exec(t) || [])[1];
+      ok("motion: a serve's ball speed, launch angle and toss height", mph >= 31 && mph <= 37 && /\d° up/.test(t) && toss >= 38 && toss <= 52, t.slice(0, 200)); }
+    await p.getByRole("button", { name: /Save to Maya/ }).click(); await p.waitForTimeout(200);
+    await p.getByRole("button", { name: "Sample serve, with the ball" }).click(); await p.getByRole("button", { name: "Analyze the rep" }).click(); await p.locator(".mo-results").waitFor({ timeout: 30000 });
+    await p.getByRole("button", { name: /Save to Maya/ }).click(); await p.waitForTimeout(200);
+    { const card = p.locator(".card", { hasText: "Maya's progress" }); await card.getByRole("button", { name: "Toss height", exact: true }).click();
+      ok("motion: toss consistency across saved serves", /Consistency\s*±\d+ cm/.test(await card.innerText())); }
+    await p.getByRole("button", { name: "Jump test", exact: true }).click();
     // limb symmetry: a left-leg and a right-leg jump saved, and the progress card compares them
     await p.getByRole("button", { name: "Sample tuck jumps" }).click();
     for (const side of ["left", "right"]) { await p.getByRole("button", { name: `Sample ${side}-leg jump` }).click(); await p.getByRole("button", { name: "Analyze the rep" }).click();

@@ -4,7 +4,8 @@
 import { ChangeEvent, PointerEvent as RPointerEvent, useEffect, useRef, useState } from "react";
 import { activePlayers, patch, player, playerName, todayISO, uid } from "../../data/store";
 import type { MotionRep } from "../../data/model";
-import { analyze, Analysis, BONES, centerOfMass, feetInches, heightMeters, inches, lengthMeters, Mark, PoseFrame, Pt, Skill, SKILLS, View } from "../../motion/mechanics";
+import { ballStats, trackBall } from "../../motion/ball";
+import { analyze, Analysis, BONES, centerOfMass, Metric, feetInches, heightMeters, inches, lengthMeters, Mark, PoseFrame, Pt, Skill, SKILLS, View } from "../../motion/mechanics";
 import { follow, homography, movement, MFrame, MoveStats } from "../../motion/movement";
 import { takeHandoff } from "../../motion/handoff";
 import { PoseSource, Quality, readPoses, testSource, videoSource } from "../../motion/pose";
@@ -15,8 +16,8 @@ import { Card, Kpi, Seg } from "../../ui/kit";
 
 type Mode = "technique" | "move" | "sensor";
 const TIPS: Record<Skill | "move", string> = {
-  attack: "From the side, level with the hitter, about 6 m away. Whole body in frame from the approach to the landing.",
-  serve: "From the side of the server, whole body in frame, from the toss to the follow-through.",
+  attack: "From the side, level with the hitter, about 6 m away. Whole body in frame from the approach to the landing, with room above her reach so the ball stays in the picture.",
+  serve: "From the side of the server, whole body in frame, from the toss to the follow-through. Leave room above and in front so the toss and the first meter of the ball's flight are in the picture.",
   block: "From the side or from behind the blocker's antenna. Feet in frame for the takeoff and landing.",
   set: "From the side of the setter, whole body in frame, from before the ball arrives until it leaves the hands.",
   pass: "From the side of the passer, whole body in frame, from the serve contact until the pass is away.",
@@ -45,11 +46,11 @@ export function MotionPage() {
   useEffect(() => () => drop(url), [url]);
   const pick = (e: ChangeEvent<HTMLInputElement>) => { const f = e.target.files?.[0]; e.target.value = ""; if (!f) return; drop(url); reset(); setDemo(false); const u = URL.createObjectURL(f); ownUrl.current = true; setUrl(u); };
   const [demoKind, setDemoKind] = useState("attack");
-  const FRONT = ["front", "tuck", "drop", "hopL", "hopR"];
-  const tryDemo = (kind = "attack") => { drop(url); setUrl(null); reset(); setDemo(true); setDemoKind(kind); setDims(FRONT.includes(kind) ? [1600, 1100] : [3200, 1100]); if (mode === "technique") setSkill(kind === "front" ? "block" : kind === "tuck" || kind === "drop" || kind.startsWith("hop") ? "jump" : skill === "pass" ? "pass" : "attack"); };
+  const FRONT = ["front", "tuck", "drop", "hopL", "hopR"], OWN = [...FRONT, "serve"];
+  const tryDemo = (kind = "attack") => { drop(url); setUrl(null); reset(); setDemo(true); setDemoKind(kind); setDims(FRONT.includes(kind) ? [1600, 1100] : mode === "move" ? [3200, 1100] : [3200, 1260]); if (mode === "technique") setSkill(kind === "front" ? "block" : kind === "serve" ? "serve" : kind === "tuck" || kind === "drop" || kind.startsWith("hop") ? "jump" : skill === "pass" ? "pass" : "attack"); };
 
-  const [quality, setQuality] = useState<Quality>("full");
-  const source = async (num: number): Promise<PoseSource> => (demo ? testSource(FRONT.includes(demoKind) ? demoKind : skill === "pass" && mode === "technique" ? "pass" : "attack", num) : videoSource(vid.current!, num, quality));
+  const [quality, setQuality] = useState<Quality>("full"), [ballOn, setBallOn] = useState(true), [busyBall, setBusyBall] = useState(false);
+  const source = async (num: number): Promise<PoseSource> => (demo ? testSource(mode === "move" ? "move" : OWN.includes(demoKind) ? demoKind : skill === "pass" ? "pass" : "attack", num) : videoSource(vid.current!, num, quality));
   const run = async () => {
     setErr(""); setBusy(0); stopRef.current = false;
     try {
@@ -69,13 +70,23 @@ export function MotionPage() {
         let dup = 0; for (let i = 1; i < fr.length; i++) if (same(fr[i].k, fr[i - 1].k)) dup++;
         setSrcFps(Math.round((fps * (1 - dup / Math.max(1, fr.length - 1))) / 5) * 5);
         const an = analyze(fr, skill, { heightM: heightMeters(p?.height), view });
-        setFrames(fr); setRes(an);
+        // the ball: followed through the clip for hits and serves, then turned into speed, angle and toss
+        if (an.ok && ballOn && src.ball && (skill === "attack" || skill === "serve")) {
+          try {
+            setBusyBall(true); setBusy(0);
+            const tb = await trackBall(fr, src.ball.bind(src), { heightM: heightMeters(p?.height) || 1.7, w: src.w, h: src.h, onProgress: (f) => setBusy(f), stop: () => stopRef.current });
+            const st = ballStats(tb, fr, an, !!heightMeters(p?.height));
+            an.ball = { track: tb, contact: st.contact, speed: st.speed, angle: st.angle, toss: st.toss };
+            an.metrics.push(...st.metrics);
+          } catch { an.metrics.push({ id: "ball-seen", label: "Ball", value: null, text: "—", target: "", status: "info", cue: "The ball finder couldn't load on this device, so only the body was measured.", group: "Ball" }); }
+        }
+        setBusyBall(false); setFrames(fr); setRes(an);
         if (an.ok) setStrip(await phaseStrip(fr, an, demo ? null : vid.current, [src.w, src.h]));
       } else setMframes(raw);
     } catch (e: any) {
       setErr("Couldn't load the body tracking on this device" + (e?.message ? ` (${String(e.message).slice(0, 80)})` : "") + ". Try Chrome or Safari, on Wi-Fi the first time.");
     }
-    setBusy(null);
+    setBusy(null); setBusyBall(false);
   };
   // movement: once the corners and the player are tapped, follow her and add it up
   useEffect(() => {
@@ -110,6 +121,7 @@ export function MotionPage() {
             </select></label>
           {mode === "technique" && <>
             <div><div className="label">Skill</div><Seg value={skill} onChange={(v) => { setSkill(v); if (frames) setRes(analyze(frames, v, { heightM: heightMeters(p?.height), view })); }} options={SKILLS} label="Skill" /></div>
+            {(skill === "attack" || skill === "serve") && <label className="row mo-ballon"><input type="checkbox" checked={ballOn} onChange={(e) => setBallOn(e.target.checked)} /> <span>Track the ball too <span className="small muted">(speed off the hand, launch angle{skill === "serve" ? ", toss" : ""})</span></span></label>}
             <div><div className="label">Tracking</div><Seg value={quality} onChange={setQuality} options={[["full", "Fast"], ["heavy", "Most accurate"]]} label="Tracking" /></div>
             <div><div className="label">Camera</div><Seg value={view} onChange={(v) => { setView(v); if (frames) setRes(analyze(frames, skill, { heightM: heightMeters(p?.height), view: v })); }} options={[["auto", "Auto"], ["side", "Side"], ["front", "Front"]]} label="Camera" />{res?.ok && <span className="small muted mo-viewnote">{res.viewAuto ? `Read as a ${res.view} view.` : `Set to the ${res.view} view.`} {res.view === "side" ? "Film one from the front to check the knees." : "Film one from the side to check bend and timing."}</span>}</div>
           </>}
@@ -120,6 +132,7 @@ export function MotionPage() {
             {mode === "technique" && <button className="btn ghost" onClick={() => tryDemo("front")}>Sample landing, from the front</button>}
             {mode === "technique" && <button className="btn ghost" onClick={() => tryDemo("tuck")}>Sample tuck jumps</button>}
             {mode === "technique" && <button className="btn ghost" onClick={() => tryDemo("drop")}>Sample drop jump</button>}
+            {mode === "technique" && skill === "serve" && <button className="btn ghost" onClick={() => tryDemo("serve")}>Sample serve, with the ball</button>}
             {mode === "technique" && skill === "jump" && <button className="btn ghost" onClick={() => tryDemo("hopL")}>Sample left-leg jump</button>}
             {mode === "technique" && skill === "jump" && <button className="btn ghost" onClick={() => tryDemo("hopR")}>Sample right-leg jump</button>}
           </div>
@@ -134,7 +147,7 @@ export function MotionPage() {
               : mode === "technique" && url && !frames && busy == null ? (x, y, at) => setTechTap([x, y, at]) : undefined} corners={corners} tapAt={mode === "move" ? tap : techTap ? [techTap[0], techTap[1]] : null} onDims={setDims} />
           {mode === "technique" && url && !frames && busy == null && <p className="small muted" style={{ margin: 0 }}>{techTap ? "Got her. Analyze when ready, or tap someone else." : "More than one player in view? Pause where she's easy to see and tap her."}{handed.current ? ` From the film: ${handed.current.label}.` : ""}</p>}
           {busy == null && !frames && !mframes && <button className="btn primary" onClick={run}>{mode === "technique" ? "Analyze the rep" : "Find the players"}</button>}
-          {busy != null && <div className="mo-busy" role="status"><div className="mo-bar"><i style={{ width: Math.round(busy * 100) + "%" }} /></div><span>{busy === 0 ? "Loading body tracking…" : `Finding the body, frame by frame… ${Math.round(busy * 100)}%`}</span><button className="btn sm ghost" onClick={() => { stopRef.current = true; }}>Stop</button></div>}
+          {busy != null && <div className="mo-busy" role="status"><div className="mo-bar"><i style={{ width: Math.round(busy * 100) + "%" }} /></div><span>{busyBall ? (busy === 0 ? "Loading the ball finder…" : `Following the ball… ${Math.round(busy * 100)}%`) : busy === 0 ? "Loading body tracking…" : `Finding the body, frame by frame… ${Math.round(busy * 100)}%`}</span><button className="btn sm ghost" onClick={() => { stopRef.current = true; }}>Stop</button></div>}
           {mode === "move" && mframes && corners.length > 0 && <button className="linkish small" onClick={() => { setCorners([]); setTap(null); setMv(null); setTrack(null); }}>Start the taps over</button>}
         </>}
         {err && <p className="banner warn" role="alert">{err}</p>}
@@ -185,6 +198,7 @@ function Viewer({ url, vid, dims, frames, mframes, track, res, onTap, corners, t
       }
       if (res?.ok && res.view === "front") drawKnees(x, pose, lw);
       if (res?.ok && res.steps?.length) drawSteps(x, res, at, lw);
+      if (res?.ok && res.ball) drawBall(x, res, frames, at, lw);
       // the body's center of mass and its path over the last second: the arc a jump really follows
       if (showCom && res?.ok && res.com) {
         x.save(); x.lineCap = "round";
@@ -367,6 +381,25 @@ function drawSkeleton(x: CanvasRenderingContext2D, pts: (Pt | null)[], main: boo
   if (main) for (const j of [0, 11, 12, 13, 14, 15, 16, 23, 24, 25, 26, 27, 28]) { const p = pts[j]; if (!p || (p[2] ?? 1) < 0.3) continue; x.fillStyle = "#fff"; x.beginPath(); x.arc(p[0], p[1], lw * 0.9, 0, 7); x.fill(); }
 }
 /** Front view: each leg's hip-knee-ankle line, red with the angle when the knee caves inside it. */
+/** The ball: where it is now, a fading trail of where it's been, and its speed once it leaves the hand. */
+function drawBall(x: CanvasRenderingContext2D, res: Analysis, frames: PoseFrame[], at: number, lw: number) {
+  const b = res.ball!, tr = b.track;
+  let i0 = 0; while (i0 + 1 < frames.length && frames[i0 + 1].t <= at) i0++;
+  x.save(); x.lineCap = "round"; x.lineJoin = "round";
+  // the trail: the last half second, thinning and fading
+  for (let j = Math.max(1, i0 - 40); j <= i0; j++) { const p = tr[j - 1], q = tr[j]; if (!p || !q) continue; const age = at - frames[j].t; if (age > 0.5) continue;
+    x.globalAlpha = (1 - age / 0.5) * 0.7; x.strokeStyle = "#F5F7FA"; x.lineWidth = Math.max(lw * 0.6, q.r * 0.6 * (1 - age / 0.5)); x.beginPath(); x.moveTo(p.x, p.y); x.lineTo(q.x, q.y); x.stroke(); }
+  const q = tr[i0];
+  if (q) { x.globalAlpha = 1; x.strokeStyle = "#E8762A"; x.lineWidth = lw * 0.9; x.beginPath(); x.arc(q.x, q.y, q.r + lw * 1.2, 0, 7); x.stroke(); }
+  // contact: a burst ring, then the speed riding along with the ball
+  if (b.contact != null) {
+    const tc = frames[b.contact].t, c = tr[b.contact], since = at - tc;
+    if (c && since >= 0 && since < 0.25) { const f = since / 0.25; x.globalAlpha = 1 - f; x.strokeStyle = "#E8762A"; x.lineWidth = lw * 1.4; x.beginPath(); x.arc(c.x, c.y, c.r * (1.4 + f * 3), 0, 7); x.stroke(); }
+    if (q && since >= 0 && b.speed != null) { x.globalAlpha = Math.min(1, since / 0.08); x.font = `800 ${Math.round(lw * 7.5)}px Archivo, sans-serif`; x.textAlign = "left"; x.textBaseline = "bottom"; x.fillStyle = "#F5F7FA"; x.fillText(`${Math.round(b.speed * 2.237)} mph`, q.x + q.r + lw * 3, q.y - q.r - lw * 2); }
+  }
+  x.restore();
+}
+
 /** Footprints on the floor as each foot touches down on the approach, with the long second-to-last step measured. */
 function drawSteps(x: CanvasRenderingContext2D, res: Analysis, at: number, lw: number) {
   const st = res.steps!, shown = st.filter((s) => s.t <= at + 1e-3), n = st.length, dir = res.dir || 1;
@@ -555,7 +588,8 @@ function ModelCompare({ res, strip }: { res: Analysis; strip: { id: string; labe
 }
 
 function Results({ res, reach, prev, canSave, saved, onSave, name, fps, strip, frames }: { frames?: PoseFrame[] | null; res: Analysis; reach?: number | null; prev: MotionRep | null; canSave: boolean; saved: boolean; onSave: () => void; name: string; fps: number | null; strip: { id: string; label: string; t: number; img: string }[] }) {
-  const graded = res.metrics.filter((m) => m.status !== "info"), info = res.metrics.filter((m) => m.status === "info" && m.value != null);
+  const body = res.metrics.filter((m) => m.group !== "Ball"), graded = body.filter((m) => m.status !== "info"), info = body.filter((m) => m.status === "info" && m.value != null);
+  const ballMs = res.metrics.filter((m) => m.group === "Ball");
   const delta = (id: string, v: number | null) => { const pv = prev?.m[id]; if (pv == null || v == null) return null; const d = v - pv; return Math.abs(d) < 1e-6 ? null : d; };
   return <div className="mo-results">
     <div className="mo-hero">
@@ -568,6 +602,7 @@ function Results({ res, reach, prev, canSave, saved, onSave, name, fps, strip, f
     </div>
     {res.quality != null && <p className={"mo-quality " + (res.quality >= 0.9 ? "good" : res.quality >= 0.7 ? "ok" : "work")}><b>Tracking: {Math.round(res.quality * 100)}% of frames clear.</b> {res.quality >= 0.9 ? "Every joint was seen clearly through the rep." : res.quality >= 0.7 ? "A few frames were filled in; the numbers are close." : "Parts of her body were hidden or blurry for much of the rep, so some numbers may be off. Film from the side with her whole body in frame, in good light, in slow motion if you can."}</p>}
     {res.style && <div className="mo-style"><span className="small muted">Arm swing</span><b>{res.style.name}</b><p className="small">{res.style.note} Textbooks teach bow and arrow; a study of Olympic hitters found most actually swing circular or snap. Any of them can work: what matters is a high, fast, in-front contact.</p></div>}
+    {ballMs.length > 0 && <BallCard res={res} ms={ballMs} />}
     {res.test?.kind === "tuck" && <JumpBars res={res} />}
     {res.seq && <SeqChart res={res} />}
     {res.skill === "attack" && <ModelCompare res={res} strip={strip} />}
@@ -613,6 +648,21 @@ function SeqChart({ res }: { res: Analysis }) {
     {m?.status === "info" && <p className="small mo-seq-warn">Too few frames to grade the order at this frame rate. Film in slow motion (120 or 240 fps) and this chart becomes exact.</p>}
     <p className="small muted">How fast each part turned, scaled to its own top speed. In a whip-like swing the peaks run in order, trunk first and hand last, each a few hundredths of a second after the one before.</p>
   </figure>;
+}
+
+/** The ball's numbers, radar-gun style: speed first and biggest, then the angle and the toss. */
+function BallCard({ res, ms }: { res: Analysis; ms: Metric[] }) {
+  const get = (id: string) => ms.find((m) => m.id === id), sp = get("ball-speed"), la = get("launch"), to = get("toss"), sc = get("ball-scale"), miss = get("ball-seen");
+  if (!sp && !la && !to) return <div className="mo-ball miss"><b>Ball</b><p className="small">{miss?.cue}</p></div>;
+  return <div className="mo-ball">
+    {sp && <div className="mo-ball-big"><b>{Math.round(sp.value! * 2.237)}<small> mph</small></b><span>Ball speed off the hand · {Math.round(sp.value! * 3.6)} km/h</span></div>}
+    <div className="mo-ball-rest">
+      {la && <div><span className="small muted">{la.label}</span><b>{la.text}</b><span className="small muted">{la.target}</span></div>}
+      {to && <div><span className="small muted">{to.label}</span><b>{to.text.split(",")[0]}</b><span className="small muted">{to.text.split(",")[1]?.trim()}</span></div>}
+      {sc && <div><span className="small muted">Scale</span><b>{res.ball?.contact != null ? sc.text : "—"}</b></div>}
+    </div>
+    <p className="small muted">{sp?.cue}{to ? " " + to.cue : ""}</p>
+  </div>;
 }
 
 /** Tuck jumps, jump by jump: the height of each, with the flaws seen on that jump. */
@@ -665,6 +715,8 @@ const TRENDS: { id: string; label: string; get: (r: MotionRep) => number | null 
   { id: "contact-height", label: "Contact height", get: (r) => r.m["contact-height"], fmt: feetInches, up: true },
   { id: "hand-speed", label: "Hand speed", get: (r) => r.m["hand-speed"], fmt: (v) => `${v.toFixed(1)} m/s`, up: true },
   { id: "approach", label: "Approach speed", get: (r) => r.m.approach, fmt: (v) => `${v.toFixed(1)} m/s`, up: true },
+  { id: "ball-speed", label: "Ball speed", get: (r) => r.m["ball-speed"], fmt: (v) => `${Math.round(v * 2.237)} mph`, up: true },
+  { id: "toss", label: "Toss height", get: (r) => r.m.toss, fmt: (v) => `${Math.round(v * 100)} cm`, up: false },
   { id: "arm-whip", label: "Arm whip", get: (r) => r.m["arm-whip"], fmt: (v) => `${Math.round(v)}°/s`, up: true },
   { id: "rsi", label: "Reactive strength", get: (r) => r.m.rsi ?? r.m["tj-rsi"], fmt: (v) => v.toFixed(2), up: true },
   { id: "gct", label: "Ground contact", get: (r) => r.m.gct, fmt: (v) => `${Math.round(v * 1000)} ms`, up: false },
@@ -696,7 +748,11 @@ function History({ reps, name }: { reps: MotionRep[]; name: string }) {
       <div className="mo-trend-sum">
         <div><span className="small muted">Latest</span><b>{tr.fmt(vs[last])}</b></div>
         <div><span className="small muted">Best</span><b>{tr.fmt(vs[bestI])}</b><span className="small muted">{pts[bestI].at}</span></div>
-        <div><span className="small muted">Since first</span><b className={(vs[last] - vs[0]) * (tr.up ? 1 : -1) >= 0 ? "up" : "down"}>{vs[last] === vs[0] ? "Same" : `${vs[last] > vs[0] ? "+" : "−"}${tr.fmt(Math.abs(vs[last] - vs[0]))}`}</b><span className="small muted">over {pts.length} reps</span></div>
+        {tr.id === "toss" ? (() => { // a toss is about sameness: the spread from serve to serve
+          const mean = vs.reduce((a, b) => a + b, 0) / vs.length, sd = Math.sqrt(vs.reduce((a, b) => a + (b - mean) ** 2, 0) / Math.max(1, vs.length - 1));
+          return <div><span className="small muted">Consistency</span><b className={sd <= 0.1 ? "up" : "down"}>±{Math.round(sd * 100)} cm</b><span className="small muted">{sd <= 0.1 ? "A steady toss" : "Work on the same toss every time"}, over {pts.length} serves</span></div>;
+        })() :
+        <div><span className="small muted">Since first</span><b className={(vs[last] - vs[0]) * (tr.up ? 1 : -1) >= 0 ? "up" : "down"}>{vs[last] === vs[0] ? "Same" : `${vs[last] > vs[0] ? "+" : "−"}${tr.fmt(Math.abs(vs[last] - vs[0]))}`}</b><span className="small muted">over {pts.length} reps</span></div>}
       </div>
       <svg className="mo-trend" viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`${tr.label} over the last ${pts.length} reps, from ${tr.fmt(vs[0])} to ${tr.fmt(vs[last])}; best ${tr.fmt(vs[bestI])}.`}
         onPointerMove={(e) => { const b = (e.currentTarget as SVGSVGElement).getBoundingClientRect(), x = ((e.clientX - b.left) / b.width) * W; let k = 0; for (let i = 1; i < pts.length; i++) if (Math.abs(X(i) - x) < Math.abs(X(k) - x)) k = i; setHover(k); }} onPointerLeave={() => setHover(null)}>

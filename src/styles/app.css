@@ -1551,3 +1551,14 @@ h3{font-stretch:105%}
 .mo-lsi{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:10px 0;padding:12px;border:1px solid var(--line);border-radius:8px}
 .mo-lsi>div{display:flex;flex-direction:column;gap:1px}.mo-lsi b{font-size:20px;font-stretch:75%;font-weight:800}
 .mo-lsi b.up{color:var(--good)}.mo-lsi b.down{color:var(--bad)}
+/* motion lab: the ball */
+.mo-ballon{gap:8px;align-items:flex-start;cursor:pointer}.mo-ballon input{margin-top:3px}
+.mo-ball{border:1px solid var(--line);border-radius:8px;padding:14px 16px;display:grid;grid-template-columns:minmax(180px,auto) 1fr;gap:6px 24px;align-items:center}
+.mo-ball.miss{display:block}
+.mo-ball-big{display:flex;flex-direction:column}
+.mo-ball-big b{font-size:52px;line-height:1;font-weight:900;font-stretch:75%;font-variant-numeric:tabular-nums;color:var(--ink)}
+.mo-ball-big b small{font-size:18px;font-weight:700;color:var(--muted)}
+.mo-ball-rest{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px}
+.mo-ball-rest>div{display:flex;flex-direction:column;gap:1px}.mo-ball-rest b{font-size:17px}
+.mo-ball>p{grid-column:1/-1;margin:4px 0 0}
+@media (max-width:620px){.mo-ball{grid-template-columns:1fr}}
