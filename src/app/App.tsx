@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect } from "react";
-import { all, currentMatch, matchesOf, setPrefs, state, team, useVersion } from "../data/store";
+import { all, archiveTeam, currentMatch, matchesOf, setPrefs, state, team, useVersion } from "../data/store";
 import { go, useRoute } from "./router";
 import { siteUrl } from "../cloud/links";
 import { applyTheme } from "./theme";
@@ -45,6 +45,7 @@ const TryoutsPage = lazy(() => import("../features/tryouts/TryoutsPage").then((m
 const JoinTryout = lazy(() => import("../features/tryouts/TryoutsPage").then((m) => ({ default: m.JoinTryout })));
 const TeamPage = lazy(() => import("../features/team/TeamPage").then((m) => ({ default: m.TeamPage })));
 const CalendarPage = lazy(() => import("../features/calendar/CalendarPage").then((m) => ({ default: m.CalendarPage })));
+const ArchivePage = lazy(() => import("../features/archive/ArchivePage").then((m) => ({ default: m.ArchivePage })));
 const ClubPage = lazy(() => import("../features/club/ClubPage").then((m) => ({ default: m.ClubPage })));
 const Wait = () => <div className="page"><p className="empty" style={{ padding: 24 }}>Loading…</p></div>;
 
@@ -98,6 +99,7 @@ export function App() {
   let body;
   switch (page) {
     case "club": body = <ClubPage />; break;
+    case "archive": body = <ArchivePage />; break;
     case "calendar": body = <CalendarPage />; break;
     case "notes": body = <NotesPage to={route.id} />; break;
     case "tryouts": body = <TryoutsPage id={route.id} />; break;
@@ -136,6 +138,7 @@ export function App() {
     <div className="content">
       <div className="mobilebar"><img className="brandmark" src="brand/mark-white.png" alt="" width="24" height="24" /><b>FloorCall</b><TeamMenu />{user ? <a className={"avatar " + syncDot()} href="#/account" aria-label="Account">{user.email.slice(0, 1).toUpperCase()}</a> : null}</div>
       {showBoard && page !== "live" && <Scoreboard />}
+      {t?.archived && page !== "archive" && <div className="banner" role="status" style={{ marginTop: 12 }}><p><b>{t.name} is archived.</b> Everything is here to look back on; it's out of your team list.</p><button className="btn sm" onClick={() => { archiveTeam(t.id, false); }}>Bring it back</button><a className="btn sm ghost" href="#/archive">Archive</a></div>}
       {!state.persistent && <div className="banner warn" style={{ marginTop: 12 }}><p>This browser isn't letting FloorCall save. Stats will be lost when you close it. Try a regular (not private) window.</p></div>}
       {ui.previewPlayer && <div className="preview-bar" role="status"><span><b>Players' view.</b> This is what your players and families see when they join {t?.name || "the team"} with a view-only code.</span><button className="btn sm" onClick={() => { setUi({ previewPlayer: false }); go("settings"); }}>Exit preview</button></div>}
       <ErrorBoundary resetKey={page + (route.id || "")}><Suspense fallback={<Wait />}>{t && !viewer && PAID_PAGES[page] && !can(PAID_PAGES[page]!) ? <Paywall f={PAID_PAGES[page]!} /> : body}</Suspense></ErrorBoundary>

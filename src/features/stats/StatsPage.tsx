@@ -25,6 +25,7 @@ import { AskCard } from "./AskCard";
 import { QuickAnswers } from "./QuickAnswers";
 import { PlayingTime } from "./PlayingTime";
 import { WinChance } from "../../ui/WinChance";
+import { SeasonOptions } from "../../ui/SeasonOptions";
 import { oppPlay, playName } from "../../lib/i18n";
 import { isViewer } from "../../app/viewAs";
 import { can } from "../../app/plan";
@@ -75,7 +76,7 @@ export function StatsPage() {
     <div className="card" style={{ padding: 12 }}>
       <div className="row">
         <select className="input" style={{ width: "auto" }} value={ui.statsSeason} onChange={(e) => setUi({ statsSeason: e.target.value, statsScope: "season" })} aria-label="Season">
-          <option value="all">All seasons</option>{seasonsOf().map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+          <SeasonOptions />
         </select>
         <Seg value={S.single ? "match" : S.event ? "event" : S.key} onChange={(v) => setUi({ statsScope: v === "match" ? (games[games.length - 1] ? "m:" + games[games.length - 1].id : "season") : v === "event" ? "e:" + encodeURIComponent(events[0]) : v })} options={[["season", `Season (${games.length})`], ...(events.length ? [["event", "Event"] as [string, string]] : []), ["practice", `Practice (${practices.length})`], ["match", "One match"]]} label="Scope" />
         {S.event && <select className="input" style={{ width: "auto", maxWidth: 260 }} value={S.event} onChange={(e) => setUi({ statsScope: "e:" + encodeURIComponent(e.target.value) })} aria-label="Event">{events.map((e) => <option key={e} value={e}>{e}</option>)}</select>}

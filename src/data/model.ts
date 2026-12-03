@@ -50,6 +50,8 @@ export interface Lineup { lu: string[]; lib: string | null; libSrv: string | nul
 export interface Team {
   id: string;
   name: string;
+  /** retired (last year's club team): kept with all its stats, but out of the team list (in the Archive) */
+  archived?: number | null;
   level: string;           // e.g. "Varsity", "JV", "16U Club"
   /** Girls', boys' or coed team: groups teams in the switcher and picks drills meant for them. */
   gender?: Gender;
@@ -101,7 +103,7 @@ export interface Team {
   formationPresets?: { id: string; name: string; f: import("../sports/volleyball/formations").Formations }[];
 }
 
-export interface Season { id: string; teamId: string; name: string; createdAt: number }
+export interface Season { id: string; teamId: string; name: string; createdAt: number; /** finished: kept, but out of the season pickers (in the Archive) */ archived?: number | null }
 
 export type GoalMetric = "hitting" | "passAvg" | "serveIn" | "killsPerSet" | "digsPerSet" | "acesPerSet" | "blocksPerSet" | "assistsPerSet" | "perfectPass" | "serveEff";
 export interface Goal { id: string; metric: GoalMetric; target: number; note?: string }

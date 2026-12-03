@@ -13,7 +13,7 @@ import { gradCell, heightCell, parseRosterLine, positionCell } from "./parseRost
 import { ImportStats } from "./ImportStats";
 import { LEGAL, LEGAL_VERSION } from "../../app/legal";
 import { currentUser } from "../../cloud/client";
-import { todayISO, all, deleteMatch, deleteTeam, get, matchesOf, patch, player, remove, replayOf, save, seasonsOf, setTeamPatch, team, teamPlayers, toast, uid, opponentsOf, defaultSeasonName, oppKey, setOpponentLogo } from "../../data/store";
+import { archiveSeason, archiveTeam, nextSeasonName, todayISO, all, deleteMatch, deleteTeam, get, matchesOf, patch, player, remove, replayOf, save, seasonsOf, setTeamPatch, team, teamPlayers, toast, uid, opponentsOf, defaultSeasonName, oppKey, setOpponentLogo } from "../../data/store";
 import { Player } from "../../data/model";
 import { POSITIONS } from "../../sports/volleyball/actions";
 import { Card, ConfirmButton, download, fmtDate, plural, Seg } from "../../ui/kit";
@@ -29,6 +29,7 @@ import { Announcements } from "./Announcements";
 import { isLinked } from "../../cloud/sync";
 import { isViewer } from "../../app/viewAs";
 import { FeesCard } from "../club/FeesCard";
+import { SeasonOptions } from "../../ui/SeasonOptions";
 
 export function TeamPage({ sub }: { sub?: string }) {
   if (sub === "new") return <div className="page"><Card title="Add a team"><NewTeamForm /></Card></div>;
@@ -46,7 +47,17 @@ export function TeamPage({ sub }: { sub?: string }) {
 }
 
 function TeamInfo() {
-  const t = team()!, seasons = seasonsOf();
+  const t = team()!, seasons = seasonsOf(), active = seasons.find((x) => x.id === t.activeSeasonId);
+  // a new season becomes the active one; finishing moves the old one to the Archive first. Graduated players can leave the roster.
+  const startSeason = (finish: boolean) => {
+    if (finish && active) archiveSeason(active.id, true);
+    const s = { id: uid("s"), teamId: t.id, name: newSeason.trim() || nextSeasonName(t.id), createdAt: Date.now() }; save("seasons", s, true); setTeamPatch({ activeSeasonId: s.id }); setNewSeason("");
+    const now = new Date(), lastClass = now.getMonth() >= 6 ? now.getFullYear() : now.getFullYear() - 1;
+    const grads = all("players").filter((p) => p.teamId === t.id && p.active && p.grad && p.grad <= lastClass);
+    const what = finish && active ? `${active.name} finished and moved to the Archive. ${s.name} started.` : "New season started.";
+    if (grads.length) toast(`${what} ${grads.length} ${grads.length === 1 ? "player has" : "players have"} graduated.`, { label: "Move off roster", fn: () => { grads.forEach((p) => patch("players", p.id, { active: false })); toast(`${grads.length} graduated ${grads.length === 1 ? "player" : "players"} moved off the roster (their stats stay)`); } });
+    else toast(what);
+  };
   const [newSeason, setNewSeason] = useState("");
   return <Card title="Team">
     <div className="stack">
@@ -61,15 +72,13 @@ function TeamInfo() {
         <LogoPicker kind="team" id={t.id} name={t.name} value={t.logo} onPick={teamLogoPick} /></div>
       <div><div className="label">Season</div>
         <div className="row" style={{ marginTop: 6 }}>
-          <select className="input" style={{ width: "auto" }} value={t.activeSeasonId || ""} onChange={(e) => setTeamPatch({ activeSeasonId: e.target.value })}>{seasons.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select>
-          <input className="input" style={{ width: 150 }} placeholder={defaultSeasonName()} value={newSeason} onChange={(e) => setNewSeason(e.target.value)} />
-          <button className="btn sm" onClick={() => { const s = { id: uid("s"), teamId: t.id, name: newSeason.trim() || defaultSeasonName(), createdAt: Date.now() }; save("seasons", s, true); setTeamPatch({ activeSeasonId: s.id }); setNewSeason("");
-            const now = new Date(), lastClass = now.getMonth() >= 6 ? now.getFullYear() : now.getFullYear() - 1;
-            const grads = all("players").filter((p) => p.teamId === t.id && p.active && p.grad && p.grad <= lastClass);
-            if (grads.length) toast(`New season started. ${grads.length} ${grads.length === 1 ? "player has" : "players have"} graduated.`, { label: "Move off roster", fn: () => { grads.forEach((p) => patch("players", p.id, { active: false })); toast(`${grads.length} graduated ${grads.length === 1 ? "player" : "players"} moved off the roster (their stats stay)`); } });
-            else toast("New season started"); }}>Start new season</button>
+          <select className="input" style={{ width: "auto" }} value={t.activeSeasonId || ""} onChange={(e) => setTeamPatch({ activeSeasonId: e.target.value })} aria-label="Active season"><SeasonOptions all={false} /></select>
+          <input className="input" style={{ width: 150 }} placeholder={nextSeasonName(t.id)} value={newSeason} onChange={(e) => setNewSeason(e.target.value)} aria-label="New season name" />
+          <button className="btn sm" onClick={() => startSeason(false)}>Start new season</button>
+          {active && !active.archived && <ConfirmButton className="btn sm ghost" confirmText={`Finish ${active.name} and start the next?`} onConfirm={() => startSeason(true)}>Finish this season</ConfirmButton>}
+          {active?.archived ? <button className="btn sm ghost" onClick={() => { archiveSeason(active.id, false); toast(`${active.name} is back in your seasons`); }}>Bring {active.name} back</button> : null}
         </div>
-        <p className="small muted" style={{ marginTop: 4 }}>New matches go into the active season. Stats can show one season or all of them.</p>
+        <p className="small muted" style={{ marginTop: 4 }}>New matches go into the active season. Finishing a season moves it to the <a href="#/archive">Archive</a>, with all its stats, out of the way.</p>
       </div>
       {t.sample && <div className="banner warn"><p>This is the sample team. Delete it when you're done exploring.</p><ConfirmButton onConfirm={() => { deleteTeam(t.id); toast("Sample team deleted"); go("track"); }}>Delete sample team</ConfirmButton></div>}
     </div>
@@ -141,7 +150,7 @@ function History() {
   const t = team()!, ms = matchesOf(), seasons = seasonsOf();
   const [season, setSeason] = useState<string>(t.activeSeasonId || "all");
   const list = ms.filter((m) => season === "all" || m.seasonId === season);
-  return <Card title="Matches & practices" actions={<select className="input" style={{ width: "auto" }} value={season} onChange={(e) => setSeason(e.target.value)}><option value="all">All seasons</option>{seasons.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select>}>
+  return <Card title="Matches & practices" actions={<select className="input" style={{ width: "auto" }} value={season} onChange={(e) => setSeason(e.target.value)} aria-label="Season"><SeasonOptions /></select>}>
     {!list.length && <p className="empty">Nothing recorded yet.</p>}
     <ul className="log">{list.map((m) => {
       const R = replayOf(m), live = t.currentMatchId === m.id;
@@ -200,7 +209,10 @@ function Backup() {
         <label className="btn sm" style={{ cursor: "pointer" }}>Restore a backup<input type="file" accept=".json,application/json" hidden onChange={(e) => { onFile(e.target.files?.[0]); e.target.value = ""; }} /></label>
       </div>
       {msg && <p className="hint">{msg}</p>}
-      {!t.sample && <div className="row" style={{ marginTop: 6 }}><ConfirmButton className="btn sm ghost" confirmText={isLinked(t.id) ? "Remove from this device? It stays in the cloud." : "Delete this team and all its data?"} onConfirm={() => { deleteTeam(t.id); toast(isLinked(t.id) ? "Removed from this device" : "Team deleted"); go("track"); }}>{isLinked(t.id) ? "Remove from this device" : "Delete team"}</ConfirmButton></div>}
+      {!t.sample && <div className="row" style={{ marginTop: 6 }}>{t.archived
+        ? <button className="btn sm" onClick={() => { archiveTeam(t.id, false); toast(`${t.name} is back in your team list`); }}>Bring this team back</button>
+        : <ConfirmButton className="btn sm ghost" confirmText="Move to the Archive? Its stats stay." onConfirm={() => { const name = t.name; archiveTeam(t.id, true); toast(`${name} moved to the Archive`, { label: "Undo", fn: () => archiveTeam(t.id, false) }); go("home"); }}>Archive this team</ConfirmButton>}
+        <ConfirmButton className="btn sm ghost" confirmText={isLinked(t.id) ? "Remove from this device? It stays in the cloud." : "Delete this team and all its data?"} onConfirm={() => { deleteTeam(t.id); toast(isLinked(t.id) ? "Removed from this device" : "Team deleted"); go("track"); }}>{isLinked(t.id) ? "Remove from this device" : "Delete team"}</ConfirmButton></div>}
     </div>
   </Card>;
 }

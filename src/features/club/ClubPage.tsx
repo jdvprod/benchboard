@@ -20,7 +20,7 @@ import { FEES } from "../../app/flags";
 
 type Tab = "today" | "teams" | "calendar" | "leaders" | "announce" | "fees";
 /** Your real teams; the sample team stands in until you add one, so the page can be explored. */
-const teamsOfClub = () => { const ts = all("teams"), real = ts.filter((t) => !t.sample); return (real.length ? real : ts).slice().sort((a, b) => a.name.localeCompare(b.name) || (a.level || "").localeCompare(b.level || "")); };
+const teamsOfClub = () => { const ts = all("teams").filter((t) => !t.archived), real = ts.filter((t) => !t.sample); return (real.length ? real : ts).slice().sort((a, b) => a.name.localeCompare(b.name) || (a.level || "").localeCompare(b.level || "")); };
 const label = (t: Team) => (t.level ? `${t.name} ${t.level}` : t.name);
 const gamesOf = (t: Team) => matchesOf(t.id).filter((m) => m.kind === "match" && (!t.activeSeasonId || m.seasonId === t.activeSeasonId)).map((m) => ({ m, R: replayOf(m)! })).filter((x) => x.R);
 const open = (id: string, page = "track") => { setPrefs({ teamId: id }); go(page); };

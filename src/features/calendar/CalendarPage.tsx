@@ -61,7 +61,7 @@ export function CalendarPage() {
   const t = team()!, viewer = isViewer(t.id);
   const [adding, setAdding] = useState(false), [f, setF] = useState<Omit<TeamEvent, "id">>({ date: todayISO(), time: "", title: "", place: "", note: "" });
   // which teams to show: this one (default), all of them, or the ones picked; remembered on this device
-  const mine = all("teams").filter((x) => !x.sample).sort((a, b) => a.createdAt - b.createdAt);
+  const mine = all("teams").filter((x) => !x.sample && !x.archived).sort((a, b) => a.createdAt - b.createdAt);
   const [which, setWhich] = useState<string>(() => { try { return localStorage.getItem("fc-cal-teams") || "this"; } catch { return "this"; } });
   const [pickOpen, setPickOpen] = useState(false);
   const chosen = which === "this" || mine.length < 2 ? [t] : which === "all" ? mine : mine.filter((x) => which.split(",").includes(x.id));

@@ -103,6 +103,18 @@ export const teamPlayers = (teamId = state.prefs.teamId): Player[] => all("playe
 export const activePlayers = (teamId = state.prefs.teamId) => teamPlayers(teamId).filter((p) => p.active);
 export const player = (id: string | null | undefined) => get("players", id);
 export const seasonsOf = (teamId = state.prefs.teamId): Season[] => all("seasons").filter((s) => s.teamId === teamId).sort((a, b) => b.createdAt - a.createdAt);
+/** Seasons still in play (not finished), newest first. */
+export const openSeasonsOf = (teamId = state.prefs.teamId): Season[] => seasonsOf(teamId).filter((s) => !s.archived);
+/** Teams in the team list: everything but the archived ones (the one open now always shows, archived or not). */
+export const liveTeams = (): Team[] => all("teams").filter((t) => !t.archived || t.id === state.prefs.teamId).sort((a, b) => a.createdAt - b.createdAt);
+export const archivedTeams = (): Team[] => all("teams").filter((t) => !!t.archived).sort((a, b) => (b.archived || 0) - (a.archived || 0));
+/** Retire a team or bring it back. Retiring the team that's open switches to another one still in play. */
+export function archiveTeam(id: string, on: boolean) {
+  const t = get("teams", id); if (!t) return;
+  save("teams", { ...t, archived: on ? Date.now() : null });
+  if (on && state.prefs.teamId === id) { const next = all("teams").find((x) => !x.archived && x.id !== id && !x.sample) || all("teams").find((x) => !x.archived && x.id !== id); if (next) setPrefs({ teamId: next.id }); }
+}
+export function archiveSeason(id: string, on: boolean) { const s = get("seasons", id); if (s) save("seasons", { ...s, archived: on ? Date.now() : null }); }
 export const matchesOf = (teamId = state.prefs.teamId): Match[] => all("matches").filter((m) => m.teamId === teamId).sort((a, b) => b.date.localeCompare(a.date) || b.createdAt - a.createdAt);
 export const opponentsOf = (teamId = state.prefs.teamId): Opponent[] => all("opponents").filter((o) => o.teamId === teamId).sort((a, b) => a.name.localeCompare(b.name));
 export const drillsOf = (teamId = state.prefs.teamId): Drill[] => all("drills").filter((d) => d.teamId === teamId).sort((a, b) => a.category.localeCompare(b.category) || a.name.localeCompare(b.name));
@@ -195,6 +207,17 @@ export function createTeam(p: { name: string; level?: string; color?: string; sa
   return t;
 }
 export function defaultSeasonName(d = new Date()) { const m = d.getMonth(); return (m >= 6 ? "Fall " : m <= 1 ? "Winter " : "Spring ") + d.getFullYear(); }
+/** The name for a new season that no season of this team already has: the current one, else the next on the
+ * calendar (Fall 2026 → Spring 2027 → Fall 2027; Winter → Spring of the same year). */
+export function nextSeasonName(teamId = state.prefs.teamId, d = new Date()): string {
+  const taken = new Set(all("seasons").filter((s) => s.teamId === teamId).map((s) => s.name.trim().toLowerCase()));
+  let name = defaultSeasonName(d);
+  for (let i = 0; i < 8 && taken.has(name.toLowerCase()); i++) {
+    const [w, y] = name.split(" "), yr = +y;
+    name = w === "Fall" ? `Spring ${yr + 1}` : w === "Winter" ? `Spring ${yr}` : `Fall ${yr}`;
+  }
+  return name;
+}
 
 /** Removes a team from this device. A team synced to the cloud stays in the cloud for the other coaches. */
 export function deleteTeam(teamId: string) {

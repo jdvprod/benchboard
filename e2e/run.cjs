@@ -2893,6 +2893,30 @@ Match 4  11:00 AM  Legacy 16 Red (SC)  vs  SCVC 16 Black (SC)  W: Mavericks 16-1
     } else ok("start-match form reachable", false);
     ok("coach tools: no page errors", !A.errors.length, A.errors.slice(0, 3).join(" | "));
   },
+  async archive(browser) {
+    const p = await newPage(browser);
+    await go(p, "track"); await p.getByRole("button", { name: "Use without an account" }).click();
+    await p.getByLabel("Team name").fill("Old 16 Black"); await p.getByRole("button", { name: "Create team" }).click(); await p.waitForTimeout(300);
+    await go(p, "team"); const sel = p.getByLabel("Active season"); const first = (await sel.locator("option").allInnerTexts())[0];
+    await p.getByRole("button", { name: "Finish this season" }).click(); await p.getByRole("button", { name: /^Finish .* and start the next\?$/ }).click(); await p.waitForTimeout(300);
+    const opts = await sel.locator("option").allInnerTexts(), done = await sel.locator("optgroup option").allInnerTexts();
+    ok("archive: finishing a season starts the next one, with its own name", opts.length === 2 && opts[0] !== first && done.length === 1 && done[0] === first, opts.join(" | "));
+    // a new team for the new year, then the old one retired
+    await go(p, "team/new"); await p.getByLabel("Team name").fill("New 17 Black"); await p.getByRole("button", { name: "Create team" }).click(); await p.waitForTimeout(300);
+    await p.locator(".tm-btn").first().click(); await p.getByRole("menuitemradio", { name: /Old 16 Black/ }).first().click(); await p.waitForTimeout(200);
+    await go(p, "team"); await p.getByRole("button", { name: "Archive this team" }).click(); await p.getByRole("button", { name: "Move to the Archive? Its stats stay." }).click(); await p.waitForTimeout(300);
+    await p.locator(".tm-btn").first().click(); const menu = await p.locator(".tm-menu").first().innerText();
+    ok("archive: a retired team leaves the team list, and the Archive is a tap away", !/Old 16 Black/.test(menu) && /New 17 Black/.test(menu) && /Archive/.test(menu), menu.replace(/\n/g, " / "));
+    await p.getByRole("menuitem", { name: "Archive" }).first().click(); await p.waitForTimeout(400);
+    const arc = await p.locator(".page.archive").innerText();
+    ok("archive: the Archive lists the retired team and the finished season", /Old 16 Black/.test(arc) && new RegExp(first).test(arc) && /Finished seasons/.test(arc), arc.replace(/\n/g, " / ").slice(0, 200));
+    await p.getByRole("button", { name: "See its stats" }).click(); await p.waitForTimeout(400);
+    ok("archive: a finished season's stats open from the Archive", (await p.getByLabel("Season").inputValue()) !== "all" && /archived/.test(await p.locator(".banner").first().innerText().catch(() => "")));
+    await p.getByRole("button", { name: "Bring it back" }).click(); await p.waitForTimeout(200);
+    await p.locator(".tm-btn").first().click();
+    ok("archive: a team brought back is in the list again", /Old 16 Black/.test(await p.locator(".tm-menu").first().innerText()));
+    ok("archive: no page errors", !p.errors.length, p.errors.slice(0, 3).join(" | "));
+  },
   async demo(browser) {
     const P = await newPage(browser, { size: { width: 390, height: 844 } });
     await P.goto(U.replace(/\/?$/, "/") .replace(/\/\/$/, "/") + "live/#/demo"); await P.waitForTimeout(1500);
