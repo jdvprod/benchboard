@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { biggestSwings, matchWin, ratesFrom, setWin, winSeries } from "../src/sports/volleyball/winprob";
+import { biggestSwings, matchWin, ratesFrom, setWin, winAdded, winSeries } from "../src/sports/volleyball/winprob";
 
 // a seeded random number generator, so the simulation is the same every run
 const rng = (seed: number) => () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 2 ** 32);
@@ -55,4 +55,22 @@ test("win probability: a match rally by rally ends at the result, and the big sw
   // the biggest swing in set 2 is at the end (losing a set that was tied late)
   const big = biggestSwings(W.pts.filter((p) => p.set === 2), 1)[0]; assert.ok(big.us + big.them >= 46, `${big.us}-${big.them}`);
   assert.ok(ratesFrom({ usSrvN: 0, usSrvW: 0, themSrvN: 0, themSrvW: 0 }).usRecv === 0.58);
+});
+
+test("win chance added: the kill that wins a tight set is worth more than an early one, and an error counts against", () => {
+  // best of 3; set 1 tied at 24, our hitter H kills twice to win it; early on, H also kills at 1-0; E errs at 24-24 of set 2
+  const R2 = (seq: [string, string | null][], first: "us" | "them") => { let srv = first, us = 0, them = 0; return seq.map(([w, p]) => { const r = { w: w === "u" ? "us" : "them", server: srv, us, them, p, end: w === "u" ? "K" : "AE", onCourt: ["H", "E"] } as any; if (r.w === "us") us++; else them++; srv = r.w; return r; }); };
+  const set1: [string, string | null][] = [["u", "H"], ...Array.from({ length: 47 }, (_, i): [string, string | null] => [i % 2 ? "u" : "t", null]), ["u", "H"], ["u", "H"]];
+  const mk = (n: number, rs: any[], first: "us" | "them") => { const us = rs.filter((x) => x.w === "us").length, them = rs.length - us; return { n, rallies: rs, us, them, target: 25, over: true, winner: us > them ? "us" : "them", serve: first } as any; };
+  const s1 = mk(1, R2(set1, "us"), "us");
+  const set2: [string, string | null][] = [...Array.from({ length: 48 }, (_, i): [string, string | null] => [i % 2 ? "t" : "u", null]), ["t", "E"], ["t", null]];
+  const s2 = mk(2, R2(set2, "them"), "them");
+  const s3 = { ...mk(3, R2(Array.from({ length: 15 }, (): [string, string | null] => ["u", null]), "us"), "us"), target: 15 };
+  const R = { sets: [s1, s2, s3], cur: s3, log: [], wonUs: 2, wonThem: 1, need: 2, matchOver: true, firstTs: 0 } as any;
+  const { by, plays } = winAdded([{ R, bestOf: 3 }]);
+  const H = by.get("H")!, E = by.get("E")!;
+  assert.ok(H.plays > 0.15, `H ${H.plays}`); assert.ok(E.plays < -0.05, `E ${E.plays}`);
+  assert.equal(H.nPlays, 3); assert.ok(H.best && H.best.us + H.best.them >= 49, "her best play is the set winner");
+  assert.ok(Math.abs(plays[0].swing) >= Math.abs(plays[plays.length - 1].swing));
+  assert.ok(H.nCourt === 115 && Math.abs(H.court - E.court) < 1e-9, "both on court for every rally");
 });

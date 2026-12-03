@@ -100,3 +100,35 @@ export function biggestSwings(pts: WinPoint[], n = 3): WinPoint[] {
 }
 
 export type { SetState };
+
+/** One play that moved the win chance, for the clutch list. */
+export interface BigPlay { p: string; swing: number; set: number; us: number; them: number; end: string; w: Side; match: number }
+export interface WinAdded {
+  /** the player's own plays: kills, aces and blocks add the swing they won, her errors the swing they lost */
+  plays: number; nPlays: number; big: number; bigWon: number;
+  /** the team's swing on every rally she was on the court for (a +/- weighted by how much each point mattered) */
+  court: number; nCourt: number; best: BigPlay | null;
+}
+
+/** Win chance added, player by player, over a set of matches: the swing of every rally a player ended goes to her
+ * (an error counts against), and the swing of every rally she was on the court for goes to her court number. Pool
+ * play counts the set chance. Swings are in win-chance points (0.1 = ten percent). */
+export function winAdded(items: { R: Replay; bestOf?: number; setTo?: number; cap?: number | null }[], bigAt = 0.05): { by: Map<string, WinAdded>; plays: BigPlay[] } {
+  const by = new Map<string, WinAdded>(), plays: BigPlay[] = [];
+  const of = (id: string) => { let x = by.get(id); if (!x) by.set(id, (x = { plays: 0, nPlays: 0, big: 0, bigWon: 0, court: 0, nCourt: 0, best: null })); return x; };
+  items.forEach((it, mi) => {
+    const W = winSeries(it.R, it), sets = it.R.sets.filter((s) => s.rallies.length); let k = 0;
+    for (const s of sets) for (const r of s.rallies) {
+      const pt = W.pts[k++]; if (!pt) continue;
+      for (const id of r.onCourt || []) { const x = of(id); x.court += pt.swing; x.nCourt++; }
+      if (!r.p) continue;
+      const x = of(r.p), sw = pt.swing; x.plays += sw; x.nPlays++;
+      if (Math.abs(sw) >= bigAt) { x.big++; if (r.w === "us") x.bigWon++; }
+      const bp: BigPlay = { p: r.p, swing: sw, set: s.n, us: pt.us, them: pt.them, end: r.end, w: r.w, match: mi };
+      if (sw > 0 && (!x.best || sw > x.best.swing)) x.best = bp;
+      plays.push(bp);
+    }
+  });
+  plays.sort((a, b) => Math.abs(b.swing) - Math.abs(a.swing));
+  return { by, plays };
+}

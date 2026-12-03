@@ -260,6 +260,10 @@ const scenarios = {
     await go(p, "stats"); await p.getByRole("button", { name: "One match", exact: true }).click(); await p.waitForTimeout(150);
     { const wc = p.locator(".card", { hasText: "Win chance" }).first(); const t = await wc.innerText().catch(() => "");
       ok("one match: win chance rally by rally, with the biggest swings", (await wc.locator("svg").count()) >= 1 && /to win the match|came back from|never below/.test(t), t.slice(0, 120)); }
+    { await p.getByRole("button", { name: "Clutch", exact: true }).click(); await p.waitForTimeout(200);
+      const rows = await p.locator(".clutch-table tbody tr").allInnerTexts(), sum = rows.length;
+      ok("clutch: win chance added for each player, her plays and on court, beside the plain +/-", sum >= 3 && rows.every((r) => /\t([+−]\d+\.\d|0\.0)\t/.test(r)) && (await p.locator(".clutch-plays li").count()) >= 3, rows.join(" | "));
+      await p.getByRole("button", { name: "Overview", exact: true }).click(); }
     await p.getByRole("button", { name: "Players", exact: true }).click();
     const bea = (await p.locator("tr", { hasText: "Bea" }).first().innerText()).split(/\s+/);
     ok("Bea's tool is on her line", bea.includes("1"), bea.join(" "));
@@ -1790,7 +1794,7 @@ const scenarios = {
         ok(`workload (${tag}): coaches see each player's week against their usual`, (await c.count()) === 1);
         await c.getByRole("button", { name: /Show every player/ }).click(); await p.waitForTimeout(150);
         const rows = await c.locator(".wl-t tbody tr").allInnerTexts();
-        ok(`workload (${tag}): every active player, in minutes`, rows.length >= 8 && rows.some((r) => /\d+ min/.test(r)) && !rows.some((r) => /NaN|undefined/.test(r)), rows.slice(0, 2).join(" | "));
+        ok(`workload (${tag}): every active player, in minutes`, rows.length >= 8 && rows.some((r) => /\d+ min/.test(r)) && !rows.some((r) => /NaN|undefined/.test(r)), rows.join(" | "));
         ok(`workload (${tag}): fits the screen`, (await p.evaluate(() => document.documentElement.scrollWidth - innerWidth)) <= 1);
         await c.getByRole("button", { name: "Hard week on purpose" }).click(); await p.waitForTimeout(150);
         ok(`workload (${tag}): a coach can mark a hard week on purpose`, /Hard week on purpose\./.test(await c.innerText()) && (await c.getByRole("button", { name: "Not a hard week after all" }).count()) === 1);

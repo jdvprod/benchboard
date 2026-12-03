@@ -26,12 +26,13 @@ import { QuickAnswers } from "./QuickAnswers";
 import { PlayingTime } from "./PlayingTime";
 import { WinChance } from "../../ui/WinChance";
 import { SeasonOptions } from "../../ui/SeasonOptions";
+import { ClutchView } from "./Clutch";
 import { oppPlay, playName } from "../../lib/i18n";
 import { isViewer } from "../../app/viewAs";
 import { can } from "../../app/plan";
 import { Locked } from "../../app/Paywall";
 /** Views past the box score: part of the Team plan once billing is on. */
-const DEEP = new Set(["pick", "offense", "servepass", "rotations", "situations", "opponent"]);
+const DEEP = new Set(["pick", "offense", "servepass", "rotations", "situations", "opponent", "clutch"]);
 import { CustomView } from "./Custom";
 import { rotateLineup } from "../../sports/volleyball/engine";
 import { BASE, RECEIVE, SERVE_SPOT } from "../../ui/Court3D";
@@ -41,7 +42,7 @@ import { ErrorsView } from "./Errors";
 import { seasonAwards, seasonReportHtml } from "./seasonReport";
 import { rate, situationNotes, situations, WN } from "../../sports/volleyball/situations";
 
-type View = "overview" | "players" | "pick" | "errors" | "offense" | "servepass" | "rotations" | "situations" | "opponent" | "film" | "fix" | "playtime";
+type View = "overview" | "players" | "pick" | "errors" | "offense" | "servepass" | "rotations" | "situations" | "clutch" | "opponent" | "film" | "fix" | "playtime";
 
 export function StatsPage() {
   const t = team()!;
@@ -87,7 +88,7 @@ export function StatsPage() {
       </div>
     </div>
     {!S.sets.length ? <Card><p className="empty">No stats recorded yet for this selection.</p></Card> : isScrim ? <ScrimStats S={S} A={A} /> : <>
-      <Seg value={vw} onChange={setView} options={[["overview", "Overview"], ["players", "Players"], ["pick", "Pick stats"], ["errors", "Errors"], ["offense", "Offense"], ["servepass", "Serve & pass"], ["rotations", "Rotations"], ["situations", "Situations"], ["opponent", "Opponent"], ...(!isViewer() && S.kind !== "practice" ? [["playtime", "Playing time"] as [View, string]] : []), ...(single && single.m.kind === "match" ? [["film", "Film"] as [View, string]] : []), ...(single && !isScrim ? [["fix", "Fix plays"] as [View, string]] : [])]} label="Section" />
+      <Seg value={vw} onChange={setView} options={[["overview", "Overview"], ["players", "Players"], ["pick", "Pick stats"], ["errors", "Errors"], ["offense", "Offense"], ["servepass", "Serve & pass"], ["rotations", "Rotations"], ["situations", "Situations"], ["clutch", "Clutch"], ["opponent", "Opponent"], ...(!isViewer() && S.kind !== "practice" ? [["playtime", "Playing time"] as [View, string]] : []), ...(single && single.m.kind === "match" ? [["film", "Film"] as [View, string]] : []), ...(single && !isScrim ? [["fix", "Fix plays"] as [View, string]] : [])]} label="Section" />
       {vw === "overview" && S.event && <EventCard S={S} />}
       {vw === "overview" && <Overview S={S} A={A} />}
       {vw === "overview" && S.key === "season" && !S.event && ui.statsSeason !== "all" && <SeasonVsSeason seasonId={ui.statsSeason} />}
@@ -102,6 +103,7 @@ export function StatsPage() {
       {vw === "servepass" && <ServePass A={A} />}
       {vw === "rotations" && <><Rotations A={A} S={S} /><Units A={A} /></>}
       {vw === "situations" && <SituationsView S={S} />}
+      {vw === "clutch" && <ClutchView S={S} A={A} />}
       {vw === "opponent" && <><Opponent A={A} /><TheirRotations A={A} /></>}
       </>}
       {vw === "film" && single && (!can("film") ? <Locked f="film" /> : null)}{vw === "film" && single && can("film") && <FilmCard key={single.m.id} m={single.m} R={single.R} />}

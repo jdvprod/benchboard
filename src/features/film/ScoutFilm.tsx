@@ -132,7 +132,7 @@ export function ScoutWork({ oppId, filmId }: { oppId: string; filmId: string }) 
 }
 
 export function ScoutTable({ lines, roster, onWatch }: { lines: ReturnType<typeof scoutTotals>; roster?: Opponent["roster"]; onWatch?: (n: string) => void }) {
-  return <div className="tablewrap"><table className="sf-table">
+  return <div className="tbl"><table className="sf-table">
     <thead><tr><th>Player</th><th className="num">Kills</th><th className="num">Attacks</th><th className="num">Hit %</th><th className="num">Hit err</th><th className="num">Aces</th><th className="num">Serve err</th><th className="num">Blocks</th><th className="num">Digs</th><th className="num">Other err</th>{onWatch && <th />}</tr></thead>
     <tbody>{lines.map((x) => <tr key={x.n}><td><b>#{x.n}</b>{roster?.[x.n]?.name ? " " + roster[x.n].name : ""}{roster?.[x.n]?.pos ? <span className="muted"> {roster[x.n].pos}</span> : null}</td>
       <td className="num">{x.K}</td><td className="num">{attacks(x)}</td><td className="num">{fmtHit(scoutHitting(x))}</td><td className="num">{x.AE}</td><td className="num">{x.SA}</td><td className="num">{x.SE}</td><td className="num">{x.B}</td><td className="num">{x.D}</td><td className="num">{x.E}</td>

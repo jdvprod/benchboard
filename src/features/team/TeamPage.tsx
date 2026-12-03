@@ -130,7 +130,7 @@ function ViewerTeam() {
     <div className="pagehead"><h1>{t.name}</h1>{t.level && <span className="muted">{t.level}</span>}</div>
     <div className="grid2" style={{ alignItems: "start" }}>
       <Card title={`Roster · ${ps.length} players`}>
-        <div className="tablewrap"><table><thead><tr><th className="l">#</th><th className="l">Player</th><th className="l">Pos</th><th className="l">Grad</th></tr></thead>
+        <div className="tbl"><table><thead><tr><th className="l">#</th><th className="l">Player</th><th className="l">Pos</th><th className="l">Grad</th></tr></thead>
           <tbody>{ps.map((p) => <tr key={p.id}><td className="l num">{p.num}</td><td className="l"><button className="linkbtn" onClick={() => go("player", p.id)}>{p.first} {p.last}</button></td><td className="l">{p.pos || ""}</td><td className="l">{p.grad || ""}</td></tr>)}</tbody></table></div>
       </Card>
       <div className="stack">
