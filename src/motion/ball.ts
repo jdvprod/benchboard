@@ -103,7 +103,11 @@ export function ballStats(track: (BallPt | null)[], fr: PoseFrame[], res: Analys
   }
   const mph = (v: number) => Math.round(v * 2.237), kmh = (v: number) => Math.round(v * 3.6);
   const metrics: Metric[] = [];
-  if (res.skill === "pass") {
+  if (res.skill === "set") {
+    if (speed != null) metrics.push(m("ball-speed", "Ball speed off the hands", speed, `${mph(speed)} mph (${kmh(speed)} km/h)`, "Matched to the set", "How fast the set leaves the hands: a quick set to the middle is faster and flatter, a high ball to the outside slower and higher."));
+    if (angle != null) { const back = angle > 90, up = back ? 180 - angle : angle;
+      metrics.push(m("launch", "Set angle", angle, `${back ? "Back set" : "Front set"}, ${Math.round(up)}° up`, "The same release for every set", "The angle the ball leaves the hands. Track it rep to rep: a steady angle for the same set means a steady setter.")); }
+  } else if (res.skill === "pass") {
     if (speed != null) metrics.push(m("ball-speed", "Ball speed off the platform", speed, `${mph(speed)} mph (${kmh(speed)} km/h)`, "Soft and controlled", "How fast the pass leaves the arms. A good pass is soft: high enough for the setter to get under, not driven."));
     if (angle != null) metrics.push(m("launch", "Pass angle", angle, `${Math.round(angle)}° up`, "About 60–65° up", "The angle the pass leaves the platform. In a study of skilled and less-skilled passers, skilled passers sent the ball up at about 64°, less-skilled at about 72°: steeper passes come from swinging the arms or the platform facing the ceiling.", angle >= 55 && angle <= 70 ? "good" : angle >= 45 && angle <= 78 ? "ok" : "work"));
   } else {

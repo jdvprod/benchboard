@@ -644,8 +644,11 @@ export function analyze(raw: PoseFrame[], skill: Skill, opt: { /** net height in
       metrics.push(metric("high", "Contact above the head", hg, hg != null ? (hg > 0.2 ? "High" : "Low") : "", "Well above the head", band(hg, 0.2, 2, 0.12, 2), "Contact at full reach. If the toss is low you'll have to bend the elbow; toss a little higher and more in front."));
     }
   } else if (skill === "set") {
-    const top = argBy(range(0, n - 1), (i) => { const a = wristY(i, "L"), b = wristY(i, "R"); return (a + b) / 2; }, "min");
-    const contact = top != null ? Math.max(0, top - secs(0.12)) : null;
+    // release: the hands at their highest as the arms finish; contact a tenth of a second before (the ball, when
+    // tracked, says exactly when: opt.contactT)
+    let top = argBy(range(0, n - 1), (i) => { const a = wristY(i, "L"), b = wristY(i, "R"); return (a + b) / 2; }, "min");
+    let contact = top != null ? Math.max(0, top - secs(0.12)) : null;
+    if (opt.contactT != null) { contact = argBy(range(0, n - 1), (i) => -Math.abs(T[i] - opt.contactT!), "max"); top = Math.min(n - 1, contact! + secs(0.1)); }
     ph("contact", "Contact", contact); ph("release", "Release", top);
     if (takeoff != null) { ph("takeoff", "Takeoff", takeoff); jumpMetric(); }
     if (contact != null) {
@@ -657,6 +660,26 @@ export function analyze(raw: PoseFrame[], skill: Skill, opt: { /** net height in
       metrics.push(metric("legs", "Legs in the set", kv, `${kv}° knee bend`, "150° or less", band(kv, 0, 150, 0, 162), "Bend the knees and extend through the set; the legs give the distance so the hands can stay soft."));
       const h1 = hip(Math.max(0, contact - secs(0.2))), h2 = hip(Math.min(n - 1, top! + secs(0.05))), drift = h1 && h2 ? (Math.abs(h2[0] - h1[0]) * scale) : null;
       metrics.push(metric("still", "Stopped before the set", drift, drift != null ? `${Math.round(drift * 100)} cm of drift` : "", "Under 15 cm", band(drift, 0, 0.15, 0, 0.3), "Beat the ball to the spot and set from a stopped, balanced base."));
+      const rel = top!;
+      // the finish: elbows extend through the release (about 140° at contact to 150° at release in college setters)
+      const elR = (i: number) => { const a = angle(at(i, L.lSh), at(i, L.lEl), at(i, L.lWr)), b = angle(at(i, L.rSh), at(i, L.rEl), at(i, L.rWr)); return a != null && b != null ? (a + b) / 2 : a ?? b; };
+      const e1 = elR(Math.min(n - 1, rel + secs(0.03)));
+      if (e1 != null) metrics.push(metric("finish", "Arms extend through the release", e1, `${Math.round(e1)}° at release`, "150° or more", band(e1, 150, 181, 138, 181), "Follow the ball with the hands and finish with the arms long, up and out toward the target. A short finish leaves the set short and low."));
+      // legs, then arms: the knees start extending before the elbows (seen in skilled setters)
+      // when each starts extending: the last moment it's still at (within 3° of) its deepest bend
+      const win = range(Math.max(0, contact - secs(0.6)), rel), onset = (f: (i: number) => number | null) => { const v = win.map(f), lo = Math.min(...v.filter((x): x is number => x != null)); let k: number | null = null; v.forEach((x, j) => { if (x != null && x <= lo + 3) k = win[j]; }); return k; };
+      const kMinI = onset(knee), eMinI = onset(elR);
+      if (kMinI != null && eMinI != null && kMinI < rel - 1 && view === "side") { const lead = T[eMinI] - T[kMinI];
+        metrics.push(metric("legs-first", "Legs start, then the arms", lead, lead >= 0 ? `Knees extend ${Math.round(lead * 1000)} ms before the elbows` : `Elbows push ${Math.round(-lead * 1000)} ms before the legs`, "Legs first", band(lead, 0, 9, -0.05, 9), "Start the push from the legs and let the arms finish it. Skilled setters' knees begin extending before the elbows; arms-first sets are short and get tired.")); }
+      // disguise: the trunk shouldn't tip back to send a back set (or forward for a front set) before the ball's gone
+      const t0 = trunkFwd(contact), t1 = trunkFwd(Math.min(n - 1, rel + secs(0.05)));
+      if (t0 != null && t1 != null && view === "side") { const dt = t1 - t0;
+        metrics.push(metric("disguise", "Same body for every set", Math.abs(dt), Math.abs(dt) < 4 ? "Body stays the same" : `Trunk tips ${dt < 0 ? "back" : "forward"} ${Math.round(Math.abs(dt))}°`, "Under 8° of tip", band(Math.abs(dt), 0, 8, 0, 15), "Keep the same body for front and back sets and let the hands and wrists send it. In a study of college setters the back set ended with the trunk tipped back about 15° past vertical: a blocker who sees that knows where the ball is going.")); }
+      // jump set: in the air at contact, ideally near the top of the jump
+      if (takeoff != null && landing != null && contact > takeoff && contact < landing) {
+        const pk = argBy(range(takeoff, landing - 1), (i) => hip(i)?.[1] ?? NaN, "min"), off = pk != null ? T[contact] - T[pk] : null;
+        if (off != null) metrics.push(metric("jump-set", "Jump set: contact near the top", Math.abs(off), Math.abs(off) < 0.06 ? "At the top" : `${Math.round(Math.abs(off) * 1000)} ms ${off < 0 ? "on the way up" : "on the way down"}`, "Within 60 ms of the top", band(Math.abs(off), 0, 0.06, 0, 0.12), "Time the jump so the ball arrives at the top: that's the highest, steadiest moment and the hardest set for the block to read. Jump setting speeds up the offense when the pass allows it."));
+      }
     }
   } else {
     // pass: the moment the arms are straight and together, below the shoulders

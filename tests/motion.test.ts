@@ -290,3 +290,14 @@ test("passing: contact when the platform is set, a swing flagged, leaning in, fe
   assert.equal(get(analyze(synthPass({ armsFirst: true }), "pass", { heightM: 1.7 }), "feet-first").status, "work");
   assert.equal(analyze(synthPass({}), "pass", { heightM: 1.7, contactT: 1.5 }).phases.find((p) => p.id === "contact")!.t, 1.5);
 });
+
+import { synthSet } from "../src/motion/synth";
+test("setting: full finish, legs before arms, the same body for every set, jump-set timing", () => {
+  const get = (a: ReturnType<typeof analyze>, id: string) => a.metrics.find((m) => m.id === id)!;
+  const good = analyze(synthSet({}), "set", { heightM: 1.7 });
+  for (const id of ["finish", "legs-first", "disguise", "legs"]) assert.equal(get(good, id).status, "good", id);
+  assert.equal(get(analyze(synthSet({ lateLegs: true }), "set", { heightM: 1.7 }), "legs-first").status, "work");
+  assert.equal(get(analyze(synthSet({ leanBack: true }), "set", { heightM: 1.7 }), "disguise").status, "work");
+  assert.equal(get(analyze(synthSet({ armsOnly: true }), "set", { heightM: 1.7 }), "legs").status, "work");
+  assert.ok(get(analyze(synthSet({ jump: true }), "set", { heightM: 1.7, contactT: 1.0 }), "jump-set"));
+});

@@ -1983,6 +1983,13 @@ const scenarios = {
     await p.getByRole("button", { name: /Save to Maya/ }).click(); await p.waitForTimeout(200);
     { const card = p.locator(".card", { hasText: "Maya's progress" }); await card.getByRole("button", { name: "Toss height", exact: true }).click();
       ok("motion: toss consistency across saved serves", /Consistency\s*±\d+ cm/.test(await card.innerText())); }
+    // setting: a back set that leans back (gives it away), its angle off the hands
+    await p.getByRole("button", { name: "Set", exact: true }).click();
+    await p.getByRole("button", { name: "Try a sample rep" }).click(); await p.getByRole("button", { name: "Analyze the rep" }).click();
+    await p.locator(".mo-results").waitFor({ timeout: 30000 });
+    { const t = await p.locator(".mo-results").innerText();
+      ok("motion: a back set that leans back is flagged; legs before arms", /Same body for every set\s*Work on it\s*Trunk tips back \d+°/.test(t) && /Legs start, then the arms\s*Good/.test(t) && /Arms extend through the release\s*Good/.test(t), t.slice(0, 300));
+      ok("motion: the set's direction and angle from the ball", /Back set, \d+° up/.test(await p.locator(".mo-ball").innerText())); }
     // blocking from across the net: the move along it, crossover footwork, the net line, drifting in the air
     await p.getByRole("button", { name: "Block", exact: true }).click();
     await p.getByRole("button", { name: "Sample block, from across the net" }).click(); await p.getByRole("button", { name: "Analyze the rep" }).click();

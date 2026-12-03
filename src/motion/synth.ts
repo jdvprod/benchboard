@@ -235,14 +235,14 @@ export const SERVE_CONTACT = 1.15;
 /** The ball for a synthetic rep, frame by frame: [x, y, radius] in pixels or null when it's out of the picture.
  *  serve: held in the toss hand, released, a low toss peaking `toss` m above contact, hit at `speed` m/s, `angle`° up.
  *  spike: a set arcing in from behind the hitter, met at the hand at contact, driven down at `speed`, `angle`°. */
-export function synthBall(fr: PoseFrame[], opt: { kind: "serve" | "spike" | "pass"; contactT?: number; speed?: number; angle?: number; toss?: number; w?: number; h?: number; dir?: number }): ([number, number, number] | null)[] {
+export function synthBall(fr: PoseFrame[], opt: { kind: "serve" | "spike" | "pass" | "set"; contactT?: number; speed?: number; angle?: number; toss?: number; w?: number; h?: number; dir?: number }): ([number, number, number] | null)[] {
   const PXM = B / 1.7, g = 9.81 * PXM, r = 0.105 * PXM, dir = opt.dir ?? 1, W = opt.w ?? 3200, Hh = opt.h ?? 1100;
   // contact: given, or when the hitting hand is highest
   let ci = 0; if (opt.contactT != null) { while (ci + 1 < fr.length && fr[ci + 1].t <= opt.contactT + 1e-6) ci++; } else fr.forEach((f, i) => { if (f.k[20] && fr[ci].k[20] && f.k[20]![1] < fr[ci].k[20]![1]) ci = i; });
   const tc = fr[ci].t, hand = fr[ci].k[20]!, wl = fr[ci].k[15], wr = fr[ci].k[16];
   // a pass meets the ball on the forearms, just above the wrists; hits and serves on the hand
-  const cp: [number, number] = opt.kind === "pass" && wl && wr ? [(wl[0] + wr[0]) / 2 - dir * 0.05 * B, (wl[1] + wr[1]) / 2 - r * 1.05] : [hand[0] + dir * 0.02 * B, hand[1] - r * 0.9];
-  const speed = (opt.speed ?? (opt.kind === "serve" ? 15 : opt.kind === "pass" ? 7 : 17)) * PXM, ang = ((opt.angle ?? (opt.kind === "serve" ? 6 : opt.kind === "pass" ? 64 : -18)) * Math.PI) / 180;
+  const cp: [number, number] = opt.kind === "set" && wl && wr ? [(wl[0] + wr[0]) / 2 + dir * 0.03 * B, (wl[1] + wr[1]) / 2 - r * 1.1] : opt.kind === "pass" && wl && wr ? [(wl[0] + wr[0]) / 2 - dir * 0.05 * B, (wl[1] + wr[1]) / 2 - r * 1.05] : [hand[0] + dir * 0.02 * B, hand[1] - r * 0.9];
+  const speed = (opt.speed ?? (opt.kind === "serve" ? 15 : opt.kind === "pass" ? 7 : opt.kind === "set" ? 8 : 17)) * PXM, ang = ((opt.angle ?? (opt.kind === "serve" ? 6 : opt.kind === "pass" ? 64 : opt.kind === "set" ? 68 : -18)) * Math.PI) / 180;
   const vx = dir * speed * Math.cos(ang), vy = -speed * Math.sin(ang);
   // before contact: a toss from the left hand, or a set from behind
   const toss = (opt.toss ?? 0.45) * PXM, up = Math.sqrt(2 * g * toss), tPeak = tc - up / g; // falling `up` px/s... peak above contact
@@ -257,7 +257,7 @@ export function synthBall(fr: PoseFrame[], opt: { kind: "serve" | "spike" | "pas
         const s = t - tPeak; p = [cp[0], cp[1] - toss + 0.5 * g * s * s];
         const rh = fr.find((q) => q.t >= tRel)!.k[19]!, f0 = Math.min(1, (t - tRel) / Math.max(0.05, tPeak - tRel)); p[0] = rh[0] + (cp[0] - rh[0]) * Math.min(1, f0 * 1.2);
       }
-    } else if (opt.kind === "pass") { const s = t - tc, vin = [-dir * 11 * PXM, 3 * PXM]; p = [cp[0] + vin[0] * s, cp[1] + vin[1] * s + 0.5 * g * s * s]; }
+    } else if (opt.kind === "pass" || opt.kind === "set") { const s = t - tc, vin = opt.kind === "set" ? [-dir * 1.5 * PXM, 5 * PXM] : [-dir * 11 * PXM, 3 * PXM]; p = [cp[0] + vin[0] * s, cp[1] + vin[1] * s + 0.5 * g * s * s]; }
     else { const s = t - tc, vin = [dir * 3 * PXM, 2.5 * PXM]; p = [cp[0] + vin[0] * s, cp[1] + vin[1] * s + 0.5 * g * s * s]; if (t < tRel) return null; }
     return p[0] < -r || p[0] > W + r || p[1] < -r || p[1] > Hh + r ? null : [p[0], p[1], r];
   });
@@ -305,6 +305,28 @@ export function synthBlock(opt: { footwork?: "slide" | "cross"; swing?: boolean;
       P(side < 0 ? 29 : 30, fx0, ay + 0.02 * B); P(side < 0 ? 31 : 32, fx0 + side * 0.02 * B, ay + 0.03 * B);
     }
     out.push({ t, k });
+  }
+  return out;
+}
+
+/** A front or back set from the side: the setter is under the ball, sinks (0.35–0.8 s), then the legs extend first and
+ * the arms follow, contact at the forehead at SET_CONTACT and release a tenth of a second later. Flaws: arms only (no
+ * leg bend), leaning back on the back set (gives it away), one arm pushing more. Jump set: she's in the air at contact. */
+export const SET_CONTACT = 1.0;
+export function synthSet(opt: { fps?: number; back?: boolean; armsOnly?: boolean; leanBack?: boolean; jump?: boolean; lateLegs?: boolean } = {}): PoseFrame[] {
+  const fps = opt.fps || 60, dir = 1, out: PoseFrame[] = [], tC = SET_CONTACT, tR = tC + 0.1, end = 1.8, PXM = B / 1.7, g = 9.81 * PXM;
+  // arms: [t, upper arm, forearm]: hands come up to the forehead early, then extend up and out through the release
+  const A = [[0, 1.3, 1.0], [0.4, -1.0, -2.2], [tC - 0.04, -1.0, -2.2], [tR, -1.35, -1.38], [tR + 0.25, -1.35, -1.38], [end, -0.6, -0.6]];
+  const fl = 0.42, tTake = tC - fl / 2;
+  for (let i = 0; i * (1 / fps) <= end; i++) {
+    const t = i / fps, [u, f] = keyed(A, t);
+    // the legs: a sink, then extension starting before the arms (0.8 → tR)
+    const sinkF = opt.armsOnly ? 0.15 : 1, e0 = opt.lateLegs ? 1.02 : 0.8, e1 = opt.lateLegs ? tR + 0.08 : tR;
+    const sink = (t < 0.35 ? 0 : t < e0 ? ease(Math.min(1, (t - 0.35) / 0.45)) : t < e1 ? 1 - ease((t - e0) / (e1 - e0)) : 0) * 0.1 * B * sinkF;
+    const air = opt.jump && t >= tTake && t < tTake + fl, s = t - tTake, lift = air ? (g * fl / 2) * s - 0.5 * g * s * s : 0;
+    const tr = opt.leanBack && t > tC - 0.05 ? 6 - 28 * Math.min(1, (t - tC + 0.05) / 0.15) : 6;
+    const k: Key = { hx: 900, hy: STAND + sink - lift, feetY: GROUND - lift, stride: 0.1 * B, r: [u, f], l: [u, f + (0)], tr };
+    out.push({ t, k: pose(k, dir) });
   }
   return out;
 }
