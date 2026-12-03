@@ -2022,8 +2022,8 @@ const scenarios = {
     // jump sensor: a recorded practice played back through the phone's motion stream
     await p.evaluate(() => { window.__FC_TEST_SENSOR = [0.5, 0.62, 0.45, 0.7, 0.55]; });
     await p.getByRole("button", { name: "Jump sensor", exact: true }).click();
-    await p.getByRole("button", { name: "Polar H10 or Verity Sense" }).click();
-    ok("motion: the jump sensor can use a Polar or a Puck.js over Bluetooth", /Bluefy/.test(await p.locator(".sensor-bt").innerText()) && (await p.getByRole("button", { name: "Puck.js" }).count()) === 1);
+    await p.getByRole("button", { name: "WitMotion" }).click();
+    ok("motion: the jump sensor can use a WitMotion, Polar or Puck.js over Bluetooth", /Bluefy/.test(await p.locator(".sensor-bt").innerText()) && /WT901BLECL/.test(await p.locator(".sensor-bt").innerText()) && (await p.getByRole("button", { name: "Puck.js" }).count()) === 1 && (await p.getByRole("button", { name: "Polar", exact: true }).count()) === 1);
     await p.getByRole("button", { name: "This phone" }).click();
     await p.getByLabel("Player").selectOption({ label: "#7 Maya" });
     await p.getByRole("button", { name: "Start", exact: true }).click(); await p.waitForTimeout(2500);

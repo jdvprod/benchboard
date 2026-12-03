@@ -13,7 +13,7 @@ import { G as GRAV, JumpCounter, SensorJump, synthSensor } from "../../motion/ju
 import { synthAttack } from "../../motion/synth";
 import { anglesCsv, download, mot, trc } from "../../motion/export";
 import { drillsFor } from "../../motion/drills";
-import { connectPolar, connectPuck } from "../../motion/ble";
+import { connectPolar, connectPuck, connectWit } from "../../motion/ble";
 import { TeamBoard } from "./TeamBoard";
 import { Card, Kpi, Seg } from "../../ui/kit";
 
@@ -480,7 +480,7 @@ function SensorPanel() {
   const ps = activePlayers();
   const [who, setWho] = useState(""), [on, setOn] = useState(false), [jumps, setJumps] = useState<SensorJump[]>([]), [secs, setSecs] = useState(0);
   const [err, setErr] = useState(""), [saved, setSaved] = useState(false), [ended, setEnded] = useState(false);
-  const [kind, setKind] = useState<"phone" | "polar" | "puck">("phone"), [link, setLink] = useState("");
+  const [kind, setKind] = useState<"phone" | "wit" | "polar" | "puck">("phone"), [link, setLink] = useState("");
   const ctr = useRef<JumpCounter | null>(null), t0 = useRef(0), stopFn = useRef<(() => void) | null>(null);
   const p = player(who);
   useEffect(() => () => stopFn.current?.(), []);
@@ -497,7 +497,7 @@ function SensorPanel() {
     }
     if (kind !== "phone") { // a Bluetooth sensor: Polar or Puck.js
       try {
-        const l = await (kind === "polar" ? connectPolar : connectPuck)(feed, () => { setErr("The sensor disconnected. Check its battery and that it's within a few meters, then start again."); setOn(false); setEnded(true); });
+        const l = await (kind === "polar" ? connectPolar : kind === "wit" ? connectWit : connectPuck)(feed, () => { setErr("The sensor disconnected. Check its battery and that it's within a few meters, then start again."); setOn(false); setEnded(true); });
         setLink(l.name); stopFn.current = () => l.stop(); setOn(true);
       } catch (e: any) { if (e?.name !== "NotFoundError") setErr(e?.message || "Couldn't connect to the sensor."); }
       return;
@@ -530,8 +530,8 @@ function SensorPanel() {
             <select className="input" value={who} onChange={(e) => { setWho(e.target.value); setSaved(false); }} aria-label="Player" disabled={on}>
               <option value="">Anyone (don't save)</option>{ps.map((x) => <option key={x.id} value={x.id}>{playerName(x.id)}</option>)}
             </select></label>
-          <div><div className="label">Sensor</div><Seg value={kind} onChange={(v) => { if (!on) setKind(v); }} options={[["phone", "This phone"], ["polar", "Polar H10 or Verity Sense"], ["puck", "Puck.js"]]} label="Sensor" /></div>
-          {kind !== "phone" && <p className="small muted sensor-bt">{kind === "polar" ? "The Polar H10 chest strap or the Verity Sense armband (wear it on the upper arm or clip it to the waistband at the back). Wake it, then tap Start and pick it from the list." : "A Puck.js ($40, programmable) in a pouch at the small of the back. Tap Start and pick it; it's set up automatically. Stand still for a second after it connects while it calibrates."} Bluetooth works in Chrome on Android, Mac, Windows and Chromebooks; on iPhone, use the Bluefy browser. Most fitness bands (Fitbit, Mi Band, Whoop) don't share raw motion with other apps, so they can't time jumps.{link && on ? ` Connected to ${link}.` : ""}</p>}
+          <div><div className="label">Sensor</div><Seg value={kind} onChange={(v) => { if (!on) setKind(v); }} options={[["phone", "This phone"], ["wit", "WitMotion"], ["polar", "Polar"], ["puck", "Puck.js"]]} label="Sensor" /></div>
+          {kind !== "phone" && <p className="small muted sensor-bt">{kind === "wit" ? "A WitMotion Bluetooth 5.0 sensor (the WT901BLECL, about $50): charge it, clip or tape it snug at the small of the back, switch it on, then tap Start and pick it (its name starts with WT). It's set to 100 readings a second automatically." : kind === "polar" ? "The Polar H10 chest strap or the Verity Sense armband (wear it on the upper arm or clip it to the waistband at the back). Wake it, then tap Start and pick it from the list." : "A Puck.js ($40, programmable) in a pouch at the small of the back. Tap Start and pick it; it's set up automatically. Stand still for a second after it connects while it calibrates."} Bluetooth works in Chrome on Android, Mac, Windows and Chromebooks; on iPhone, use the Bluefy browser. Most fitness bands (Fitbit, Mi Band, Whoop) don't share raw motion with other apps, so they can't time jumps.{link && on ? ` Connected to ${link}.` : ""}</p>}
           {kind === "phone" && <ul className="small muted sensor-tips">
             <li>Snug matters: a loose phone bounces and adds fake hang time. A running belt from any sporting goods store is ideal.</li>
             <li>Keep this page open. The phone counts with the screen locked on most phones, but not if you switch apps.</li>

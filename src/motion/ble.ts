@@ -134,3 +134,55 @@ export async function connectPuck(feed: Feed, onDrop?: () => void): Promise<Sens
   await send(PUCK_CODE);
   return { name: dev.name || "Puck.js", stop: () => { send("\x03\x10Puck.accelOff();\n").catch(() => {}).finally(() => { try { gatt.disconnect(); } catch { /* fine */ } }); } };
 }
+
+/* ---------- WitMotion WT901BLECL (and its Bluetooth 5.0 siblings) ----------
+ * Notifications on 0xFFE4 carry 20-byte packets: 0x55 0x61, then acceleration, angular velocity and angle, three
+ * signed 16-bit little-endian values each; acceleration = value / 32768 × 16 g. Commands go to 0xFFE9 as FF AA reg
+ * lo hi: unlock (FF AA 69 88 B5), return rate (register 03, 0x09 = 100 Hz). The packets carry no clock, so samples are
+ * spaced at the set rate and re-anchored to the arrival time if they drift. */
+export const WIT_SERVICE = "0000ffe5-0000-1000-8000-00805f9a34fb";
+const WIT_NOTIFY = "0000ffe4-0000-1000-8000-00805f9a34fb", WIT_WRITE = "0000ffe9-0000-1000-8000-00805f9a34fb";
+export const WIT_UNLOCK = [0xff, 0xaa, 0x69, 0x88, 0xb5], WIT_RATE_100 = [0xff, 0xaa, 0x03, 0x09, 0x00], WIT_SAVE = [0xff, 0xaa, 0x00, 0x00, 0x00];
+
+/** Pulls acceleration samples (in g) out of a byte stream; returns the unread tail (a packet split across messages). */
+export function parseWit(bytes: Uint8Array, out: [number, number, number][]): Uint8Array {
+  let i = 0;
+  while (i + 20 <= bytes.length) {
+    if (bytes[i] !== 0x55 || bytes[i + 1] !== 0x61) { i++; continue; }
+    const v = (k: number) => { const u = bytes[i + 2 + 2 * k] | (bytes[i + 3 + 2 * k] << 8); return ((u >= 0x8000 ? u - 0x10000 : u) / 32768) * 16; };
+    out.push([v(0), v(1), v(2)]); i += 20;
+  }
+  // keep a possible partial packet (from its header on)
+  let k = i; while (k < bytes.length && !(bytes[k] === 0x55 && (k + 1 >= bytes.length || bytes[k + 1] === 0x61))) k++;
+  return bytes.slice(k);
+}
+
+/** Times samples that come without a clock: evenly at `hz`, pulled back to the arrival time when they drift. */
+export function sampleClock(hz: number) {
+  let t: number | null = null;
+  return (arrival: number, n: number): number[] => {
+    const span = (n - 1) / hz;
+    if (t == null || Math.abs(t + span - arrival) > 0.25) t = arrival - span - 1 / hz;
+    const out: number[] = []; for (let i = 0; i < n; i++) { t += 1 / hz; out.push(t); }
+    return out;
+  };
+}
+
+export async function connectWit(feed: Feed, onDrop?: () => void): Promise<SensorLink> {
+  const dev = await (await bt()).requestDevice({ filters: [{ namePrefix: "WT" }, { services: [WIT_SERVICE] }], optionalServices: [WIT_SERVICE] });
+  dev.addEventListener("gattserverdisconnected", () => onDrop?.());
+  const gatt = await dev.gatt.connect(), svc = await gatt.getPrimaryService(WIT_SERVICE);
+  const rx = await svc.getCharacteristic(WIT_NOTIFY), tx = await svc.getCharacteristic(WIT_WRITE);
+  const send = async (b: number[]) => { await tx.writeValue(new Uint8Array(b)); await new Promise((r) => setTimeout(r, 120)); };
+  const HZ = 100, clock = sampleClock(HZ); let tail: Uint8Array = new Uint8Array();
+  await rx.startNotifications();
+  rx.addEventListener("characteristicvaluechanged", (e: any) => {
+    const chunk = new Uint8Array(e.target.value.buffer), all = new Uint8Array(tail.length + chunk.length); all.set(tail); all.set(chunk, tail.length);
+    const got: [number, number, number][] = []; tail = parseWit(all, got); if (!got.length) return;
+    const ts = clock(performance.now() / 1000, got.length);
+    got.forEach((s, i) => feed(ts[i], Math.hypot(s[0], s[1], s[2]) * G));
+  });
+  // speed it up from the default 10 readings a second to 100 (and keep that setting)
+  await send(WIT_UNLOCK); await send(WIT_RATE_100); await send(WIT_SAVE);
+  return { name: dev.name || "WitMotion sensor", stop: () => { try { gatt.disconnect(); } catch { /* fine */ } } };
+}

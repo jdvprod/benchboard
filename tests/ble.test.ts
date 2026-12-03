@@ -39,3 +39,21 @@ test("Puck.js lines: raw readings, calibrated at rest, count jumps like the phon
   assert.equal(c.jumps.length, 2);
   assert.ok(Math.abs(c.jumps[1].flight - 0.6) < 0.03, String(c.jumps[1].flight));
 });
+
+import { parseWit, sampleClock, WIT_RATE_100 } from "../src/motion/ble";
+test("WitMotion packets: 0x55 0x61, acceleration /32768 × 16 g, split packets kept for the next message", () => {
+  const pkt = (ax: number, ay: number, az: number) => { const v = (g: number) => { const r = Math.round((g / 16) * 32768) & 0xffff; return [r & 0xff, r >> 8]; }; return [0x55, 0x61, ...v(ax), ...v(ay), ...v(az), ...Array(12).fill(0)]; };
+  const stream = [0x00, 0x12, ...pkt(0, 0, 1), ...pkt(0.5, -0.25, 2), ...pkt(0.01, 0.02, 0.03)];
+  const got: [number, number, number][] = [];
+  const tail = parseWit(new Uint8Array(stream.slice(0, 30)), got);
+  assert.equal(got.length, 1); assert.ok(Math.abs(got[0][2] - 1) < 1e-3);
+  const rest = new Uint8Array([...tail, ...stream.slice(30)]); parseWit(rest, got);
+  assert.equal(got.length, 3); assert.ok(Math.abs(got[1][0] - 0.5) < 1e-3 && Math.abs(got[1][1] + 0.25) < 1e-3 && Math.abs(got[1][2] - 2) < 1e-3);
+  assert.deepEqual(WIT_RATE_100, [0xff, 0xaa, 0x03, 0x09, 0x00]);
+});
+test("clockless samples are spaced at the rate and re-anchored when they drift", () => {
+  const c = sampleClock(100), a = c(10, 5), b = c(10.05, 5);
+  assert.ok(Math.abs(a[4] - 10) < 1e-9 && Math.abs(a[1] - a[0] - 0.01) < 1e-9);
+  assert.ok(Math.abs(b[0] - (a[4] + 0.01)) < 1e-9);
+  const d = c(20, 2); assert.ok(Math.abs(d[1] - 20) < 1e-9);
+});
