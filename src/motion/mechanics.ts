@@ -209,7 +209,12 @@ export function analyze(raw: PoseFrame[], skill: Skill, opt: { /** net height in
   const minL = Math.min(...span.map((i) => wristY(i, "L")).filter(Number.isFinite)), minR = Math.min(...span.map((i) => wristY(i, "R")).filter(Number.isFinite));
   // on a serve the toss arm reaches about as high as the hitting arm; then the hitting hand is the one that swings fastest
   const wrSpeed = (j: number) => Math.max(0, ...span.map((i) => { const a = at(Math.max(0, i - 1), j), b = at(Math.min(n - 1, i + 1), j); return ok(a) && ok(b) ? Math.hypot(b[0] - a[0], b[1] - a[1]) : NaN; }).filter(Number.isFinite));
-  const hand: "L" | "R" = skill === "serve" && Math.abs(minL - minR) < 0.06 * bodyPx ? (wrSpeed(L.lWr) > wrSpeed(L.rWr) ? "L" : "R") : minL < minR ? "L" : "R";
+  // on an attack both arms go up, and smoothing blunts the hitting wrist's quick peak, so the higher hand can be the
+  // off arm; the hitting hand is the one that travels farthest above her head (the swing itself)
+  const overHead = (j: number) => span.reduce((acc, i) => { if (i === 0) return acc; const a = at(i - 1, j), b = at(i, j), h = at(i, L.nose); return ok(a) && ok(b) && ok(h) && b[1] < h[1] ? acc + Math.hypot(b[0] - a[0], b[1] - a[1]) : acc; }, 0);
+  const oL = skill === "attack" ? overHead(L.lWr) : 0, oR = skill === "attack" ? overHead(L.rWr) : 0;
+  const hand: "L" | "R" = skill === "serve" && Math.abs(minL - minR) < 0.06 * bodyPx ? (wrSpeed(L.lWr) > wrSpeed(L.rWr) ? "L" : "R")
+    : skill === "attack" && (oL > 0 || oR > 0) && Math.abs(oL - oR) > 0.1 * Math.max(oL, oR) ? (oL > oR ? "L" : "R") : minL < minR ? "L" : "R";
   const S = hand === "L" ? { sh: L.lSh, el: L.lEl, wr: L.lWr, ix: L.lIx, osh: L.rSh, owr: L.rWr } : { sh: L.rSh, el: L.rEl, wr: L.rWr, ix: L.rIx, osh: L.lSh, owr: L.lWr };
 
   // travel direction (approach) from hip movement over the clip
@@ -350,7 +355,10 @@ export function analyze(raw: PoseFrame[], skill: Skill, opt: { /** net height in
       const iu = Math.min(contact, takeoff + secs(0.12)), up2 = [L.lWr, L.rWr].filter((w) => { const p = at(iu, w), sh = at(iu, w === L.lWr ? L.lSh : L.rSh); return ok(p) && ok(sh) && p[1] < sh[1]; }).length;
       add("Arm swing", metric("arms-up", "Both arms drive up together", up2, up2 === 2 ? "Both" : up2 === 1 ? "One" : "Neither", "Both above the shoulders just after takeoff", up2 === 2 ? "good" : up2 === 1 ? "ok" : "work", "Throw both arms up hard together as you leave the floor; arms that lag behind cost inches."));
       if (draw != null) {
-        const ev = elUp(draw);
+        // the elbow at its lowest while it's drawn back (behind the shoulder, before contact): one frame at the
+        // farthest-back point can catch it on the way down; a low elbow shows across the whole draw
+        const drawn = range(takeoff, contact).filter((i) => elBack(i) > 0.01), evs = drawn.map(elUp).filter(Number.isFinite);
+        const ev = evs.length ? Math.min(...evs) : elUp(draw);
         add("Arm swing", metric("bow", "Bow and arrow: elbow high", Number.isFinite(ev) ? ev : null, ev >= 0.03 ? "Above the shoulder" : ev >= -0.03 ? "Level with the shoulder" : "Below the shoulder", "Above the shoulder", band(Number.isFinite(ev) ? ev : null, 0.03, 1, -0.05, 1), "Draw the hitting elbow back high, at ear level. A low elbow means a low, slow arm."));
         const eb = elBack(draw);
         add("Arm swing", metric("draw", "Bow and arrow: elbow drawn back", Number.isFinite(eb) ? eb : null, eb > 0 ? `${Math.round(eb * heightM * 100)} cm behind the shoulder` : "Not behind the shoulder", "Behind the shoulder", band(Number.isFinite(eb) ? eb : null, 0.04, 1, 0, 1), "Pull the hitting elbow back behind the shoulder like drawing a bow, shoulders turned sideways to the net."));
@@ -362,7 +370,10 @@ export function analyze(raw: PoseFrame[], skill: Skill, opt: { /** net height in
       add("Arm swing", metric("lead-arm", "Off arm reaches for the ball", up, up != null ? (up > 0 ? "Up" : "Down") : "", "Above the shoulder", band(up, 0, 2, -0.05, 2), "Reach the non-hitting arm up toward the ball to aim, then pull it down to the chest as you swing. It speeds the hitting arm."));
       const win = range(draw ?? takeoff, Math.min(n - 1, contact + secs(0.04)));
       const iE = argBy(win, (i) => speedOf(S.el, i), "max"), iW = argBy(win, (i) => speedOf(S.wr, i), "max");
-      const lead = iE != null && iW != null ? T[iW] - T[iE] : null;
+      // each peak placed between frames (a parabola through the three samples around it): at 30 fps both peaks often
+      // land on the same frame, and the few milliseconds between them are the whole story
+      const sub = (j: number, i: number | null) => { if (i == null) return null; const a0 = speedOf(j, i - 1), a1 = speedOf(j, i), a2 = speedOf(j, i + 1); if (![a0, a1, a2].every(Number.isFinite) || i < 1 || i >= n - 1) return T[i]; const d = a0 - 2 * a1 + a2; const off = d < 0 ? Math.max(-0.5, Math.min(0.5, (0.5 * (a0 - a2)) / d)) : 0; return off >= 0 ? T[i] + off * (T[i + 1] - T[i]) : T[i] + off * (T[i] - T[i - 1]); };
+      const tE = sub(S.el, iE), tW = sub(S.wr, iW), lead = tE != null && tW != null ? tW - tE : null;
       add("Arm swing", metric("whip", "Elbow leads, hand follows", lead, lead != null ? (lead > 0.005 ? `Elbow ${Math.round(lead * 1000)} ms first` : lead < -0.005 ? "Hand first" : "Together") : "", "Elbow peaks before the hand", band(lead, 0.012, 1, 0, 1), "Lead with the elbow, then let the forearm and hand whip through. Arm-only swings (hand first) are slower and harder on the shoulder."));
       const hv = Math.max(...range(contact - secs(0.15), contact + secs(0.1)).map((i) => speedOf(S.wr, i)).filter(Number.isFinite));
       if (Number.isFinite(hv)) add("Arm swing", metric("hand-speed", "Hand speed", hv, `${hv.toFixed(1)} m/s`, "Higher is a faster arm", "info", "An estimate; phone video blurs the fastest arms, so film in slow motion (120 or 240 fps) for the best number."));
