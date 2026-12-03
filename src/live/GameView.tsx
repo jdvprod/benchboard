@@ -4,6 +4,7 @@ import { useState } from "react";
 import { aggregate, LogEntry, momentum, serverOf, Stat } from "../sports/volleyball/engine";
 import { teamPointsWon, teamBlocks, blocks, fmtAvg, fmtHit, fmtPct, hitting, passAvg, ratio, serveErrors, serves, teamMetrics } from "../sports/volleyball/metrics";
 import { Momentum, FlowPoint } from "../ui/Momentum";
+import { WinChance } from "../ui/WinChance";
 import { GameScore } from "../ui/GameScore";
 import { fmtDay, Game, isLive, LPlayer, pname } from "./data";
 import { oppPlay, playName, tr } from "../lib/i18n";
@@ -67,6 +68,8 @@ function Gamecast({ g, team, P, follow, setFollow, players, logos, openPbp }: { 
     <div className="lv-cast-rest">
     <BoxScore g={g} team={team} P={P} follow={follow} logo={logos.us} />
     <TheirBox A={A} them={them} logo={logos.them} ro={m.oppRoster} />
+    {!m.scrim && R.sets.reduce((n, x) => n + x.rallies.length, 0) >= 2 && <section className="lv-card"><div className="lv-h"><h2>{tr("Win chance")}</h2></div>
+      <WinChance R={R} bestOf={m.bestOf || 5} setTo={m.setTo} cap={m.cap} us={team} them={them} live={isLive(g)} describe={(n, i) => { const r = R.sets.find((x) => x.n === n)?.rallies[i]; if (!r) return ""; const who = r.p ? pname(P.get(r.p), false) : ""; return [who, r.w === "them" ? oppPlay(r.end, them) || playName(r.end) : playName(r.end)].filter(Boolean).join(" · "); }} /></section>}
     {R.sets.some((x) => x.rallies.length > 1) && <SetFlow sets={R.sets} cur={c?.n ?? null} live={isLive(g)} team={team} them={them} P={P} />}
     <section className="lv-card">
       <div className="lv-h"><h2>{tr("Follow a player")}</h2>

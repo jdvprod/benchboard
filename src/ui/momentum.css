@@ -29,3 +29,13 @@
 .mo-read b{font-size:17px}
 .mo-hint{color:var(--muted);font-size:13px}
 @media (prefers-reduced-motion:reduce){.mo-pulse{animation:none;opacity:0}}
+/* Win chance (src/ui/WinChance.tsx) */
+.wp{display:grid;gap:8px;min-width:0;touch-action:pan-y}
+.wp-head{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.wp-now{display:flex;align-items:baseline;gap:8px}.wp-now b{font-size:28px;line-height:1}.wp-now span{color:var(--muted);font-size:14px}
+.wp-bar{flex:1;min-width:120px;height:8px;border-radius:4px;background:var(--them);overflow:hidden}.wp-bar i{display:block;height:100%;background:var(--us);border-right:2px solid var(--surface)}
+.wp-note{margin:0;font-size:14px}
+.wp-swing{stroke:var(--surface);stroke-width:2}.wp-swing.us{fill:var(--us)}.wp-swing.them{fill:var(--them)}
+.wp-swings ol{list-style:none;margin:4px 0 0;padding:0;display:grid;gap:4px}
+.wp-swings li{display:flex;gap:8px;align-items:baseline;font-size:14px}.wp-swings li span{flex:1}.wp-swings li b{font-variant-numeric:tabular-nums;white-space:nowrap}
+.wp-how{margin:0}
