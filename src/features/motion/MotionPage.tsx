@@ -716,13 +716,16 @@ function SensorPanel() {
   const [err, setErr] = useState(""), [saved, setSaved] = useState(false), [ended, setEnded] = useState(false);
   const [kind, setKind] = useState<"phone" | "wit" | "polar" | "puck">("phone"), [link, setLink] = useState("");
   const ctr = useRef<JumpCounter | null>(null), t0 = useRef(0), stopFn = useRef<(() => void) | null>(null);
+  // the live signal: readings a second and the latest g, so a new sensor can be checked before the first jump
+  const tally = useRef({ n: 0, g: 0 }), [sig, setSig] = useState<{ hz: number; g: number } | null>(null);
   const p = player(who);
   useEffect(() => () => stopFn.current?.(), []);
-  useEffect(() => { if (!on) return; const id = setInterval(() => setSecs(Math.round(performance.now() / 1000 - t0.current)), 1000); return () => clearInterval(id); }, [on]);
+  useEffect(() => { if (!on) return; const id = setInterval(() => { setSecs(Math.round(performance.now() / 1000 - t0.current)); setSig({ hz: tally.current.n, g: tally.current.g }); tally.current.n = 0; }, 1000); return () => clearInterval(id); }, [on]);
   const start = async () => {
     setErr(""); setSaved(false); setEnded(false); setJumps([]); setSecs(0);
     const c = new JumpCounter(); ctr.current = c; t0.current = performance.now() / 1000;
-    const feed = (t: number, a: number) => { if (c.push(t, a)) setJumps([...c.jumps]); };
+    setSig(null); tally.current = { n: 0, g: 0 };
+    const feed = (t: number, a: number) => { tally.current.n++; tally.current.g = a / GRAV; if (c.push(t, a)) setJumps([...c.jumps]); };
     const test = (window as any).__FC_TEST_SENSOR;
     if (test) { // tests: a recorded practice played back fast
       const data = synthSensor(test as number[]); let i = 0;
@@ -772,6 +775,7 @@ function SensorPanel() {
             <li>Use one phone per player. Old phones work; nothing needs a signal.</li>
           </ul>}
           <div className="row">{on ? <button className="btn primary" onClick={stop}>Stop</button> : <button className="btn primary" onClick={start}>{ended ? "Start a new session" : "Start"}</button>}</div>
+          {on && sig && <p className={"small sensor-sig" + (sig.hz < 50 && secs >= 3 ? " low" : "")} role="status"><b>{sig.hz}</b> readings a second · <b>{sig.g.toFixed(2)} g</b>{sig.hz < 50 && secs >= 3 ? (kind === "wit" ? " · Too slow to time jumps well (it needs about 100). Switch the sensor off and on, then Start again; FloorCall sets it to 100 when it connects." : " · Too slow to time jumps well (it needs about 100).") : secs < 4 ? " · Standing still should read about 1.00 g." : ""}</p>}
           {err && <p className="banner warn" role="alert">{err}</p>}
         </div>
       </Card>
