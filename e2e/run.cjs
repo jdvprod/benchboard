@@ -1960,6 +1960,7 @@ const scenarios = {
       ok("motion: approach footwork: steps counted and the long step measured", /Approach steps\s*4 steps/.test(t) && /Long second-to-last step\s*1\.\d\d m/.test(t), (t.match(/Approach steps[\s\S]{0,120}/) || [""])[0]); }
     { const t = await p.locator(".mo-ball").innerText(); const mph = +(/(\d+)\s*mph/.exec(t) || [])[1];
       ok("motion: the ball is followed: speed off the hand and launch angle", mph >= 35 && mph <= 41 && /\d+° down/.test(t), t.slice(0, 120)); }
+    ok("motion: drills for what to fix first", /This week's drills/.test(await p.locator(".mo-results").innerText()) && (await p.locator(".mo-drill").count()) >= 2);
     ok("motion: the kinematic sequence chart, trunk to hand", (await p.locator(".mo-seq .jc-key").count()) === 4 && /Kinematic sequence/.test(await p.locator(".mo-results").innerText()));
     ok("motion: the body's center of mass is drawn and charted", (await p.getByRole("button", { name: "Body center" }).getAttribute("aria-pressed")) === "true" && /Body center/.test(await p.locator(".jcs").innerText()));
     await p.getByRole("button", { name: "Slow", exact: true }).click();
@@ -2021,6 +2022,9 @@ const scenarios = {
     // jump sensor: a recorded practice played back through the phone's motion stream
     await p.evaluate(() => { window.__FC_TEST_SENSOR = [0.5, 0.62, 0.45, 0.7, 0.55]; });
     await p.getByRole("button", { name: "Jump sensor", exact: true }).click();
+    await p.getByRole("button", { name: "Polar H10 or Verity Sense" }).click();
+    ok("motion: the jump sensor can use a Polar or a Puck.js over Bluetooth", /Bluefy/.test(await p.locator(".sensor-bt").innerText()) && (await p.getByRole("button", { name: "Puck.js" }).count()) === 1);
+    await p.getByRole("button", { name: "This phone" }).click();
     await p.getByLabel("Player").selectOption({ label: "#7 Maya" });
     await p.getByRole("button", { name: "Start", exact: true }).click(); await p.waitForTimeout(2500);
     ok("jump sensor: counts every jump as it happens", (await p.locator(".sensor-score b").innerText()) === "5");
@@ -2029,6 +2033,14 @@ const scenarios = {
     await p.getByRole("button", { name: /Save to Maya/ }).click(); await p.waitForTimeout(200);
     ok("jump sensor: the session saves to her history", /Saved/.test(await p.getByRole("button", { name: /Saved/ }).innerText().catch(() => "")));
     { const cx = await contrast(p); ok("jump sensor: enough contrast", !cx.length, cx.slice(0, 3).join(" | ")); }
+    // the team board: everyone's numbers, and who to screen first (Maya's left leg is behind)
+    await p.getByRole("button", { name: "Team", exact: true }).click(); await p.waitForTimeout(300);
+    { const t = await p.locator(".mo-flags").innerText().catch(() => "");
+      ok("motion: the team board flags who to screen first", /Maya/.test(t) && /legs \d+% even/.test(t), t);
+      ok("motion: the team board lists jump, RSI and ball speed", /\d+ in/.test(await p.locator(".mo-team").innerText()) && /mph/.test(await p.locator(".mo-team").innerText()));
+      await p.locator(".mo-team").getByRole("button", { name: /^RSI/ }).click();
+      ok("motion: the team board sorts by a column", (await p.locator(".mo-team th[aria-sort='descending']").innerText()).startsWith("RSI"));
+      const cx = await contrast(p); ok("motion: team board has enough contrast", !cx.length, cx.slice(0, 3).join(" | ")); }
     await go(p, "practice"); await p.waitForTimeout(500);
     { const wl = p.locator(".card", { hasText: "Workload this week" }); await wl.getByRole("button", { name: "Show every player" }).click().catch(() => {}); await p.waitForTimeout(200);
       const cell = await wl.locator("tr", { hasText: "Maya" }).locator("td").nth(3).innerText().catch(() => "");

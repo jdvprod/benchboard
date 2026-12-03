@@ -301,3 +301,15 @@ test("setting: full finish, legs before arms, the same body for every set, jump-
   assert.equal(get(analyze(synthSet({ armsOnly: true }), "set", { heightM: 1.7 }), "legs").status, "work");
   assert.ok(get(analyze(synthSet({ jump: true }), "set", { heightM: 1.7, contactT: 1.0 }), "jump-set"));
 });
+
+import { rowsFor } from "../src/features/motion/TeamBoard";
+test("team board: bests, touch, symmetry and the screening flags", () => {
+  const at = new Date().toISOString().slice(0, 10), rep = (o: any) => ({ id: Math.random().toString(), at, score: null, m: {}, ...o });
+  const [r] = rowsFor([{ id: "p1", profile: { reach: "7'4\"" }, motion: [
+    rep({ skill: "attack", jump: 0.5, m: { "ball-speed": 15 } }), rep({ skill: "attack", jump: 0.55 }),
+    rep({ skill: "jump", test: "cmj-L", jump: 0.15 }), rep({ skill: "jump", test: "cmj-R", jump: 0.2 }),
+    rep({ skill: "jump", test: "tuck", m: { "tj-score": 7, "tj-rsi": 1.2 } }), rep({ skill: "block", m: { valgus: 14 } }),
+  ] }]);
+  assert.equal(r.jump, 0.55); assert.ok(Math.abs(r.touch! - (2.2352 + 0.55)) < 0.01); assert.equal(r.lsi, 75); assert.equal(r.rsi, 1.2); assert.equal(r.ball, 15);
+  assert.equal(r.flags.length, 3);
+});

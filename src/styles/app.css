@@ -1562,3 +1562,18 @@ h3{font-stretch:105%}
 .mo-ball-rest>div{display:flex;flex-direction:column;gap:1px}.mo-ball-rest b{font-size:17px}
 .mo-ball>p{grid-column:1/-1;margin:4px 0 0}
 @media (max-width:620px){.mo-ball{grid-template-columns:1fr}}
+/* motion lab: drills */
+.mo-drills{border-top:1px solid var(--line);padding-top:14px}
+.mo-drills h3{margin:0 0 2px;font-size:18px}
+.mo-drills ol{list-style:none;padding:0;margin:10px 0 0;display:grid;gap:12px}
+.mo-drills li{display:grid;gap:6px}
+.mo-drill{display:grid;grid-template-columns:1fr auto;gap:2px 12px;padding:10px 12px;border:1px solid var(--line);border-radius:8px}
+.mo-drill p{grid-column:1/-1;margin:0}
+.mo-dose{font-variant-numeric:tabular-nums;color:var(--ink);font-weight:700;font-size:13px}
+/* motion lab: team board */
+.mo-flags{list-style:none;padding:0;margin:0 0 8px;display:grid;gap:6px}
+.mo-flags li{display:flex;gap:12px;flex-wrap:wrap;align-items:baseline;padding:8px 12px;border:1px solid var(--line);border-left:3px solid var(--bad);border-radius:8px}
+.mo-team td.bad{color:var(--bad);font-weight:700}
+.mo-sort{background:none;border:0;color:inherit;font:inherit;cursor:pointer;padding:0;white-space:nowrap}
+.mo-sort:focus-visible{outline:2px solid var(--hi);outline-offset:2px}
+.mo-team tr.mo-flagged td:first-child{box-shadow:inset 3px 0 0 var(--bad)}

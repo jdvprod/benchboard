@@ -12,9 +12,12 @@ import { PoseSource, Quality, readPoses, testSource, videoSource } from "../../m
 import { G as GRAV, JumpCounter, SensorJump, synthSensor } from "../../motion/jumpSensor";
 import { synthAttack } from "../../motion/synth";
 import { anglesCsv, download, mot, trc } from "../../motion/export";
+import { drillsFor } from "../../motion/drills";
+import { connectPolar, connectPuck } from "../../motion/ble";
+import { TeamBoard } from "./TeamBoard";
 import { Card, Kpi, Seg } from "../../ui/kit";
 
-type Mode = "technique" | "move" | "sensor";
+type Mode = "technique" | "move" | "sensor" | "team";
 const TIPS: Record<Skill | "move", string> = {
   attack: "From the side, level with the hitter, about 6 m away. Whole body in frame from the approach to the landing, with room above her reach so the ball stays in the picture.",
   serve: "From the side of the server, whole body in frame, from the toss to the follow-through. Leave room above and in front so the toss and the first meter of the ball's flight are in the picture.",
@@ -110,8 +113,8 @@ export function MotionPage() {
   const prev = p && mode === "technique" ? (p.motion || []).find((r) => r.skill === skill && (!res?.test || r.test === testKey(res))) : null;
 
   return <div className="page motion">
-    <div className="page-hd"><h1>Motion lab</h1><Seg value={mode} onChange={(v) => { setMode(v); reset(); }} options={[["technique", "Technique"], ["move", "Movement"], ["sensor", "Jump sensor"]]} label="What to measure" /></div>
-    {mode === "sensor" ? <SensorPanel /> : <>
+    <div className="page-hd"><h1>Motion lab</h1><Seg value={mode} onChange={(v) => { setMode(v); reset(); }} options={[["technique", "Technique"], ["move", "Movement"], ["sensor", "Jump sensor"], ["team", "Team"]]} label="What to measure" /></div>
+    {mode === "team" ? <TeamBoard /> : mode === "sensor" ? <SensorPanel /> : <>
     <p className="muted mo-lead">{mode === "technique" ? "Film one rep on a phone and see it broken down like a pro lab would: the phases, the angles, the jump, and what to fix first." : "Film a rally or drill from a tripod and see how far a player moved, how fast, and how many times she jumped."} The video stays on this device; only the numbers are saved.</p>
 
     <div className="grid2 mo-grid">
@@ -161,7 +164,7 @@ export function MotionPage() {
     {mode === "technique" && res && (res.ok ? <Results res={res} reach={lengthMeters(p?.profile?.reach, 1.6, 3.2)} prev={prev || null} canSave={!!p} saved={saved} onSave={saveRep} name={p?.first || ""} fps={srcFps} strip={strip} frames={frames} /> : <p className="banner warn" role="alert">{res.reason}</p>)}
     {mode === "move" && mv && (mv.ok ? <MoveResults mv={mv} canSave={!!p} saved={saved} onSave={saveRep} /> : <p className="banner warn" role="alert">{mv.reason}</p>)}
     </>}
-    {mode !== "sensor" && p && (p.motion || []).length > 0 && <History reps={p.motion!} name={playerName(p.id)} />}
+    {mode !== "sensor" && mode !== "team" && p && (p.motion || []).length > 0 && <History reps={p.motion!} name={playerName(p.id)} />}
   </div>;
 }
 
@@ -477,6 +480,7 @@ function SensorPanel() {
   const ps = activePlayers();
   const [who, setWho] = useState(""), [on, setOn] = useState(false), [jumps, setJumps] = useState<SensorJump[]>([]), [secs, setSecs] = useState(0);
   const [err, setErr] = useState(""), [saved, setSaved] = useState(false), [ended, setEnded] = useState(false);
+  const [kind, setKind] = useState<"phone" | "polar" | "puck">("phone"), [link, setLink] = useState("");
   const ctr = useRef<JumpCounter | null>(null), t0 = useRef(0), stopFn = useRef<(() => void) | null>(null);
   const p = player(who);
   useEffect(() => () => stopFn.current?.(), []);
@@ -490,6 +494,13 @@ function SensorPanel() {
       const data = synthSensor(test as number[]); let i = 0;
       const id = setInterval(() => { for (let n = 0; n < 120 && i < data.length; n++, i++) feed(data[i].t, data[i].a); if (i >= data.length) { feed(data[data.length - 1].t + 1, GRAV); clearInterval(id); } }, 16);
       stopFn.current = () => clearInterval(id); setOn(true); return;
+    }
+    if (kind !== "phone") { // a Bluetooth sensor: Polar or Puck.js
+      try {
+        const l = await (kind === "polar" ? connectPolar : connectPuck)(feed, () => { setErr("The sensor disconnected. Check its battery and that it's within a few meters, then start again."); setOn(false); setEnded(true); });
+        setLink(l.name); stopFn.current = () => l.stop(); setOn(true);
+      } catch (e: any) { if (e?.name !== "NotFoundError") setErr(e?.message || "Couldn't connect to the sensor."); }
+      return;
     }
     const DM: any = (window as any).DeviceMotionEvent;
     if (!DM) { setErr("This device doesn't have a motion sensor. Open FloorCall on a phone."); return; }
@@ -519,11 +530,13 @@ function SensorPanel() {
             <select className="input" value={who} onChange={(e) => { setWho(e.target.value); setSaved(false); }} aria-label="Player" disabled={on}>
               <option value="">Anyone (don't save)</option>{ps.map((x) => <option key={x.id} value={x.id}>{playerName(x.id)}</option>)}
             </select></label>
-          <ul className="small muted sensor-tips">
+          <div><div className="label">Sensor</div><Seg value={kind} onChange={(v) => { if (!on) setKind(v); }} options={[["phone", "This phone"], ["polar", "Polar H10 or Verity Sense"], ["puck", "Puck.js"]]} label="Sensor" /></div>
+          {kind !== "phone" && <p className="small muted sensor-bt">{kind === "polar" ? "The Polar H10 chest strap or the Verity Sense armband (wear it on the upper arm or clip it to the waistband at the back). Wake it, then tap Start and pick it from the list." : "A Puck.js ($40, programmable) in a pouch at the small of the back. Tap Start and pick it; it's set up automatically. Stand still for a second after it connects while it calibrates."} Bluetooth works in Chrome on Android, Mac, Windows and Chromebooks; on iPhone, use the Bluefy browser. Most fitness bands (Fitbit, Mi Band, Whoop) don't share raw motion with other apps, so they can't time jumps.{link && on ? ` Connected to ${link}.` : ""}</p>}
+          {kind === "phone" && <ul className="small muted sensor-tips">
             <li>Snug matters: a loose phone bounces and adds fake hang time. A running belt from any sporting goods store is ideal.</li>
             <li>Keep this page open. The phone counts with the screen locked on most phones, but not if you switch apps.</li>
             <li>Use one phone per player. Old phones work; nothing needs a signal.</li>
-          </ul>
+          </ul>}
           <div className="row">{on ? <button className="btn primary" onClick={stop}>Stop</button> : <button className="btn primary" onClick={start}>{ended ? "Start a new session" : "Start"}</button>}</div>
           {err && <p className="banner warn" role="alert">{err}</p>}
         </div>
@@ -628,6 +641,11 @@ function Results({ res, reach, prev, canSave, saved, onSave, name, fps, strip, f
       {m.status !== "good" && <p className="small">{m.cue}</p>}
     </div>)}</div>}
     {info.length > 0 && <div className="mo-info">{info.filter((m) => m.id !== "jump").map((m) => <div key={m.id}><span className="small muted">{m.label}</span><b>{m.text}</b><span className="small muted">{m.cue}</span></div>)}</div>}
+    {(() => { const plan = drillsFor(res.metrics); return plan.length > 0 && <section className="mo-drills" aria-label="Drills for this week">
+      <h3>This week's drills</h3>
+      <p className="small muted">For what to fix first. Two or three short sessions a week, all season: that's how the landing programs that cut knee injuries in young athletes are run.</p>
+      <ol>{plan.map((d) => <li key={d.label}><span className="small muted">For: {d.label.toLowerCase()}</span>{d.drills.slice(0, 2).map((x) => <div key={x.name} className="mo-drill"><b>{x.name}</b><span className="mo-dose">{x.dose}</span><p className="small">{x.how}</p></div>)}</li>)}</ol>
+    </section>; })()}
     {frames && res.series && <div className="row mo-export"><span className="small muted">The raw numbers:</span>
       <button className="btn sm" onClick={() => download(anglesCsv(res), "floorcall-rep-angles.csv", "text/csv")}>Angles (.csv)</button>
       <button className="btn sm" onClick={() => download(trc(frames, res, "floorcall-rep.trc"), "floorcall-rep.trc")} title="Marker positions for OpenSim, Sports2D and Pose2Sim">Positions (.trc)</button>
