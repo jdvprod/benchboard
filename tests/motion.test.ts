@@ -279,3 +279,14 @@ test("blocking from across the net: the move, the footwork, hands over the net, 
   assert.ok(!get(bad, "hands-early"));
   assert.ok(analyze(synthBlock({}), "block", { heightM: 1.7, net: 2.43 }).metrics.find((m) => m.id === "over-net")!.value! < get(slide, "over-net")!.value! - 0.15);
 });
+
+test("passing: contact when the platform is set, a swing flagged, leaning in, feet before arms", () => {
+  const get = (a: ReturnType<typeof analyze>, id: string) => a.metrics.find((m) => m.id === id)!;
+  const good = analyze(synthPass({}), "pass", { heightM: 1.7 });
+  assert.ok(Math.abs(good.phases.find((p) => p.id === "contact")!.t - 1.2) < 0.05);
+  for (const id of ["swing", "lean", "feet-first"]) assert.equal(get(good, id).status, "good", id);
+  assert.equal(get(analyze(synthPass({ swing: true }), "pass", { heightM: 1.7 }), "swing").status, "work");
+  assert.equal(get(analyze(synthPass({ upright: true }), "pass", { heightM: 1.7 }), "lean").status, "work");
+  assert.equal(get(analyze(synthPass({ armsFirst: true }), "pass", { heightM: 1.7 }), "feet-first").status, "work");
+  assert.equal(analyze(synthPass({}), "pass", { heightM: 1.7, contactT: 1.5 }).phases.find((p) => p.id === "contact")!.t, 1.5);
+});

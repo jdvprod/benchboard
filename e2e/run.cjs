@@ -1930,6 +1930,12 @@ const scenarios = {
     ok("motion: the rep is saved to her history", /Attack/.test(await p.locator(".card", { hasText: "Maya's progress" }).innerText()));
     await p.getByRole("button", { name: "Pass", exact: true }).click(); await p.waitForTimeout(200);
     ok("motion: switching the skill re-reads the same rep", (await p.locator(".mo-results, .banner.warn").count()) >= 1);
+    // a pass: the ball sets the contact moment; a swing and a steep pass angle are flagged
+    await p.getByRole("button", { name: "Try a sample rep" }).click(); await p.getByRole("button", { name: "Analyze the rep" }).click();
+    await p.locator(".mo-results").waitFor({ timeout: 30000 });
+    { const t = await p.locator(".mo-results").innerText();
+      ok("motion: a pass that swings the arms is flagged", /Quiet arms, no swing\s*Work on it\s*Arms lift \d+° after contact/.test(t), (t.match(/Quiet arms[\s\S]{0,60}/) || [""])[0]);
+      ok("motion: the pass angle off the platform", /Pass angle\s*7\d° up/.test(await p.locator(".mo-ball").innerText()) && /Leaning into the ball\s*Good/.test(t) && /Feet first, then the arms\s*Good/.test(t)); }
     // a landing filmed from the front: the view is read from the body, knees caving in are caught, side-only checks wait
     await p.getByRole("button", { name: "Sample landing, from the front" }).click(); await p.getByRole("button", { name: "Analyze the rep" }).click();
     await p.locator(".mo-results").waitFor({ timeout: 20000 });

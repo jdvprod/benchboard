@@ -136,7 +136,7 @@ const metric = (id: string, label: string, value: number | null, text: string, t
 /** good inside [g0,g1], ok inside [o0,o1], otherwise work. */
 const band = (v: number | null, g0: number, g1: number, o0: number, o1: number): Status => (v == null ? "info" : v >= g0 && v <= g1 ? "good" : v >= o0 && v <= o1 ? "ok" : "work");
 
-export function analyze(raw: PoseFrame[], skill: Skill, opt: { /** net height in meters (2.24 women and girls, 2.43 men) */ net?: number; heightM?: number | null; view?: View | "auto" } = {}): Analysis {
+export function analyze(raw: PoseFrame[], skill: Skill, opt: { /** net height in meters (2.24 women and girls, 2.43 men) */ net?: number; /** when the ball was met, from ball tracking (passes) */ contactT?: number; heightM?: number | null; view?: View | "auto" } = {}): Analysis {
   const viewAuto = opt.view !== "side" && opt.view !== "front";
   let view: View = opt.view === "front" ? "front" : "side";
   const empty = (reason: string): Analysis => ({ ok: false, reason, skill, view, phases: [], metrics: [], score: null, hand: "R", jump: null, flight: null, scale: 0, cues: [] });
@@ -662,8 +662,18 @@ export function analyze(raw: PoseFrame[], skill: Skill, opt: { /** net height in
     // pass: the moment the arms are straight and together, below the shoulders
     const shY = (i: number) => mid(at(i, L.lSh), at(i, L.rSh))?.[1] ?? NaN;
     const wd = (i: number) => { const a = at(i, L.lWr), b = at(i, L.rWr); return ok(a) && ok(b) ? Math.hypot(a[0] - b[0], a[1] - b[1]) / bodyPx : NaN; };
-    const cand = range(0, n - 1).filter((i) => { const a = angle(at(i, L.lSh), at(i, L.lEl), at(i, L.lWr)), b = angle(at(i, L.rSh), at(i, L.rEl), at(i, L.rWr)); const w = mid(at(i, L.lWr), at(i, L.rWr)); const fl = angle(hip(i), mid(at(i, L.lSh), at(i, L.rSh)), w); return a != null && b != null && a > 135 && b > 135 && w != null && w[1] > shY(i) && fl != null && fl >= 30; });
-    const contact = argBy(cand.length ? cand : range(0, n - 1), wd, "min");
+    // the arms' angle forward of hanging straight down (0° at the sides, 90° level out in front); side view only
+    const flex = (i: number) => { const sh = mid(at(i, L.lSh), at(i, L.rSh)), w = mid(at(i, L.lWr), at(i, L.rWr)); return sh && w && view === "side" ? (Math.atan2((w[0] - sh[0]) * dir, w[1] - sh[1]) * 180) / Math.PI : null; };
+    const cand = range(0, n - 1).filter((i) => { if (view === "side" && (flex(i) ?? 0) < 30) return false; const a = angle(at(i, L.lSh), at(i, L.lEl), at(i, L.lWr)), b = angle(at(i, L.rSh), at(i, L.rEl), at(i, L.rWr)); const w = mid(at(i, L.lWr), at(i, L.rWr)); const fl = angle(hip(i), mid(at(i, L.lSh), at(i, L.rSh)), w); return a != null && b != null && a > 135 && b > 135 && w != null && w[1] > shY(i) && fl != null && fl >= 30; });
+    // contact: the first moment the platform is fully formed (the hands as close as they get), not a later frame of
+    // the held finish
+    const pool = cand.length ? cand : range(0, n - 1), wMin = Math.min(...pool.map(wd).filter(Number.isFinite));
+    // side view: the platform is set when the arms stop rising; prefer a moment she's stopped too (the ball, when it's
+    // tracked, says exactly when: opt.contactT)
+    const held = (i: number) => { const a = flex(i), b = flex(Math.min(n - 1, i + 1)); return a != null && b != null && Math.abs(b - a) / Math.max(1e-3, T[Math.min(n - 1, i + 1)] - T[i]) < 45; };
+    const still = (i: number) => { const v = speedOf("hip", i); return !Number.isFinite(v) || v < 0.5; };
+    const byBall = opt.contactT != null ? argBy(range(0, n - 1), (i) => -Math.abs(T[i] - opt.contactT!), "max") : null;
+    const contact = byBall ?? (view === "side" ? pool.find((i) => held(i) && still(i)) ?? pool.find(held) : null) ?? pool.find((i) => wd(i) <= wMin + 0.012) ?? argBy(pool, wd, "min");
     ph("contact", "Contact", contact);
     if (contact != null) {
       const a = angle(at(contact, L.lSh), at(contact, L.lEl), at(contact, L.lWr)), b = angle(at(contact, L.rSh), at(contact, L.rEl), at(contact, L.rWr)), e = a != null && b != null ? Math.round(Math.min(a, b)) : null;
@@ -674,6 +684,21 @@ export function analyze(raw: PoseFrame[], skill: Skill, opt: { /** net height in
       metrics.push(metric("height", "Contact between waist and chest", where, where != null ? (where > 1.15 ? "Below the waist" : where < 0.35 ? "Too high" : "In the window") : "", "Waist to chest", band(where, 0.35, 1.15, 0.2, 1.35), "Play the ball out in front, between the waist and the chest. Above the shoulders it's a set or a dig, not a pass."));
       const v = speedOf("hip", contact);
       metrics.push(metric("feet", "Feet stopped at contact", Number.isFinite(v) ? v : null, `${v.toFixed(1)} m/s`, "Under 0.5 m/s", band(Number.isFinite(v) ? v : null, 0, 0.5, 0, 1), "Move first, then stop and pass. Passing on the run makes the ball go where the body is going."));
+      // the arms' lift: hip–shoulder–hands angle. A pass is angled, not swung: little lift after contact.
+      const f0 = flex(contact), after = range(contact, Math.min(n - 1, contact + secs(0.35))).map(flex).filter((x): x is number => x != null);
+      if (f0 != null && after.length) { const rise = Math.max(...after) - f0;
+        metrics.push(metric("swing", "Quiet arms, no swing", rise, rise < 10 ? "Held the angle" : `Arms lift ${Math.round(rise)}° after contact`, "Under 25° of lift", band(rise, -90, 25, -90, 45), "Let the ball rebound off a still platform angled at the target, and finish with the arms there. Swinging up adds speed you can't control: skilled passers send the ball up at a lower, more controlled angle.")); }
+      // leaning into the ball: shoulders out over the knees
+      const lean = trunkFwd(contact);
+      if (lean != null && view === "side") metrics.push(metric("lean", "Leaning into the ball", lean, `${Math.round(lean)}° forward`, "15–50° forward", band(lean, 15, 50, 8, 60), "Shoulders out over the knees, weight forward on the balls of the feet. Upright passers get pushed back by a hard serve and the ball goes long."));
+      // platform angle: the forearms' tilt below level, which sets where the ball goes
+      if (view === "side") { const sh = mid(at(contact, L.lSh), at(contact, L.rSh)), w = mid(at(contact, L.lWr), at(contact, L.rWr));
+        if (sh && w) { const tilt = (Math.atan2(w[1] - sh[1], Math.abs(w[0] - sh[0])) * 180) / Math.PI; metrics.push(metric("tilt", "Platform angle", tilt, `${Math.round(tilt)}° below level`, "Angled to send the ball up to the target", "info", "The forearms' angle at contact. Lower (more vertical) sends the ball higher; flatter sends it farther. Coaches teach angling the platform to the target before the ball arrives.")); } }
+      // feet first, arms late: elite passers start the feet from the serve and the arms from the coming contact
+      const feetGo = range(0, contact).find((i) => { const s2 = speedOf("hip", i); return Number.isFinite(s2) && s2 > 0.4; });
+      const armsGo = range(0, contact).find((i) => (flex(i) ?? 0) > 25);
+      if (feetGo != null && armsGo != null) { const lead = T[armsGo] - T[feetGo];
+        metrics.push(metric("feet-first", "Feet first, then the arms", lead, lead >= 0 ? `Arms out ${Math.round(lead * 1000)} ms after the feet start` : `Arms out ${Math.round(-lead * 1000)} ms before the feet move`, "Move, then platform", band(lead, 0.1, 9, 0, 9), "Get the feet moving to the ball first and bring the arms together late, as you arrive. Running with the arms already out is slower and the platform wobbles. Elite passers time the feet to the serve and the arms to the contact.")); }
     }
   }
   phases.sort((a, b) => a.i - b.i);

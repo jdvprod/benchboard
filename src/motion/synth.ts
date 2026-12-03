@@ -121,17 +121,22 @@ export function synthAttack(opt: { fps?: number; flight?: number; speed?: number
 }
 
 /** A forearm pass: shuffle in, stop, low with straight arms together at the waist. */
-export function synthPass(opt: { fps?: number; tall?: boolean } = {}): PoseFrame[] {
+export function synthPass(opt: { fps?: number; tall?: boolean; swing?: boolean; armsFirst?: boolean; upright?: boolean } = {}): PoseFrame[] {
+  // shuffle to the ball (0–0.8 s), stop, platform out (arms 0.8–1.2 s), contact at 1.2 s, hold the finish.
+  // Flaws: a swing (the arms keep lifting after contact), arms out before the feet move, standing tall, upright.
   const fps = opt.fps || 30, out: PoseFrame[] = [];
   let x = 300;
   for (let i = 0; i * (1 / fps) <= 2; i++) {
-    const t = i / fps; if (t < 0.8) x += (1.5 / (1.7 / B)) / fps;
-    const f = Math.min(1, Math.max(0, (t - 0.8) / 0.4)), low = opt.tall ? 0.02 : 0.11;
-    const arms: [number, number] = [lerp(DOWN[0], 0.85, f), lerp(DOWN[1], 0.85, f)];
-    out.push({ t, k: pose({ hx: x, hy: STAND + low * B, feetY: GROUND, stride: 0.14 * B, r: arms, l: arms }, 1) });
+    const t = i / fps; if (t >= 0.25 && t < 0.8) x += (1.5 / (1.7 / B)) / fps / 0.55 * 0.8;
+    const a0 = opt.armsFirst ? 0.0 : 0.8, f = Math.min(1, Math.max(0, (t - a0) / (opt.armsFirst ? 0.3 : 0.4))), low = opt.tall ? 0.02 : 0.11;
+    let ang = lerp(DOWN[0], 0.85, f);
+    if (opt.swing && t > 1.25) ang = lerp(0.85, -0.15, Math.min(1, (t - 1.25) / 0.3));
+    const arms: [number, number] = [ang, ang];
+    out.push({ t, k: pose({ hx: x, hy: STAND + low * B, feetY: GROUND, stride: 0.14 * B, r: arms, l: arms, tr: opt.upright ? 3 : 28 }, 1) });
   }
   return out;
 }
+export const PASS_CONTACT = 1.2;
 
 /** A jump landing filmed from the front, for the knee and trunk checks: she drops in from the air, lands, and sinks
  * into the landing. Flaws: knees caving in, a narrow or wide stance, the trunk leaning to one side, a stiff landing. */
@@ -230,12 +235,14 @@ export const SERVE_CONTACT = 1.15;
 /** The ball for a synthetic rep, frame by frame: [x, y, radius] in pixels or null when it's out of the picture.
  *  serve: held in the toss hand, released, a low toss peaking `toss` m above contact, hit at `speed` m/s, `angle`° up.
  *  spike: a set arcing in from behind the hitter, met at the hand at contact, driven down at `speed`, `angle`°. */
-export function synthBall(fr: PoseFrame[], opt: { kind: "serve" | "spike"; contactT?: number; speed?: number; angle?: number; toss?: number; w?: number; h?: number; dir?: number }): ([number, number, number] | null)[] {
+export function synthBall(fr: PoseFrame[], opt: { kind: "serve" | "spike" | "pass"; contactT?: number; speed?: number; angle?: number; toss?: number; w?: number; h?: number; dir?: number }): ([number, number, number] | null)[] {
   const PXM = B / 1.7, g = 9.81 * PXM, r = 0.105 * PXM, dir = opt.dir ?? 1, W = opt.w ?? 3200, Hh = opt.h ?? 1100;
   // contact: given, or when the hitting hand is highest
   let ci = 0; if (opt.contactT != null) { while (ci + 1 < fr.length && fr[ci + 1].t <= opt.contactT + 1e-6) ci++; } else fr.forEach((f, i) => { if (f.k[20] && fr[ci].k[20] && f.k[20]![1] < fr[ci].k[20]![1]) ci = i; });
-  const tc = fr[ci].t, hand = fr[ci].k[20]!, cp: [number, number] = [hand[0] + dir * 0.02 * B, hand[1] - r * 0.9];
-  const speed = (opt.speed ?? (opt.kind === "serve" ? 15 : 17)) * PXM, ang = ((opt.angle ?? (opt.kind === "serve" ? 6 : -18)) * Math.PI) / 180;
+  const tc = fr[ci].t, hand = fr[ci].k[20]!, wl = fr[ci].k[15], wr = fr[ci].k[16];
+  // a pass meets the ball on the forearms, just above the wrists; hits and serves on the hand
+  const cp: [number, number] = opt.kind === "pass" && wl && wr ? [(wl[0] + wr[0]) / 2 - dir * 0.05 * B, (wl[1] + wr[1]) / 2 - r * 1.05] : [hand[0] + dir * 0.02 * B, hand[1] - r * 0.9];
+  const speed = (opt.speed ?? (opt.kind === "serve" ? 15 : opt.kind === "pass" ? 7 : 17)) * PXM, ang = ((opt.angle ?? (opt.kind === "serve" ? 6 : opt.kind === "pass" ? 64 : -18)) * Math.PI) / 180;
   const vx = dir * speed * Math.cos(ang), vy = -speed * Math.sin(ang);
   // before contact: a toss from the left hand, or a set from behind
   const toss = (opt.toss ?? 0.45) * PXM, up = Math.sqrt(2 * g * toss), tPeak = tc - up / g; // falling `up` px/s... peak above contact
@@ -250,7 +257,8 @@ export function synthBall(fr: PoseFrame[], opt: { kind: "serve" | "spike"; conta
         const s = t - tPeak; p = [cp[0], cp[1] - toss + 0.5 * g * s * s];
         const rh = fr.find((q) => q.t >= tRel)!.k[19]!, f0 = Math.min(1, (t - tRel) / Math.max(0.05, tPeak - tRel)); p[0] = rh[0] + (cp[0] - rh[0]) * Math.min(1, f0 * 1.2);
       }
-    } else { const s = t - tc, vin = [dir * 3 * PXM, 2.5 * PXM]; p = [cp[0] + vin[0] * s, cp[1] + vin[1] * s + 0.5 * g * s * s]; if (t < tRel) return null; }
+    } else if (opt.kind === "pass") { const s = t - tc, vin = [-dir * 11 * PXM, 3 * PXM]; p = [cp[0] + vin[0] * s, cp[1] + vin[1] * s + 0.5 * g * s * s]; }
+    else { const s = t - tc, vin = [dir * 3 * PXM, 2.5 * PXM]; p = [cp[0] + vin[0] * s, cp[1] + vin[1] * s + 0.5 * g * s * s]; if (t < tRel) return null; }
     return p[0] < -r || p[0] > W + r || p[1] < -r || p[1] > Hh + r ? null : [p[0], p[1], r];
   });
 }

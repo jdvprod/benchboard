@@ -76,9 +76,10 @@ export function ballStats(track: (BallPt | null)[], fr: PoseFrame[], res: Analys
   const pc = res.phases.find((p) => p.id === "contact")?.t;
   let contact: number | null = null, bestJ = 0;
   for (let i = 2; i < n - 2; i++) {
-    const p = track[i], w = fr[i].k[wrI];
-    if (!p || !ok(w) || (pc != null && Math.abs(T[i] - pc) > 0.3)) continue;
-    if (Math.hypot(p.x - w[0], p.y - w[1]) > 0.45 / mpp) continue; // the ball sits on the palm and fingers, a hand's length past the wrist
+    const p = track[i], pass = res.skill === "pass", w = fr[i].k[wrI], w2 = fr[i].k[wrI === 16 ? 15 : 16];
+    if (!p || !ok(w) || (!pass && pc != null && Math.abs(T[i] - pc) > 0.3)) continue;
+    const near = (q: Pt | null | undefined) => ok(q) && Math.hypot(p.x - q[0], p.y - q[1]) <= 0.45 / mpp;
+    if (!near(w) && !(pass && near(w2))) continue; // the ball sits on the palm and fingers, a hand's length past the wrist
     const v0 = vel(i - 2, i) || vel(i - 1, i), v1 = vel(i, i + 2) || vel(i, i + 1);
     if (!v0 || !v1) continue;
     const j = Math.hypot(v1[0] - v0[0], v1[1] - v0[1]); if (j > bestJ) { bestJ = j; contact = i; }
@@ -102,8 +103,13 @@ export function ballStats(track: (BallPt | null)[], fr: PoseFrame[], res: Analys
   }
   const mph = (v: number) => Math.round(v * 2.237), kmh = (v: number) => Math.round(v * 3.6);
   const metrics: Metric[] = [];
+  if (res.skill === "pass") {
+    if (speed != null) metrics.push(m("ball-speed", "Ball speed off the platform", speed, `${mph(speed)} mph (${kmh(speed)} km/h)`, "Soft and controlled", "How fast the pass leaves the arms. A good pass is soft: high enough for the setter to get under, not driven."));
+    if (angle != null) metrics.push(m("launch", "Pass angle", angle, `${Math.round(angle)}° up`, "About 60–65° up", "The angle the pass leaves the platform. In a study of skilled and less-skilled passers, skilled passers sent the ball up at about 64°, less-skilled at about 72°: steeper passes come from swinging the arms or the platform facing the ceiling.", angle >= 55 && angle <= 70 ? "good" : angle >= 45 && angle <= 78 ? "ok" : "work"));
+  } else {
   if (speed != null) metrics.push(m("ball-speed", "Ball speed off the hand", speed, `${mph(speed)} mph (${kmh(speed)} km/h)`, "Faster every month", "Measured across the picture from the ball's flight just after contact, like a radar gun from the side. A ball hit toward or away from the camera reads slower than it is, so film from the side."));
   if (angle != null) metrics.push(m("launch", "Launch angle", angle, angle >= 0 ? `${Math.round(angle)}° up` : `${Math.round(-angle)}° down`, res.skill === "serve" ? "Just over the net: a few degrees up" : "Down into the court", res.skill === "serve" ? "A float serve should leave nearly flat, just high enough to clear the net. Too steep up and it sits up for the passer; down and it finds the net." : "The angle the ball leaves the hand. A higher contact lets a hitter drive the ball down at a steeper angle."));
+  }
   if (toss != null) metrics.push(m("toss", "Toss height above contact", toss, `${Math.round(toss * 100)} cm${tossTime ? `, ${(tossTime).toFixed(2)} s from the top to contact` : ""}`, "Low and the same every time", "How far above the contact point the toss went. A float toss is low and steady so the timing stays simple: the higher the toss, the faster the ball is falling when it's hit, and the harder it is to meet it in the same spot. Save serves and watch this number hold steady."));
   metrics.push(m("ball-scale", "Scale", useBall ? 1 : 0, useBall ? "Set from the ball (21 cm)" : "Set from her height, checked against the ball", "", useBall ? "No height was saved for her (or it didn't match), so the ball's own size set the scale." : "Her height set the scale; the ball's size agreed."));
   return { contact, speed, angle, toss, drop, tossTime, scaleFromBall: useBall, metrics };

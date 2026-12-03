@@ -71,11 +71,13 @@ export function MotionPage() {
         setSrcFps(Math.round((fps * (1 - dup / Math.max(1, fr.length - 1))) / 5) * 5);
         const an = analyze(fr, skill, { heightM: heightMeters(p?.height), view, net: +net });
         // the ball: followed through the clip for hits and serves, then turned into speed, angle and toss
-        if (an.ok && ballOn && src.ball && (skill === "attack" || skill === "serve")) {
+        if (an.ok && ballOn && src.ball && (skill === "attack" || skill === "serve" || skill === "pass")) {
           try {
             setBusyBall(true); setBusy(0);
             const tb = await trackBall(fr, src.ball.bind(src), { heightM: heightMeters(p?.height) || 1.7, w: src.w, h: src.h, onProgress: (f) => setBusy(f), stop: () => stopRef.current });
-            const st = ballStats(tb, fr, an, !!heightMeters(p?.height));
+            let st = ballStats(tb, fr, an, !!heightMeters(p?.height));
+            // a pass: the ball says when contact was; read the body again at that moment
+            if (skill === "pass" && st.contact != null) { const again = analyze(fr, skill, { heightM: heightMeters(p?.height), view, net: +net, contactT: fr[st.contact].t }); if (again.ok) { Object.assign(an, again); st = ballStats(tb, fr, an, !!heightMeters(p?.height)); } }
             an.ball = { track: tb, contact: st.contact, speed: st.speed, angle: st.angle, toss: st.toss };
             an.metrics.push(...st.metrics);
           } catch { an.metrics.push({ id: "ball-seen", label: "Ball", value: null, text: "—", target: "", status: "info", cue: "The ball finder couldn't load on this device, so only the body was measured.", group: "Ball" }); }
@@ -121,7 +123,7 @@ export function MotionPage() {
             </select></label>
           {mode === "technique" && <>
             <div><div className="label">Skill</div><Seg value={skill} onChange={(v) => { setSkill(v); if (frames) setRes(analyze(frames, v, { heightM: heightMeters(p?.height), view, net: +net })); }} options={SKILLS} label="Skill" /></div>
-            {(skill === "attack" || skill === "serve") && <label className="row mo-ballon"><input type="checkbox" checked={ballOn} onChange={(e) => setBallOn(e.target.checked)} /> <span>Track the ball too <span className="small muted">(speed off the hand, launch angle{skill === "serve" ? ", toss" : ""})</span></span></label>}
+            {(skill === "attack" || skill === "serve" || skill === "pass") && <label className="row mo-ballon"><input type="checkbox" checked={ballOn} onChange={(e) => setBallOn(e.target.checked)} /> <span>Track the ball too <span className="small muted">({skill === "pass" ? "pass angle and speed off the platform" : `speed off the hand, launch angle${skill === "serve" ? ", toss" : ""}`})</span></span></label>}
             <div><div className="label">Tracking</div><Seg value={quality} onChange={setQuality} options={[["full", "Fast"], ["heavy", "Most accurate"]]} label="Tracking" /></div>
             {skill === "block" && <div><div className="label">Net</div><Seg value={net} onChange={(v) => { setNet(v); if (frames) setRes(analyze(frames, skill, { heightM: heightMeters(p?.height), view, net: +v })); }} options={[["2.24", "Women's 2.24 m"], ["2.43", "Men's 2.43 m"]]} label="Net height" /></div>}
             <div><div className="label">Camera</div><Seg value={view} onChange={(v) => { setView(v); if (frames) setRes(analyze(frames, skill, { heightM: heightMeters(p?.height), view: v, net: +net })); }} options={[["auto", "Auto"], ["side", "Side"], ["front", "Front"]]} label="Camera" />{res?.ok && <span className="small muted mo-viewnote">{res.viewAuto ? `Read as a ${res.view} view.` : `Set to the ${res.view} view.`} {res.view === "side" ? "Film one from the front to check the knees." : "Film one from the side to check bend and timing."}</span>}</div>
@@ -667,13 +669,13 @@ function BallCard({ res, ms }: { res: Analysis; ms: Metric[] }) {
   const get = (id: string) => ms.find((m) => m.id === id), sp = get("ball-speed"), la = get("launch"), to = get("toss"), sc = get("ball-scale"), miss = get("ball-seen");
   if (!sp && !la && !to) return <div className="mo-ball miss"><b>Ball</b><p className="small">{miss?.cue}</p></div>;
   return <div className="mo-ball">
-    {sp && <div className="mo-ball-big"><b>{Math.round(sp.value! * 2.237)}<small> mph</small></b><span>Ball speed off the hand · {Math.round(sp.value! * 3.6)} km/h</span></div>}
+    {sp && <div className="mo-ball-big"><b>{Math.round(sp.value! * 2.237)}<small> mph</small></b><span>{sp.label} · {Math.round(sp.value! * 3.6)} km/h</span></div>}
     <div className="mo-ball-rest">
       {la && <div><span className="small muted">{la.label}</span><b>{la.text}</b><span className="small muted">{la.target}</span></div>}
       {to && <div><span className="small muted">{to.label}</span><b>{to.text.split(",")[0]}</b><span className="small muted">{to.text.split(",")[1]?.trim()}</span></div>}
       {sc && <div><span className="small muted">Scale</span><b>{res.ball?.contact != null ? sc.text : "—"}</b></div>}
     </div>
-    <p className="small muted">{sp?.cue}{to ? " " + to.cue : ""}</p>
+    <p className="small muted">{[sp?.cue, res.skill === "pass" ? la?.cue : "", to?.cue].filter(Boolean).join(" ")}</p>
   </div>;
 }
 
