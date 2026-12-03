@@ -191,6 +191,11 @@ function Viewer({ url, vid, dims, frames, mframes, track, res, onTap, corners, t
   trim?: { range: [number, number] | null; set: (r: [number, number] | null) => void };
 }) {
   const cv = useRef<HTMLCanvasElement>(null), [t, setT] = useState(0), [play, setPlay] = useState(false), [slow, setSlow] = useState(true), [ghost, setGhost] = useState(true), [showCom, setShowCom] = useState(true), [rec, setRec] = useState<number | null>(null);
+  // the coach's own marks on the video: lines that measure, angles, freehand; drawn into the saved video too
+  const [tool, setTool] = useState<"" | Ink["kind"]>(""), [inks, setInks] = useState<Ink[]>([]), [cur, setCur] = useState<Ink | null>(null);
+  const [seq, setSeq] = useState<string | null>(null), [seqBusy, setSeqBusy] = useState(false), [voiceNote, setVoiceNote] = useState("");
+  // marks, tools and the sequence shot belong to one clip
+  useEffect(() => { setTool(""); setInks([]); setCur(null); setSeq(null); }, [frames, mframes, url]);
   const dur = frames?.length ? frames[frames.length - 1].t : mframes?.length ? mframes[mframes.length - 1].t : vid.current?.duration || 0;
   const near = <F extends { t: number }>(fs: F[] | null, x: number) => { if (!fs?.length) return -1; let lo = 0, hi = fs.length - 1; while (lo < hi) { const m = (lo + hi) >> 1; if (fs[m].t < x) lo = m + 1; else hi = m; } return lo > 0 && Math.abs(fs[lo - 1].t - x) < Math.abs(fs[lo].t - x) ? lo - 1 : lo; };
   const hand = res?.hand === "L" ? [11, 13, 15] : [12, 14, 16];
@@ -242,15 +247,20 @@ function Viewer({ url, vid, dims, frames, mframes, track, res, onTap, corners, t
     corners.forEach((p, i) => { x.fillStyle = HI(); x.beginPath(); x.arc(p[0], p[1], 7 * dpr / k, 0, 7); x.fill(); x.fillStyle = "#05060A"; x.textAlign = "center"; x.textBaseline = "middle"; x.fillText(String(i + 1), p[0], p[1]); });
     if (corners.length === 4) { x.strokeStyle = "rgba(255,194,61,.8)"; x.lineWidth = 2 * dpr / k; x.beginPath(); corners.forEach((p, i) => (i ? x.lineTo(p[0], p[1]) : x.moveTo(p[0], p[1]))); x.closePath(); x.stroke(); }
     if (tapAt) { x.strokeStyle = "#34D399"; x.lineWidth = 3 * dpr / k; x.beginPath(); x.arc(tapAt[0], tapAt[1], 16 * dpr / k, 0, 7); x.stroke(); }
+    for (const m of cur ? [...inks, cur] : inks) drawInk(x, m, lw, res?.ok ? res.scale : 0);
   };
   useEffect(() => { draw(t); });
   /** Records the rep with the tracking drawn on (at the viewer's speed) and downloads it, to send to the player. */
-  const saveVideo = async () => {
+  const saveVideo = async (voice = false) => {
     const c = cv.current; if (!c || !frames?.length || typeof MediaRecorder === "undefined") return;
+    // a voice-over: the coach talks through the rep as it plays, and her words go into the video
+    let mic: MediaStream | null = null; setVoiceNote("");
+    if (voice) { try { mic = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } }); } catch { setVoiceNote("The microphone wasn't allowed, so the video was saved without your voice."); } }
     const W0 = Math.min(1280, dims[0]), H0 = Math.round((W0 * dims[1]) / dims[0] / 2) * 2, out = document.createElement("canvas"); out.width = W0; out.height = H0;
     const ox = out.getContext("2d"); if (!ox) return;
     const mime = ["video/mp4;codecs=avc1", "video/mp4", "video/webm;codecs=vp9", "video/webm"].find((m) => MediaRecorder.isTypeSupported?.(m)) || "";
-    const mr = new MediaRecorder((out as any).captureStream(30), mime ? { mimeType: mime, videoBitsPerSecond: 6e6 } : undefined), chunks: Blob[] = [];
+    const vs: MediaStream = (out as any).captureStream(30), stream = mic ? new MediaStream([...vs.getVideoTracks(), ...mic.getAudioTracks()]) : vs;
+    const mr = new MediaRecorder(stream, mime ? { mimeType: mime, videoBitsPerSecond: 6e6 } : undefined), chunks: Blob[] = [];
     mr.ondataavailable = (e) => { if (e.data.size) chunks.push(e.data); };
     const stopped = new Promise<void>((r) => { mr.onstop = () => r(); });
     setPlay(false); setRec(0);
@@ -273,7 +283,7 @@ function Viewer({ url, vid, dims, frames, mframes, track, res, onTap, corners, t
       };
       requestAnimationFrame(tick);
     });
-    v?.pause(); await new Promise((r) => setTimeout(r, 300)); mr.stop(); await stopped;
+    v?.pause(); await new Promise((r) => setTimeout(r, voice ? 900 : 300)); mr.stop(); await stopped; mic?.getTracks().forEach((tr) => tr.stop());
     const blob = new Blob(chunks, { type: mime.split(";")[0] || "video/webm" }), a = document.createElement("a");
     a.href = URL.createObjectURL(blob); a.download = `floorcall-rep.${mime.includes("mp4") ? "mp4" : "webm"}`; document.body.appendChild(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(a.href), 4000); setRec(null);
@@ -291,15 +301,80 @@ function Viewer({ url, vid, dims, frames, mframes, track, res, onTap, corners, t
   }, [play, slow]);
   const seekTo = (x: number) => { setT(x); if (url && vid.current) vid.current.currentTime = x; };
   const step = (d: number) => { setPlay(false); const fs: { t: number }[] | null = frames || mframes; if (fs?.length) { const i = Math.max(0, Math.min(fs.length - 1, near(fs, t) + d)); seekTo(fs[i].t); } };
-  const tapIt = (e: RPointerEvent<HTMLCanvasElement>) => {
-    if (!onTap || !cv.current) return; const r = cv.current.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
+  /** Where a pointer is, in the video's own pixels. */
+  const toVid = (e: { clientX: number; clientY: number }): [number, number] | null => {
+    if (!cv.current) return null; const r = cv.current.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
     const k = Math.min((r.width * dpr) / dims[0], (r.height * dpr) / dims[1]), ox = (r.width * dpr - dims[0] * k) / 2, oy = (r.height * dpr - dims[1] * k) / 2;
-    onTap(((e.clientX - r.left) * dpr - ox) / k, ((e.clientY - r.top) * dpr - oy) / k, t);
+    return [((e.clientX - r.left) * dpr - ox) / k, ((e.clientY - r.top) * dpr - oy) / k];
+  };
+  const tapIt = (e: RPointerEvent<HTMLCanvasElement>) => {
+    if (tool && !onTap) return inkDown(e);
+    const p = toVid(e); if (!onTap || !p) return; onTap(p[0], p[1], t);
+  };
+  // lines and the pen follow a drag; an angle takes three taps (one end, the corner, the other end), so it works by touch
+  const inkDown = (e: RPointerEvent<HTMLCanvasElement>) => {
+    const p = toVid(e); if (!p || !tool) return; setPlay(false);
+    if (tool === "angle") {
+      if (!cur) setCur({ kind: "angle", pts: [p, p] });
+      else if (cur.pts.length === 2) setCur({ kind: "angle", pts: [cur.pts[0], p, p] });
+      else { setInks([...inks, { kind: "angle", pts: [cur.pts[0], cur.pts[1], p] }]); setCur(null); }
+      return;
+    }
+    e.currentTarget.setPointerCapture?.(e.pointerId);
+    setCur({ kind: tool, pts: tool === "pen" ? [p] : [p, p] });
+  };
+  const inkMove = (e: RPointerEvent<HTMLCanvasElement>) => {
+    if (!cur) return; const p = toVid(e); if (!p) return;
+    if (cur.kind === "pen") { if (!(e.buttons & 1)) return; const l = cur.pts[cur.pts.length - 1]; if (Math.hypot(p[0] - l[0], p[1] - l[1]) > 2) setCur({ ...cur, pts: [...cur.pts, p] }); }
+    else setCur({ ...cur, pts: [...cur.pts.slice(0, -1), p] });
+  };
+  const inkUp = () => {
+    if (!cur || cur.kind === "angle") return;
+    const a = cur.pts[0], b = cur.pts[cur.pts.length - 1];
+    if (cur.pts.length > 2 || Math.hypot(b[0] - a[0], b[1] - a[1]) > 4) setInks([...inks, cur]);
+    setCur(null);
+  };
+  /** The rep in one picture: her at each phase, side by side, every panel cut from the same height band so the jump
+   * shows as a rise across the strip, the skeleton drawn on each. Works from a handheld phone (no background to
+   * subtract). With no video (the sample), the skeletons alone. */
+  const sequenceShot = async () => {
+    if (!frames?.length || seqBusy) return; setSeqBusy(true); setPlay(false);
+    const v = url ? vid.current : null, was = v?.currentTime ?? 0;
+    try {
+      const t0 = frames[0].t, t1 = frames[frames.length - 1].t;
+      let ts = res?.ok ? res.phases.map((p) => p.t).sort((a, b) => a - b) : [];
+      if (ts.length < 4) ts = Array.from({ length: 6 }, (_, i) => t0 + ((t1 - t0) * (i + 0.5)) / 6);
+      ts = ts.filter((x, i) => i === 0 || x - ts[i - 1] > 0.04).slice(0, 8);
+      const idx = ts.map((x) => near(frames, x)).filter((i) => i >= 0);
+      const label = (i: number) => (res?.ok ? res.phases.find((p) => p.i === i)?.label : "") || `${frames[i].t.toFixed(2)} s`;
+      // one height band for all panels (highest reach to the floor), each panel centered on her hips then
+      let top = Infinity, bot = -Infinity, wide = 0;
+      const cx = idx.map((i) => { const ps = frames[i].k.filter((p): p is Pt => !!p && (p[2] ?? 1) >= 0.3); if (!ps.length) return dims[0] / 2;
+        const xs = ps.map((p) => p[0]), ys = ps.map((p) => p[1]); top = Math.min(top, ...ys); bot = Math.max(bot, ...ys); wide = Math.max(wide, Math.max(...xs) - Math.min(...xs));
+        const h = [frames[i].k[23], frames[i].k[24]].filter((p): p is Pt => !!p); return h.length ? h.reduce((a, p) => a + p[0], 0) / h.length : (Math.min(...xs) + Math.max(...xs)) / 2; });
+      if (!Number.isFinite(top)) return;
+      const tall = bot - top, padY = tall * 0.08; top = Math.max(0, top - padY); bot = Math.min(dims[1], bot + padY * 0.6);
+      const bandH = bot - top, panW = Math.min(dims[0], Math.max(wide * 1.45, bandH * 0.45));
+      const k = Math.min(1, 1800 / (panW * idx.length), 900 / bandH), PW = Math.round(panW * k), PH = Math.round(bandH * k), cap = 34, gap = 4;
+      const out = document.createElement("canvas"); out.width = PW * idx.length + gap * (idx.length - 1); out.height = PH + cap; const o = out.getContext("2d"); if (!o) return;
+      o.fillStyle = "#0A111D"; o.fillRect(0, 0, out.width, out.height);
+      const seek = (x: number) => new Promise<void>((r) => { if (!v) return r(); let done = false; const on = () => { if (done) return; done = true; v.removeEventListener("seeked", on); r(); }; v.addEventListener("seeked", on); v.currentTime = x; setTimeout(on, 1500); });
+      for (let n = 0; n < idx.length; n++) {
+        const i = idx[n], sx = Math.max(0, Math.min(dims[0] - panW, cx[n] - panW / 2)), X = n * (PW + gap);
+        o.save(); o.beginPath(); o.rect(X, 0, PW, PH); o.clip();
+        if (v) { await seek(frames[i].t); o.drawImage(v, sx, top, panW, bandH, X, 0, PW, PH); }
+        else if (res?.ok && res.ground != null) { o.strokeStyle = "rgba(237,241,247,.22)"; o.lineWidth = 2; o.beginPath(); o.moveTo(X, (res.ground - top) * k); o.lineTo(X + PW, (res.ground - top) * k); o.stroke(); }
+        o.setTransform(k, 0, 0, k, X - sx * k, -top * k); drawSkeleton(o, frames[i].k, true, hand, 2.4 / k); o.restore();
+        o.font = "700 15px Archivo, sans-serif"; o.textAlign = "center"; o.textBaseline = "middle"; o.fillStyle = "#EDF1F7"; o.fillText(label(i), X + PW / 2, PH + cap / 2, PW - 8);
+      }
+      o.font = "700 12px Archivo, sans-serif"; o.textAlign = "right"; o.textBaseline = "top"; o.fillStyle = "rgba(237,241,247,.7)"; o.fillText("FloorCall motion lab", out.width - 8, 8);
+      setSeq(out.toDataURL("image/png"));
+    } finally { if (v) v.currentTime = was; setSeqBusy(false); }
   };
   return <div className="mo-viewer">
     <div className="mo-stage" style={{ aspectRatio: `${dims[0]} / ${dims[1]}` }}>
       {url && <video ref={vid} src={url} playsInline muted preload="auto" onLoadedMetadata={(e) => onDims([e.currentTarget.videoWidth || 16, e.currentTarget.videoHeight || 9])} onEnded={() => setPlay(false)} />}
-      <canvas ref={cv} onPointerDown={tapIt} className={onTap ? "tapping" : ""} aria-label={onTap ? "Tap on the video" : "Body tracking"} />
+      <canvas ref={cv} onPointerDown={tapIt} onPointerMove={tool ? inkMove : undefined} onPointerUp={tool ? inkUp : undefined} className={onTap || tool ? "tapping" : ""} aria-label={tool ? "Draw on the video" : onTap ? "Tap on the video" : "Body tracking"} />
     </div>
     {(frames || mframes || trim) && <>
       <div className="mo-scrub">
@@ -312,6 +387,17 @@ function Viewer({ url, vid, dims, frames, mframes, track, res, onTap, corners, t
         {res?.ok && res.com && <button className="btn sm ghost" aria-pressed={showCom} onClick={() => setShowCom(!showCom)} title="Her center of mass (from a 14-segment body model) and the path it follows">Body center</button>}
         {res?.ok && frames && <button className="btn sm ghost" disabled={rec != null} onClick={() => saveVideo()} title="A video of the rep with the tracking drawn on, to send to the player">{rec != null ? `Recording… ${Math.round(rec * 100)}%` : "Save video"}</button>}
       </div>
+      {res?.ok && frames && <div className="mo-tools" role="group" aria-label="Draw and measure">
+        {([["line", "Measure"], ["angle", "Angle"], ["pen", "Pen"]] as const).map(([k2, lb]) => <button key={k2} className="btn sm ghost" aria-pressed={tool === k2} onClick={() => { setCur(null); setTool(tool === k2 ? "" : k2); }}>{lb}</button>)}
+        <button className="btn sm ghost" disabled={!inks.length} onClick={() => setInks(inks.slice(0, -1))}>Undo</button>
+        <button className="btn sm ghost" disabled={!inks.length} onClick={() => setInks([])}>Clear</button>
+        <span className="mo-tsep" aria-hidden="true" />
+        <button className="btn sm ghost" disabled={seqBusy} onClick={() => sequenceShot()} title="The whole rep in one picture: her at each phase, side by side">{seqBusy ? "Building…" : "Sequence shot"}</button>
+        <button className="btn sm ghost" disabled={rec != null} onClick={() => saveVideo(true)} title="Plays the rep while you talk through it; your voice goes into the saved video">Save with my voice</button>
+        <span className="small muted mo-toolhint">{tool === "line" ? "Drag along anything to measure it." : tool === "angle" ? (cur?.pts.length === 3 ? "Now tap the other end." : cur ? "Tap the corner." : "Tap one end, then the corner, then the other end.") : tool === "pen" ? "Draw on the frame." : voiceNote || (rec != null && inks.length ? "Your marks are in the video." : "")}</span>
+      </div>}
+      {inks.length > 0 && <ul className="mo-inks small" aria-label="Your measurements">{inks.map((m, i) => m.kind === "pen" ? null : <li key={i}>{inkText(m, res?.ok ? res.scale : 0)}</li>)}</ul>}
+      {seq && <figure className="mo-seq"><img src={seq} alt="The rep in one picture, phase by phase" /><figcaption className="small muted">The whole rep in one picture, phase by phase, every panel at the same scale. <a href={seq} download="floorcall-sequence.png">Download</a> · <button className="linkish small" onClick={() => setSeq(null)}>Close</button></figcaption></figure>}
       {trim && <div className="mo-trim">
         <button className="btn sm" onClick={() => trim.set([t, Math.max(t + 0.5, trim.range?.[1] ?? dur)])}>Rep starts here</button>
         <button className="btn sm" onClick={() => trim.set([Math.min(trim.range?.[0] ?? 0, Math.max(0, t - 0.5)), t])}>Rep ends here</button>
@@ -478,6 +564,35 @@ function drawKnees(x: CanvasRenderingContext2D, k: (Pt | null)[], lw: number) {
 }
 
 /** The measured angle at a joint: an arc between the two bones and the number of degrees. */
+/** A coach's mark on the video, in the video's pixels. */
+type Ink = { kind: "line" | "angle" | "pen"; pts: [number, number][] };
+const INK = "#FFD24A";
+const inkDeg = (m: Ink) => { const [a, b, c] = m.pts; let d = Math.abs(Math.atan2(c[1] - b[1], c[0] - b[0]) - Math.atan2(a[1] - b[1], a[0] - b[0])); if (d > Math.PI) d = 2 * Math.PI - d; return Math.round((d * 180) / Math.PI); };
+/** What a mark measures: a line's length (in centimeters once the clip has a scale, in the plane she moves in) and its tilt from level, or an angle. */
+function inkText(m: Ink, scale: number): string {
+  if (m.kind === "angle") return m.pts.length === 3 ? `Angle ${inkDeg(m)}°` : "";
+  const [a, b] = [m.pts[0], m.pts[m.pts.length - 1]], len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+  let tilt = Math.round((Math.atan2(Math.abs(b[1] - a[1]), Math.abs(b[0] - a[0])) * 180) / Math.PI);
+  return `Line ${scale ? `${Math.round(len * scale * 100)} cm` : `${Math.round(len)} px`}, ${tilt}° from level`;
+}
+function drawInk(x: CanvasRenderingContext2D, m: Ink, lw: number, scale: number) {
+  x.save(); x.lineCap = "round"; x.lineJoin = "round"; x.strokeStyle = INK; x.fillStyle = INK; x.lineWidth = lw * 0.8;
+  const dot = (p: [number, number]) => { x.beginPath(); x.arc(p[0], p[1], lw * 1.3, 0, 7); x.fill(); };
+  const tag = (s: string, px: number, py: number) => { x.font = `800 ${lw * 5}px Archivo, sans-serif`; x.textAlign = "center"; x.textBaseline = "middle"; x.lineWidth = lw * 1.4; x.strokeStyle = "#0A111D"; x.strokeText(s, px, py); x.fillStyle = INK; x.fillText(s, px, py); };
+  if (m.kind === "pen") { x.beginPath(); m.pts.forEach((p, i) => (i ? x.lineTo(p[0], p[1]) : x.moveTo(p[0], p[1]))); x.stroke(); }
+  else if (m.kind === "line" || m.pts.length < 3) {
+    const [a, b] = [m.pts[0], m.pts[m.pts.length - 1]]; x.beginPath(); x.moveTo(a[0], a[1]); x.lineTo(b[0], b[1]); x.stroke(); dot(a); dot(b);
+    if (m.kind === "line" && Math.hypot(b[0] - a[0], b[1] - a[1]) > 4) tag(inkText(m, scale).replace(/^Line /, "").replace(/, .*/, ""), (a[0] + b[0]) / 2, (a[1] + b[1]) / 2 - lw * 5);
+  } else {
+    const [a, b, c] = m.pts; x.beginPath(); x.moveTo(a[0], a[1]); x.lineTo(b[0], b[1]); x.lineTo(c[0], c[1]); x.stroke(); dot(a); dot(b); dot(c);
+    const r = Math.max(lw * 8, Math.min(Math.hypot(a[0] - b[0], a[1] - b[1]), Math.hypot(c[0] - b[0], c[1] - b[1])) * 0.3);
+    const a1 = Math.atan2(a[1] - b[1], a[0] - b[0]); let d = Math.atan2(c[1] - b[1], c[0] - b[0]) - a1; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI;
+    x.globalAlpha = 0.3; x.beginPath(); x.moveTo(b[0], b[1]); x.arc(b[0], b[1], r, a1, a1 + d, d < 0); x.closePath(); x.fill(); x.globalAlpha = 1;
+    const mid = a1 + d / 2; tag(`${inkDeg(m)}°`, b[0] + Math.cos(mid) * (r + lw * 6), b[1] + Math.sin(mid) * (r + lw * 6));
+  }
+  x.restore();
+}
+
 function drawAngle(x: CanvasRenderingContext2D, pts: (Pt | null)[], m: Mark, lw: number, color?: string) {
   const a = pts[m.pts[0]], b = pts[m.pts[1]], c = pts[m.pts[2]]; if (!a || !b || !c) return;
   const r = Math.max(lw * 9, Math.min(Math.hypot(a[0] - b[0], a[1] - b[1]), Math.hypot(c[0] - b[0], c[1] - b[1])) * 0.35);

@@ -1925,6 +1925,21 @@ const scenarios = {
     ok("motion: the model swing can be drawn over hers", (await p.getByRole("button", { name: "Model", exact: true }).getAttribute("aria-pressed")) === "true");
     await p.getByRole("button", { name: "Contact", exact: true }).click(); await p.waitForTimeout(200);
     ok("motion: tapping a phase jumps there", (await p.getByRole("button", { name: "Contact", exact: true }).getAttribute("aria-pressed")) === "true");
+    { // the coach's own marks: a line that measures in centimeters, a three-tap angle, then undo
+      await p.getByRole("button", { name: "Measure", exact: true }).click(); await p.locator(".mo-stage").scrollIntoViewIfNeeded(); const c = await p.locator(".mo-stage canvas").boundingBox();
+      await p.mouse.move(c.x + c.width * 0.3, c.y + c.height * 0.3); await p.mouse.down(); await p.mouse.move(c.x + c.width * 0.5, c.y + c.height * 0.7, { steps: 4 }); await p.mouse.up();
+      await p.getByRole("button", { name: "Angle", exact: true }).click();
+      for (const [x, y] of [[0.6, 0.3], [0.65, 0.55], [0.8, 0.6]]) await p.mouse.click(c.x + c.width * x, c.y + c.height * y);
+      const t = await p.locator(".mo-inks").innerText().catch(() => "");
+      ok("motion: draw on the video: a line measured in cm and an angle in degrees", /Line \d+ cm, \d+° from level/.test(t) && /Angle \d+°/.test(t), t);
+      await p.getByRole("button", { name: "Undo", exact: true }).click(); await p.getByRole("button", { name: "Measure", exact: true }).click();
+      ok("motion: undo takes the last mark back", (await p.locator(".mo-inks li").count()) === 1);
+      await p.getByRole("button", { name: "Clear", exact: true }).click();
+      await p.getByRole("button", { name: "Sequence shot" }).click(); await p.locator(".mo-seq img").waitFor({ timeout: 15000 }).catch(() => {});
+      const dim = await p.locator(".mo-seq img").evaluate((im) => [im.naturalWidth, im.naturalHeight]).catch(() => [0, 0]);
+      ok("motion: the rep in one picture, a panel per phase", dim[0] > dim[1] * 1.5 && dim[1] > 200, dim.join("x"));
+      ok("motion: a voice-over choice for the saved video", (await p.getByRole("button", { name: "Save with my voice" }).count()) === 1);
+    }
     { const cx = await contrast(p); ok("motion: results have enough contrast", !cx.length, cx.slice(0, 3).join(" | ")); }
     await p.getByRole("button", { name: /Save to Maya/ }).click(); await p.waitForTimeout(300);
     ok("motion: the rep is saved to her history", /Attack/.test(await p.locator(".card", { hasText: "Maya's progress" }).innerText()));
