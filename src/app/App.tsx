@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect } from "react";
-import { all, archiveTeam, currentMatch, matchesOf, setPrefs, state, team, useVersion } from "../data/store";
+import { all, archiveTeam, liveTeams, currentMatch, matchesOf, setPrefs, state, team, useVersion } from "../data/store";
 import { go, useRoute } from "./router";
 import { siteUrl } from "../cloud/links";
 import { applyTheme } from "./theme";
@@ -88,6 +88,8 @@ export function App() {
   if (!user && wantsAuthGate() && !(t && t.sample)) return <><AuthPage initial={all("teams").some((x) => !x.sample) ? "signin" : "signup"} onSkip={skipAccounts} /><Toast /></>;
   if (!t) {
     if (route.page === "join" && route.id && user) return <><div className="content"><JoinPage code={route.id} /></div><Toast /></>;
+    // every team archived: the new-team screen, with the Archive a tap away
+    if (route.page === "archive" && all("teams").length) return <><div className="content"><Suspense fallback={null}><ArchivePage /></Suspense><p style={{ marginTop: 16 }}><a href="#/home">Set up a new team</a></p></div><Toast /></>;
     return <>{wantsAuthGate() ? <AuthPage onSkip={skipAccounts} /> : <Welcome />}{user && <AppAccess />}<Toast /></>;
   }
 
@@ -138,7 +140,7 @@ export function App() {
     <div className="content">
       <div className="mobilebar"><img className="brandmark" src="brand/mark-white.png" alt="" width="24" height="24" /><b>FloorCall</b><TeamMenu />{user ? <a className={"avatar " + syncDot()} href="#/account" aria-label="Account">{user.email.slice(0, 1).toUpperCase()}</a> : null}</div>
       {showBoard && page !== "live" && <Scoreboard />}
-      {t?.archived && page !== "archive" && <div className="banner" role="status" style={{ marginTop: 12 }}><p><b>{t.name} is archived.</b> Everything is here to look back on; it's out of your team list.</p><button className="btn sm" onClick={() => { archiveTeam(t.id, false); }}>Bring it back</button><a className="btn sm ghost" href="#/archive">Archive</a></div>}
+      {t?.archived && page !== "archive" && <div className="banner" role="status" style={{ marginTop: 12 }}><p><b>{t.name} is archived.</b> Everything is here to look back on; it's out of your team list.</p><button className="btn sm" onClick={() => { archiveTeam(t.id, false); }}>Bring it back</button><a className="btn sm ghost" href="#/archive">Archive</a>{!liveTeams().some((x) => !x.archived) && <button className="btn sm ghost" onClick={() => { setPrefs({ teamId: null }); location.hash = "#/home"; }}>Close</button>}</div>}
       {!state.persistent && <div className="banner warn" style={{ marginTop: 12 }}><p>This browser isn't letting FloorCall save. Stats will be lost when you close it. Try a regular (not private) window.</p></div>}
       {ui.previewPlayer && <div className="preview-bar" role="status"><span><b>Players' view.</b> This is what your players and families see when they join {t?.name || "the team"} with a view-only code.</span><button className="btn sm" onClick={() => { setUi({ previewPlayer: false }); go("settings"); }}>Exit preview</button></div>}
       <ErrorBoundary resetKey={page + (route.id || "")}><Suspense fallback={<Wait />}>{t && !viewer && PAID_PAGES[page] && !can(PAID_PAGES[page]!) ? <Paywall f={PAID_PAGES[page]!} /> : body}</Suspense></ErrorBoundary>

@@ -2915,6 +2915,15 @@ Match 4  11:00 AM  Legacy 16 Red (SC)  vs  SCVC 16 Black (SC)  W: Mavericks 16-1
     await p.getByRole("button", { name: "Bring it back" }).click(); await p.waitForTimeout(200);
     await p.locator(".tm-btn").first().click();
     ok("archive: a team brought back is in the list again", /Old 16 Black/.test(await p.locator(".tm-menu").first().innerText()));
+    // retire the old team again, then delete the new one: no teams in play leaves the new-team screen, Archive a tap away
+    await p.keyboard.press("Escape"); await go(p, "team"); await p.getByRole("button", { name: "Archive this team" }).click(); await p.getByRole("button", { name: "Move to the Archive? Its stats stay." }).click(); await p.waitForTimeout(300);
+    await go(p, "team"); const fate = p.locator(".card", { hasText: "Archive or delete" });
+    ok("archive: delete sits in its own card, plainly", (await fate.getByRole("button", { name: "Delete team" }).count()) === 1);
+    await fate.getByRole("button", { name: "Delete team" }).click(); await p.getByRole("button", { name: "Delete this team and all its data?" }).click(); await p.waitForTimeout(400);
+    const welcome = await p.locator("body").innerText();
+    ok("archive: with no team in play, the new-team screen, and the Archive a tap away", /Set up your team/.test(welcome) && /Open your Archive/.test(welcome), welcome.slice(0, 160));
+    await p.getByRole("link", { name: /Open your Archive/ }).click(); await p.waitForTimeout(400);
+    ok("archive: the Archive opens with no team in play", /Old 16 Black/.test(await p.locator(".page.archive").innerText().catch(() => "")));
     ok("archive: no page errors", !p.errors.length, p.errors.slice(0, 3).join(" | "));
   },
   async demo(browser) {

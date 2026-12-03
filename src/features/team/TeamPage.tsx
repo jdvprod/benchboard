@@ -13,7 +13,7 @@ import { gradCell, heightCell, parseRosterLine, positionCell } from "./parseRost
 import { ImportStats } from "./ImportStats";
 import { LEGAL, LEGAL_VERSION } from "../../app/legal";
 import { currentUser } from "../../cloud/client";
-import { archiveSeason, archiveTeam, nextSeasonName, todayISO, all, deleteMatch, deleteTeam, get, matchesOf, patch, player, remove, replayOf, save, seasonsOf, setTeamPatch, team, teamPlayers, toast, uid, opponentsOf, defaultSeasonName, oppKey, setOpponentLogo } from "../../data/store";
+import { archiveSeason, archiveTeam, nextSeasonName, setPrefs, todayISO, all, deleteMatch, deleteTeam, get, matchesOf, patch, player, remove, replayOf, save, seasonsOf, setTeamPatch, team, teamPlayers, toast, uid, opponentsOf, defaultSeasonName, oppKey, setOpponentLogo } from "../../data/store";
 import { Player } from "../../data/model";
 import { POSITIONS } from "../../sports/volleyball/actions";
 import { Card, ConfirmButton, download, fmtDate, plural, Seg } from "../../ui/kit";
@@ -26,7 +26,7 @@ import { AiCard } from "../../ui/ai";
 import { scoutPrompt } from "../../ai/prompts";
 import { CloudCard } from "../../cloud/CloudCard";
 import { Announcements } from "./Announcements";
-import { isLinked } from "../../cloud/sync";
+import { deleteTeamEverywhere, isLinked, leaveTeam, roleOn } from "../../cloud/sync";
 import { isViewer } from "../../app/viewAs";
 import { FeesCard } from "../club/FeesCard";
 import { SeasonOptions } from "../../ui/SeasonOptions";
@@ -40,7 +40,7 @@ export function TeamPage({ sub }: { sub?: string }) {
       <Roster />
       <div className="grid2" style={{ alignItems: "start" }}>
         <div className="stack"><TeamInfo /><History /></div>
-        <div className="stack"><CloudCard /><Announcements /><SeasonWrapCard />{COLLEGE_SEARCH && <CollegeInterest />}<Opponents /><TryoutsCard />{FEES && <FeesCard />}<ImportStats /><Backup /></div>
+        <div className="stack"><CloudCard /><Announcements /><SeasonWrapCard />{COLLEGE_SEARCH && <CollegeInterest />}<Opponents /><TryoutsCard />{FEES && <FeesCard />}<ImportStats /><Backup /><TeamFate /></div>
       </div>
     </div>
   </div>;
@@ -141,9 +141,42 @@ function ViewerTeam() {
         </Card>
         <Announcements />
         {!ui.previewPlayer && <CloudCard />}
+        {!ui.previewPlayer && <TeamFate />}
       </div>
     </div>
   </div>;
+}
+
+/** Archive or delete this team. What delete means depends on where the team lives: only on this device (gone), in the
+ * cloud and yours (gone for everyone, after typing its name), or shared with you (you leave it; the coaches keep it). */
+function TeamFate() {
+  const t = team()!, linked = isLinked(t.id), role = roleOn(t.id), owner = role === "owner", viewer = isViewer(t.id) || role === "pending";
+  const [typing, setTyping] = useState(false), [name, setName] = useState(""), [busy, setBusy] = useState(false), [err, setErr] = useState("");
+  const after = (msg: string) => { toast(msg); go("home"); };
+  const run = async (fn: () => Promise<void>, msg: string) => { setBusy(true); setErr(""); try { await fn(); after(msg); } catch (e: any) { setErr((e?.message || "That didn't work.") + " Check your connection and try again."); } setBusy(false); };
+  if (t.sample) return <Card title="Archive or delete"><div className="stack"><p className="small">The sample team is just for exploring. Delete it whenever you like.</p>
+    <div className="row"><ConfirmButton className="btn sm ghost" confirmText="Delete the sample team?" onConfirm={() => { deleteTeam(t.id); after("Sample team deleted"); }}>Delete sample team</ConfirmButton></div></div></Card>;
+  return <Card title="Archive or delete">
+    <div className="stack">
+      {!viewer && <p className="small">{t.archived ? "This team is in the Archive. Bring it back to put it in your team list again." : "Done with this team? Archive it: it leaves your team list, and every match and stat is kept in the Archive."}</p>}
+      {!viewer && <div className="row">{t.archived
+        ? <button className="btn sm" onClick={() => { archiveTeam(t.id, false); toast(`${t.name} is back in your team list`); }}>Bring this team back</button>
+        : <ConfirmButton className="btn sm" confirmText="Move to the Archive? Its stats stay." onConfirm={() => { const name = t.name, id = t.id; archiveTeam(id, true); toast(`${name} moved to the Archive`, { label: "Undo", fn: () => { archiveTeam(id, false); setPrefs({ teamId: id }); } }); go("home"); }}>Archive this team</ConfirmButton>}</div>}
+      {linked && !owner
+        ? <><p className="small muted">{viewer ? "Someone shared this team with you." : "This team belongs to another coach."} Leaving takes it off your account and every device you sign in on; the team itself stays with its coaches.</p>
+          <div className="row"><ConfirmButton className="btn sm ghost" confirmText={`Leave ${t.name}?`} onConfirm={() => run(() => leaveTeam(t.id), `You left ${t.name}`)}>{busy ? "Leaving…" : "Leave this team"}</ConfirmButton></div></>
+        : linked && owner
+        ? <><p className="small muted">Deleting removes it for everyone: every coach, player and family loses it, and it can't be undone. To keep its stats, archive it instead.</p>
+          {!typing ? <div className="row"><button className="btn sm ghost danger" onClick={() => setTyping(true)}>Delete for everyone</button></div>
+            : <form className="row" onSubmit={(e) => { e.preventDefault(); if (name.trim() === t.name.trim()) run(() => deleteTeamEverywhere(t.id), `${t.name} deleted`); }}>
+              <input className="input" style={{ width: 220 }} value={name} onChange={(e) => setName(e.target.value)} placeholder={t.name} aria-label={`Type ${t.name} to delete it`} autoFocus />
+              <button className="btn sm danger" disabled={busy || name.trim() !== t.name.trim()}>{busy ? "Deleting…" : "Delete"}</button><button type="button" className="btn sm ghost" onClick={() => { setTyping(false); setName(""); }}>Cancel</button>
+              <span className="small muted" style={{ flexBasis: "100%" }}>Type the team's name to delete it.</span></form>}</>
+        : <><p className="small muted">Deleting removes the team and all its matches and stats from this device. It can't be undone; to keep its stats, archive it.</p>
+          <div className="row"><ConfirmButton className="btn sm ghost danger" confirmText="Delete this team and all its data?" onConfirm={() => { deleteTeam(t.id); after("Team deleted"); }}>Delete team</ConfirmButton></div></>}
+      {err && <p className="banner warn" role="alert">{err}</p>}
+    </div>
+  </Card>;
 }
 
 function History() {
@@ -209,10 +242,6 @@ function Backup() {
         <label className="btn sm" style={{ cursor: "pointer" }}>Restore a backup<input type="file" accept=".json,application/json" hidden onChange={(e) => { onFile(e.target.files?.[0]); e.target.value = ""; }} /></label>
       </div>
       {msg && <p className="hint">{msg}</p>}
-      {!t.sample && <div className="row" style={{ marginTop: 6 }}>{t.archived
-        ? <button className="btn sm" onClick={() => { archiveTeam(t.id, false); toast(`${t.name} is back in your team list`); }}>Bring this team back</button>
-        : <ConfirmButton className="btn sm ghost" confirmText="Move to the Archive? Its stats stay." onConfirm={() => { const name = t.name; archiveTeam(t.id, true); toast(`${name} moved to the Archive`, { label: "Undo", fn: () => archiveTeam(t.id, false) }); go("home"); }}>Archive this team</ConfirmButton>}
-        <ConfirmButton className="btn sm ghost" confirmText={isLinked(t.id) ? "Remove from this device? It stays in the cloud." : "Delete this team and all its data?"} onConfirm={() => { deleteTeam(t.id); toast(isLinked(t.id) ? "Removed from this device" : "Team deleted"); go("track"); }}>{isLinked(t.id) ? "Remove from this device" : "Delete team"}</ConfirmButton></div>}
     </div>
   </Card>;
 }

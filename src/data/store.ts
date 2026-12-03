@@ -108,11 +108,14 @@ export const openSeasonsOf = (teamId = state.prefs.teamId): Season[] => seasonsO
 /** Teams in the team list: everything but the archived ones (the one open now always shows, archived or not). */
 export const liveTeams = (): Team[] => all("teams").filter((t) => !t.archived || t.id === state.prefs.teamId).sort((a, b) => a.createdAt - b.createdAt);
 export const archivedTeams = (): Team[] => all("teams").filter((t) => !!t.archived).sort((a, b) => (b.archived || 0) - (a.archived || 0));
+/** The team to open after this one is archived or deleted: a team still in play (a real one before the sample), or
+ * none, which opens the new-team screen (the Archive stays a tap away there). */
+export const nextTeamId = (leaving: string): string | null => (all("teams").find((x) => !x.archived && x.id !== leaving && !x.sample) || all("teams").find((x) => !x.archived && x.id !== leaving))?.id || null;
 /** Retire a team or bring it back. Retiring the team that's open switches to another one still in play. */
 export function archiveTeam(id: string, on: boolean) {
   const t = get("teams", id); if (!t) return;
   save("teams", { ...t, archived: on ? Date.now() : null });
-  if (on && state.prefs.teamId === id) { const next = all("teams").find((x) => !x.archived && x.id !== id && !x.sample) || all("teams").find((x) => !x.archived && x.id !== id); if (next) setPrefs({ teamId: next.id }); }
+  if (on && state.prefs.teamId === id) setPrefs({ teamId: nextTeamId(id) });
 }
 export function archiveSeason(id: string, on: boolean) { const s = get("seasons", id); if (s) save("seasons", { ...s, archived: on ? Date.now() : null }); }
 export const matchesOf = (teamId = state.prefs.teamId): Match[] => all("matches").filter((m) => m.teamId === teamId).sort((a, b) => b.date.localeCompare(a.date) || b.createdAt - a.createdAt);
@@ -229,7 +232,7 @@ export function deleteTeam(teamId: string) {
   remove("teams", teamId, true);
   hooks.paused = false;
   hooks.teamRemoved?.(teamId);
-  if (state.prefs.teamId === teamId) state.prefs.teamId = all("teams")[0]?.id || null;
+  if (state.prefs.teamId === teamId) state.prefs.teamId = nextTeamId(teamId);
   setPrefs({ teamId: state.prefs.teamId });
 }
 

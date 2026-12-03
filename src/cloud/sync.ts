@@ -8,7 +8,7 @@ import { siteUrl } from "./links";
 import { announce } from "./notify";
 import { uploadPending } from "./media";
 import { autoLogo } from "./autoLogo";
-import { all, emit, get, hooks, patch, remove, save, setClockOffset, state } from "../data/store";
+import { all, deleteTeam, emit, get, hooks, patch, remove, save, setClockOffset, state } from "../data/store";
 import { StoreName } from "../data/model";
 import { CloudError, cloudAvailable, currentUser, rest, rpc, upsert } from "./client";
 
@@ -230,6 +230,16 @@ export async function coachRequest(p: { name: string; org: string; title: string
 }
 export async function removeMember(teamId: string, userId: string) {
   await rest(`members?team_id=eq.${encodeURIComponent(teamId)}&user_id=eq.${userId}`, { method: "DELETE" });
+}
+/** Leave a team someone shared: this account's membership goes, then the team leaves this device (and won't come
+ * back on the next sign-in). The coaches keep it. */
+export async function leaveTeam(teamId: string) {
+  const me = currentUser(); if (!me) throw new Error("Sign in to leave a shared team.");
+  await removeMember(teamId, me.id); deleteTeam(teamId);
+}
+/** Delete a team for everyone (its owner only): the cloud copy and everything in it, then this device's. */
+export async function deleteTeamEverywhere(teamId: string) {
+  await rest(`teams_cloud?id=eq.${encodeURIComponent(teamId)}`, { method: "DELETE" }); deleteTeam(teamId);
 }
 
 /** A public link parents can open to follow one match live. */

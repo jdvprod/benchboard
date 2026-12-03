@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Gender, genderQuestion, gendersFor } from "../../data/model";
 import { LEGAL } from "../../app/legal";
-import { createTeam, toast } from "../../data/store";
+import { all, createTeam, toast } from "../../data/store";
 import { addStarterDrills, createSampleTeam } from "../../data/seed";
 import { importBackup } from "../../data/backup";
 import { go } from "../../app/router";
@@ -36,6 +36,7 @@ export function Welcome() {
         <input value={code} onChange={(e) => setCode(e.target.value.toUpperCase())} placeholder="Invite code" aria-label="Invite code" maxLength={8} />
         <button className="btn" disabled={busy || code.trim().length < 4}>Join team</button>
       </form>}
+      {all("teams").some((x) => x.archived) && <a className="auth-alt-btn" href="#/archive"><b>Open your Archive</b><span>Your retired teams and finished seasons, every stat kept.</span></a>}
       <button className="auth-alt-btn" onClick={() => { createSampleTeam(); go("home"); }}><b>Explore a sample team</b><span>Five matches already tracked, so every screen is filled in.</span></button>
       <label className="auth-alt-btn"><b>Import a backup</b><span>A FloorCall backup file from another device.</span><input type="file" accept=".json,application/json" hidden onChange={(e) => onFile(e.target.files?.[0])} /></label>
       {cloudAvailable() && !user && <button className="auth-alt-btn" onClick={() => go("account")}><b>Sign in</b><span>Already have an account? Your teams come with you.</span></button>}
