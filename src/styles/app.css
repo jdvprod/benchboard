@@ -1577,3 +1577,20 @@ h3{font-stretch:105%}
 .mo-sort{background:none;border:0;color:inherit;font:inherit;cursor:pointer;padding:0;white-space:nowrap}
 .mo-sort:focus-visible{outline:2px solid var(--hi);outline-offset:2px}
 .mo-team tr.mo-flagged td:first-child{box-shadow:inset 3px 0 0 var(--bad)}
+/* jump sensor: whole team */
+.sensor-modes{margin-bottom:10px}
+.tsn-rows{display:grid;gap:8px;margin-bottom:12px}
+.tsn-row{display:grid;grid-template-columns:minmax(140px,1fr) 140px auto auto;gap:8px;align-items:center}
+.tsn-row .tsn-err{grid-column:1/-1;margin:0;color:var(--bad)}
+.tsn-state{color:var(--good);font-weight:700;white-space:nowrap}
+.tsn-board{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:12px;margin-top:14px}
+.tsn-card{border:1px solid var(--line);border-radius:8px;padding:12px 14px;background:var(--surface)}
+.tsn-card.tsn-live{border-color:rgba(var(--hi-rgb),.6);box-shadow:0 0 0 1px rgba(var(--hi-rgb),.25),0 0 24px rgba(var(--hi-rgb),.15)}
+.tsn-card.tsn-lost{border-color:var(--bad)}
+.tsn-hd{display:flex;justify-content:space-between;gap:8px;align-items:baseline}
+.tsn-n{display:flex;align-items:baseline;gap:6px;margin:4px 0}
+.tsn-n b{font-family:var(--score);font-stretch:75%;font-weight:800;font-size:56px;line-height:1;color:var(--hi);font-variant-numeric:tabular-nums}
+.tsn-n span{color:var(--muted)}
+.tsn-card dl{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;margin:0}
+.tsn-card dt{font-size:12px;color:var(--muted)}.tsn-card dd{margin:0;font-weight:700;font-variant-numeric:tabular-nums}
+@media (max-width:620px){.tsn-row{grid-template-columns:1fr 1fr}}

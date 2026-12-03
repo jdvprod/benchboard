@@ -2033,6 +2033,21 @@ const scenarios = {
     await p.getByRole("button", { name: /Save to Maya/ }).click(); await p.waitForTimeout(200);
     ok("jump sensor: the session saves to her history", /Saved/.test(await p.getByRole("button", { name: /Saved/ }).innerText().catch(() => "")));
     { const cx = await contrast(p); ok("jump sensor: enough contrast", !cx.length, cx.slice(0, 3).join(" | ")); }
+    // the whole team at once: two Bluetooth sensors (played back fast), counting side by side, saved together
+    await p.evaluate(() => { window.__FC_TEST_BT = [[0.5, 0.6], [0.55, 0.62, 0.7]]; });
+    await p.getByRole("button", { name: "Whole team", exact: true }).click();
+    await p.getByRole("button", { name: "Add a sensor" }).click(); await p.getByRole("button", { name: "Add a sensor" }).click();
+    await p.getByLabel("Player for sensor 1").selectOption({ label: "#7 Maya" });
+    const other = await p.getByLabel("Player for sensor 2").locator("option:not([disabled])").nth(2).getAttribute("value"); await p.getByLabel("Player for sensor 2").selectOption(other);
+    for (let k = 0; k < 2; k++) { await p.getByRole("button", { name: "Connect", exact: true }).first().click(); await p.waitForTimeout(150); }
+    await p.waitForTimeout(2500);
+    { const ns = await p.locator(".tsn-n b").allInnerTexts();
+      ok("jump sensor: a whole team of sensors counts side by side", ns.join(",") === "2,3", ns.join(",")); }
+    await p.getByRole("button", { name: "End the session" }).click();
+    await p.getByRole("button", { name: "Save every player's session" }).click(); await p.waitForTimeout(200);
+    ok("jump sensor: the whole team's sessions save at once", (await p.getByRole("button", { name: "Saved to every player's history" }).count()) === 1);
+    { const cx = await contrast(p); ok("jump sensor: team view has enough contrast", !cx.length, cx.slice(0, 3).join(" | ")); }
+    await p.getByRole("button", { name: "One player", exact: true }).click();
     // the team board: everyone's numbers, and who to screen first (Maya's left leg is behind)
     await p.getByRole("button", { name: "Team", exact: true }).click(); await p.waitForTimeout(300);
     { const t = await p.locator(".mo-flags").innerText().catch(() => "");

@@ -15,6 +15,7 @@ import { anglesCsv, download, mot, trc } from "../../motion/export";
 import { drillsFor } from "../../motion/drills";
 import { connectPolar, connectPuck, connectWit } from "../../motion/ble";
 import { TeamBoard } from "./TeamBoard";
+import { TeamSensors } from "./TeamSensors";
 import { Card, Kpi, Seg } from "../../ui/kit";
 
 type Mode = "technique" | "move" | "sensor" | "team";
@@ -114,7 +115,7 @@ export function MotionPage() {
 
   return <div className="page motion">
     <div className="page-hd"><h1>Motion lab</h1><Seg value={mode} onChange={(v) => { setMode(v); reset(); }} options={[["technique", "Technique"], ["move", "Movement"], ["sensor", "Jump sensor"], ["team", "Team"]]} label="What to measure" /></div>
-    {mode === "team" ? <TeamBoard /> : mode === "sensor" ? <SensorPanel /> : <>
+    {mode === "team" ? <TeamBoard /> : mode === "sensor" ? <SensorModes /> : <>
     <p className="muted mo-lead">{mode === "technique" ? "Film one rep on a phone and see it broken down like a pro lab would: the phases, the angles, the jump, and what to fix first." : "Film a rally or drill from a tripod and see how far a player moved, how fast, and how many times she jumped."} The video stays on this device; only the numbers are saved.</p>
 
     <div className="grid2 mo-grid">
@@ -476,6 +477,15 @@ function drawAngle(x: CanvasRenderingContext2D, pts: (Pt | null)[], m: Mark, lw:
 
 /** Jump sensor: this phone, worn in a running belt at the small of the back, counts every jump in a session and times
  * each one for height. Nothing but the totals is saved. */
+/** The jump sensor: one player (this phone or one Bluetooth sensor), or a whole team of Bluetooth sensors at once. */
+function SensorModes() {
+  const [m, setM] = useState<"one" | "team">("one");
+  return <>
+    <div className="row sensor-modes"><Seg value={m} onChange={setM} options={[["one", "One player"], ["team", "Whole team"]]} label="Jump sensor for" /></div>
+    {m === "team" ? <TeamSensors /> : <SensorPanel />}
+  </>;
+}
+
 function SensorPanel() {
   const ps = activePlayers();
   const [who, setWho] = useState(""), [on, setOn] = useState(false), [jumps, setJumps] = useState<SensorJump[]>([]), [secs, setSecs] = useState(0);
