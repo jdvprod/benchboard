@@ -1921,7 +1921,7 @@ const scenarios = {
     ok("motion: joint-angle and height graphs under the video, with the phases", (await p.locator(".jcs .jc").count()) === 2 && /Contact/.test(await p.locator(".jcs").innerText()));
     { await p.locator(".jc svg").first().click({ position: { x: 60, y: 60 } }); await p.waitForTimeout(150); ok("motion: tapping a graph moves to that moment", (await p.getByRole("button", { name: "Contact", exact: true }).getAttribute("aria-pressed")) !== "true"); }
     { const [dl] = await Promise.all([p.waitForEvent("download"), p.getByRole("button", { name: "Positions (.trc)" }).click()]); ok("motion: exports OpenSim / Sports2D marker files", /\.trc$/.test(dl.suggestedFilename())); }
-    ok("motion: a most-accurate tracking choice", (await p.getByRole("button", { name: "Most accurate" }).count()) === 1);
+    ok("motion: a lab-grade tracking choice", (await p.getByRole("button", { name: "Lab grade" }).count()) === 1);
     ok("motion: the model swing can be drawn over hers", (await p.getByRole("button", { name: "Model", exact: true }).getAttribute("aria-pressed")) === "true");
     await p.getByRole("button", { name: "Contact", exact: true }).click(); await p.waitForTimeout(200);
     ok("motion: tapping a phase jumps there", (await p.getByRole("button", { name: "Contact", exact: true }).getAttribute("aria-pressed")) === "true");

@@ -25,7 +25,7 @@ export interface PoseHit { poses: (Pt | null)[][]; worlds?: (W3 | null)[][] }
 export type Roi = [number, number, number, number];
 /** Something that can give the poses at a time: a real video with the model, or the test athlete.
  *  `roi` asks for one person inside a box (x, y, w, h in video pixels), enlarged first. */
-export interface PoseSource { duration: number; w: number; h: number; fps?: number; at(t: number, roi?: Roi): Promise<PoseHit>; /** balls found inside a box: [x, y, radius, confidence] in video pixels */ ball?(t: number, roi: Roi): Promise<[number, number, number, number][]>; close?(): void }
+export interface PoseSource { duration: number; w: number; h: number; fps?: number; at(t: number, roi?: Roi): Promise<PoseHit>; /** balls found inside a box: [x, y, radius, confidence] in video pixels */ ball?(t: number, roi: Roi): Promise<[number, number, number, number][]>; /** the picture inside a box [cx, cy, w, h], drawn to 192×256 RGBA, for lab-grade tracking */ grab?(t: number, box: [number, number, number, number]): Promise<Uint8ClampedArray>; /** tests and the demo: the true joints of the frame last grabbed */ truth?(): { k: (Pt | null)[]; box: [number, number, number, number] } | null; close?(): void }
 
 const models = new Map<string, Promise<any>>();
 let lastTs = 0;
@@ -108,10 +108,22 @@ export async function videoSource(v: HTMLVideoElement, numPoses = 1, q: Quality 
   const crop = document.createElement("canvas"); crop.width = crop.height = 512;
   const cx = crop.getContext("2d")!;
   const worldsOf = (r: any): (W3 | null)[][] | undefined => r?.worldLandmarks?.map((ps: any[]) => ps.map((p) => [p.x, p.y, p.z] as W3));
+  const lcrop = document.createElement("canvas"); lcrop.width = 192; lcrop.height = 256;
+  const lx = lcrop.getContext("2d", { willReadFrequently: true })!;
   const bcrop = document.createElement("canvas"); bcrop.width = bcrop.height = 448;
   const bx = bcrop.getContext("2d")!;
   return {
     duration: v.duration, w: v.videoWidth, h: v.videoHeight, fps,
+    async grab(t, box) {
+      await seek(v, t);
+      // the box, scaled to the model's 192×256; anything outside the picture is black, so the geometry stays exact
+      const sx = 192 / box[2], sy = 256 / box[3];
+      lx.setTransform(1, 0, 0, 1, 0, 0); lx.fillStyle = "#000"; lx.fillRect(0, 0, 192, 256);
+      lx.setTransform(sx, 0, 0, sy, -(box[0] - box[2] / 2) * sx, -(box[1] - box[3] / 2) * sy);
+      lx.drawImage(v, 0, 0, v.videoWidth, v.videoHeight);
+      lx.setTransform(1, 0, 0, 1, 0, 0);
+      return lx.getImageData(0, 0, 192, 256).data;
+    },
     async ball(t, roi) {
       const det = await ballDetector();
       await seek(v, t);
@@ -141,7 +153,7 @@ export async function testSource(kind: string, numPoses = 1): Promise<PoseSource
   // side-view hits and serves get headroom above, so the ball at the top of the reach stays in the picture
   const top = ["attack", "model", "serve", "pass", "set"].includes(kind) ? 160 : 0;
   if (top) for (const f of fr) f.k = f.k.map((p) => (p ? [p[0], p[1] + top, p[2]] as Pt : null));
-  let balls: ([number, number, number] | null)[] | undefined;
+  let balls: ([number, number, number] | null)[] | undefined, last: { k: (Pt | null)[]; box: [number, number, number, number] } | null = null;
   const shift = (k: (Pt | null)[], dx: number) => k.map((p) => (p ? [p[0] + dx, p[1], p[2]] as Pt : null));
   return {
     duration: fr[fr.length - 1].t, w: kind === "block" ? 2400 : ["front", "tuck", "drop", "hopL", "hopR"].includes(kind) ? 1600 : 3200, h: 1100 + top, fps: ["tuck", "drop", "hopL", "hopR", "serve", "block", "set"].includes(kind) ? 60 : 30,
@@ -151,6 +163,8 @@ export async function testSource(kind: string, numPoses = 1): Promise<PoseSource
       const b = balls[i];
       return b && b[0] >= roi[0] && b[0] <= roi[0] + roi[2] && b[1] >= roi[1] && b[1] <= roi[1] + roi[3] ? [[b[0], b[1], b[2], 0.8]] : [];
     },
+    async grab(t, box) { let i = 0; while (i + 1 < fr.length && fr[i + 1].t <= t + 1e-6) i++; last = { k: fr[i].k, box }; return new Uint8ClampedArray(192 * 256 * 4); },
+    truth: () => last,
     async at(t, roi) {
       let i = 0; while (i + 1 < fr.length && fr[i + 1].t <= t + 1e-6) i++;
       const k = fr[i].k;

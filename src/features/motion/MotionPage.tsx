@@ -13,6 +13,7 @@ import { G as GRAV, JumpCounter, SensorJump, synthSensor } from "../../motion/ju
 import { synthAttack } from "../../motion/synth";
 import { anglesCsv, download, mot, trc } from "../../motion/export";
 import { drillsFor } from "../../motion/drills";
+import { fakeNet, LAB_MB, refineLab } from "../../motion/lab";
 import { connectPolar, connectPuck, connectWit } from "../../motion/ble";
 import { TeamBoard } from "./TeamBoard";
 import { TeamSensors } from "./TeamSensors";
@@ -53,7 +54,10 @@ export function MotionPage() {
   const FRONT = ["front", "tuck", "drop", "hopL", "hopR", "block"], OWN = [...FRONT, "serve"];
   const tryDemo = (kind = "attack") => { drop(url); setUrl(null); reset(); setDemo(true); setDemoKind(kind); setDims(kind === "block" ? [2400, 1100] : FRONT.includes(kind) ? [1600, 1100] : mode === "move" ? [3200, 1100] : [3200, 1260]); if (mode === "technique") setSkill(kind === "front" || kind === "block" ? "block" : kind === "serve" ? "serve" : kind === "tuck" || kind === "drop" || kind.startsWith("hop") ? "jump" : skill === "pass" || skill === "set" ? skill : "attack"); };
 
-  const [quality, setQuality] = useState<Quality>("full"), [ballOn, setBallOn] = useState(true), [busyBall, setBusyBall] = useState(false), [net, setNet] = useState("2.24");
+  // tracking: MediaPipe alone (fast, or its heavier model), or lab grade: MediaPipe finds her, RTMPose reads the joints
+  const [tracking, setTracking] = useState<"fast" | "accurate" | "lab">("lab"), [busyWhat, setBusyWhat] = useState<"" | "labload" | "lab">("");
+  const quality: Quality = tracking === "fast" ? "full" : "heavy";
+  const [ballOn, setBallOn] = useState(true), [busyBall, setBusyBall] = useState(false), [net, setNet] = useState("2.24");
   const source = async (num: number): Promise<PoseSource> => (demo ? testSource(mode === "move" ? "move" : OWN.includes(demoKind) ? demoKind : skill === "pass" ? "pass" : skill === "set" ? "set" : "attack", num) : videoSource(vid.current!, num, quality));
   const run = async () => {
     setErr(""); setBusy(0); stopRef.current = false;
@@ -73,7 +77,17 @@ export function MotionPage() {
         const same = (x: (Pt | null)[], y: (Pt | null)[]) => x.length > 0 && x.every((q, j) => { const w = y[j]; return (!q && !w) || (!!q && !!w && Math.abs(q[0] - w[0]) < 0.5 && Math.abs(q[1] - w[1]) < 0.5); });
         let dup = 0; for (let i = 1; i < fr.length; i++) if (same(fr[i].k, fr[i - 1].k)) dup++;
         setSrcFps(Math.round((fps * (1 - dup / Math.max(1, fr.length - 1))) / 5) * 5);
-        const an = analyze(fr, skill, { heightM: heightMeters(p?.height), view, net: +net });
+        // lab grade: RTMPose re-reads her joints inside the box MediaPipe found, every frame
+        let tracker: Analysis["tracker"] = { name: tracking === "fast" ? "MediaPipe (fast)" : "MediaPipe" };
+        if (tracking === "lab" && src.grab) {
+          try {
+            setBusyWhat("labload"); setBusy(0);
+            const r = await refineLab(fr, src.grab.bind(src), { net: demo && src.truth ? fakeNet(() => src.truth!()) : undefined, onLoad: (f) => setBusy(f), onProgress: (f) => { setBusyWhat("lab"); setBusy(f); }, stop: () => stopRef.current });
+            fr = r.frames; tracker = { name: "RTMPose-m (lab grade)", conf: r.score };
+          } catch (e: any) { tracker = { name: "MediaPipe", note: `Lab-grade tracking couldn't load on this device (${e?.message || "no connection"}), so standard tracking was used.` }; }
+          setBusyWhat("");
+        }
+        const an = analyze(fr, skill, { heightM: heightMeters(p?.height), view, net: +net }); an.tracker = tracker;
         // the ball: followed through the clip for hits and serves, then turned into speed, angle and toss
         if (an.ok && ballOn && src.ball && (skill === "attack" || skill === "serve" || skill === "pass" || skill === "set")) {
           try {
@@ -81,7 +95,7 @@ export function MotionPage() {
             const tb = await trackBall(fr, src.ball.bind(src), { heightM: heightMeters(p?.height) || 1.7, w: src.w, h: src.h, onProgress: (f) => setBusy(f), stop: () => stopRef.current });
             let st = ballStats(tb, fr, an, !!heightMeters(p?.height));
             // a pass: the ball says when contact was; read the body again at that moment
-            if ((skill === "pass" || skill === "set") && st.contact != null) { const again = analyze(fr, skill, { heightM: heightMeters(p?.height), view, net: +net, contactT: fr[st.contact].t }); if (again.ok) { Object.assign(an, again); st = ballStats(tb, fr, an, !!heightMeters(p?.height)); } }
+            if ((skill === "pass" || skill === "set") && st.contact != null) { const again = analyze(fr, skill, { heightM: heightMeters(p?.height), view, net: +net, contactT: fr[st.contact].t }); if (again.ok) { Object.assign(an, again, { tracker }); st = ballStats(tb, fr, an, !!heightMeters(p?.height)); } }
             an.ball = { track: tb, contact: st.contact, speed: st.speed, angle: st.angle, toss: st.toss };
             an.metrics.push(...st.metrics);
           } catch { an.metrics.push({ id: "ball-seen", label: "Ball", value: null, text: "—", target: "", status: "info", cue: "The ball finder couldn't load on this device, so only the body was measured.", group: "Ball" }); }
@@ -128,7 +142,8 @@ export function MotionPage() {
           {mode === "technique" && <>
             <div><div className="label">Skill</div><Seg value={skill} onChange={(v) => { setSkill(v); if (frames) setRes(analyze(frames, v, { heightM: heightMeters(p?.height), view, net: +net })); }} options={SKILLS} label="Skill" /></div>
             {(skill === "attack" || skill === "serve" || skill === "pass" || skill === "set") && <label className="row mo-ballon"><input type="checkbox" checked={ballOn} onChange={(e) => setBallOn(e.target.checked)} /> <span>Track the ball too <span className="small muted">({skill === "pass" ? "pass angle and speed off the platform" : skill === "set" ? "set angle, front or back, and speed" : `speed off the hand, launch angle${skill === "serve" ? ", toss" : ""}`})</span></span></label>}
-            <div><div className="label">Tracking</div><Seg value={quality} onChange={setQuality} options={[["full", "Fast"], ["heavy", "Most accurate"]]} label="Tracking" /></div>
+            <div><div className="label">Tracking</div><Seg value={tracking} onChange={setTracking} options={[["fast", "Fast"], ["accurate", "Accurate"], ["lab", "Lab grade"]]} label="Tracking" />
+              {tracking === "lab" && <p className="small muted mo-labnote">RTMPose, the open model research labs use for markerless motion capture, reads every joint and both feet (heel and toes). The first time downloads {LAB_MB} MB, then it's kept on this device. Slower than Fast; best on a laptop.</p>}</div>
             {skill === "block" && <div><div className="label">Net</div><Seg value={net} onChange={(v) => { setNet(v); if (frames) setRes(analyze(frames, skill, { heightM: heightMeters(p?.height), view, net: +v })); }} options={[["2.24", "Women's 2.24 m"], ["2.43", "Men's 2.43 m"]]} label="Net height" /></div>}
             <div><div className="label">Camera</div><Seg value={view} onChange={(v) => { setView(v); if (frames) setRes(analyze(frames, skill, { heightM: heightMeters(p?.height), view: v, net: +net })); }} options={[["auto", "Auto"], ["side", "Side"], ["front", "Front"]]} label="Camera" />{res?.ok && <span className="small muted mo-viewnote">{res.viewAuto ? `Read as a ${res.view} view.` : `Set to the ${res.view} view.`} {res.view === "side" ? "Film one from the front to check the knees." : "Film one from the side to check bend and timing."}</span>}</div>
           </>}
@@ -155,7 +170,7 @@ export function MotionPage() {
               : mode === "technique" && url && !frames && busy == null ? (x, y, at) => setTechTap([x, y, at]) : undefined} corners={corners} tapAt={mode === "move" ? tap : techTap ? [techTap[0], techTap[1]] : null} onDims={setDims} />
           {mode === "technique" && url && !frames && busy == null && <p className="small muted" style={{ margin: 0 }}>{techTap ? "Got her. Analyze when ready, or tap someone else." : "More than one player in view? Pause where she's easy to see and tap her."}{handed.current ? ` From the film: ${handed.current.label}.` : ""}</p>}
           {busy == null && !frames && !mframes && <button className="btn primary" onClick={run}>{mode === "technique" ? "Analyze the rep" : "Find the players"}</button>}
-          {busy != null && <div className="mo-busy" role="status"><div className="mo-bar"><i style={{ width: Math.round(busy * 100) + "%" }} /></div><span>{busyBall ? (busy === 0 ? "Loading the ball finder…" : `Following the ball… ${Math.round(busy * 100)}%`) : busy === 0 ? "Loading body tracking…" : `Finding the body, frame by frame… ${Math.round(busy * 100)}%`}</span><button className="btn sm ghost" onClick={() => { stopRef.current = true; }}>Stop</button></div>}
+          {busy != null && <div className="mo-busy" role="status"><div className="mo-bar"><i style={{ width: Math.round(busy * 100) + "%" }} /></div><span>{busyWhat === "labload" ? (busy === 0 ? "Loading lab-grade tracking…" : `Downloading the lab-grade model (once, ${LAB_MB} MB)… ${Math.round(busy * 100)}%`) : busyWhat === "lab" ? `Lab-grade tracking, frame by frame… ${Math.round(busy * 100)}%` : busyBall ? (busy === 0 ? "Loading the ball finder…" : `Following the ball… ${Math.round(busy * 100)}%`) : busy === 0 ? "Loading body tracking…" : `Finding the body, frame by frame… ${Math.round(busy * 100)}%`}</span><button className="btn sm ghost" onClick={() => { stopRef.current = true; }}>Stop</button></div>}
           {mode === "move" && mframes && corners.length > 0 && <button className="linkish small" onClick={() => { setCorners([]); setTap(null); setMv(null); setTrack(null); }}>Start the taps over</button>}
         </>}
         {err && <p className="banner warn" role="alert">{err}</p>}
@@ -637,6 +652,7 @@ function Results({ res, reach, prev, canSave, saved, onSave, name, fps, strip, f
       {res.cues.length > 0 && <div className="mo-fix"><h3>Fix first</h3><ol>{res.cues.map((c, i) => <li key={i}>{c}</li>)}</ol></div>}
       {res.cues.length === 0 && <div className="mo-fix"><h3>Clean rep</h3><p className="small">Everything measured is in range. Save it as a reference to compare later reps against.</p></div>}
     </div>
+    {res.tracker && <p className="small muted mo-tracker">Tracked with {res.tracker.name}{res.tracker.conf != null ? `, ${Math.round(Math.min(1, res.tracker.conf) * 100)}% average joint confidence` : ""}.{res.tracker.note ? " " + res.tracker.note : ""}</p>}
     {res.quality != null && <p className={"mo-quality " + (res.quality >= 0.9 ? "good" : res.quality >= 0.7 ? "ok" : "work")}><b>Tracking: {Math.round(res.quality * 100)}% of frames clear.</b> {res.quality >= 0.9 ? "Every joint was seen clearly through the rep." : res.quality >= 0.7 ? "A few frames were filled in; the numbers are close." : "Parts of her body were hidden or blurry for much of the rep, so some numbers may be off. Film from the side with her whole body in frame, in good light, in slow motion if you can."}</p>}
     {res.style && <div className="mo-style"><span className="small muted">Arm swing</span><b>{res.style.name}</b><p className="small">{res.style.note} Textbooks teach bow and arrow; a study of Olympic hitters found most actually swing circular or snap. Any of them can work: what matters is a high, fast, in-front contact.</p></div>}
     {ballMs.length > 0 && <BallCard res={res} ms={ballMs} />}

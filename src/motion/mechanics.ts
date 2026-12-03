@@ -27,6 +27,8 @@ export interface Analysis {
   /** where the floor is (pixels) and, frame by frame: knee and hitting-elbow angles (°), hip and hand heights (m) */
   /** share of frames (from the plant to the landing, or the whole rep) where every joint that matters was clearly seen */
   quality?: number;
+  /** which tracker read the body: MediaPipe alone, or RTMPose on top (lab grade), with RTMPose's mean confidence */
+  tracker?: { name: string; conf?: number; note?: string };
   ground?: number; /** the net height used (blocking) */ net?: number; series?: { t: number[]; knee: (number | null)[]; elbow: (number | null)[]; hip: (number | null)[]; hand: (number | null)[]; com?: (number | null)[] };
   /** the body's center of mass in image pixels, frame by frame (de Leva's segment model) */
   com?: (Pt | null)[];
@@ -205,7 +207,9 @@ export function analyze(raw: PoseFrame[], skill: Skill, opt: { /** net height in
   const wristY = (i: number, s: "L" | "R") => { const p = at(i, s === "L" ? L.lWr : L.rWr); return ok(p) ? p[1] : NaN; };
   const span = takeoff != null ? range(takeoff, landing!) : range(0, n - 1);
   const minL = Math.min(...span.map((i) => wristY(i, "L")).filter(Number.isFinite)), minR = Math.min(...span.map((i) => wristY(i, "R")).filter(Number.isFinite));
-  const hand: "L" | "R" = minL < minR ? "L" : "R";
+  // on a serve the toss arm reaches about as high as the hitting arm; then the hitting hand is the one that swings fastest
+  const wrSpeed = (j: number) => Math.max(0, ...span.map((i) => { const a = at(Math.max(0, i - 1), j), b = at(Math.min(n - 1, i + 1), j); return ok(a) && ok(b) ? Math.hypot(b[0] - a[0], b[1] - a[1]) : NaN; }).filter(Number.isFinite));
+  const hand: "L" | "R" = skill === "serve" && Math.abs(minL - minR) < 0.06 * bodyPx ? (wrSpeed(L.lWr) > wrSpeed(L.rWr) ? "L" : "R") : minL < minR ? "L" : "R";
   const S = hand === "L" ? { sh: L.lSh, el: L.lEl, wr: L.lWr, ix: L.lIx, osh: L.rSh, owr: L.rWr } : { sh: L.rSh, el: L.rEl, wr: L.rWr, ix: L.rIx, osh: L.lSh, owr: L.lWr };
 
   // travel direction (approach) from hip movement over the clip
@@ -596,15 +600,22 @@ export function analyze(raw: PoseFrame[], skill: Skill, opt: { /** net height in
         const NET = opt.net ?? 2.24, tk = takeoff, pl = plant ?? tk;
         const cxAt = (i: number) => COM[i]?.[0] ?? hip(i)?.[0] ?? null;
         const vxAt = (i: number) => { const a = cxAt(Math.max(0, i - 1)), b = cxAt(Math.min(n - 1, i + 1)); return a != null && b != null ? ((b - a) * scale) / (T[Math.min(n - 1, i + 1)] - T[Math.max(0, i - 1)]) : 0; };
-        // the move ends as she plants (the body has stopped by the load), so look back for it, then back to its start
-        let st = pl; while (st > 1 && Math.abs(vxAt(st)) <= 0.25 && pl - st < secs(0.6)) st--;
-        if (Math.abs(vxAt(st)) <= 0.25) st = pl; else while (st > 1 && Math.abs(vxAt(st - 1)) > 0.25) st--;
-        const c0 = cxAt(st), c1 = cxAt(pl), lat = c0 != null && c1 != null ? Math.abs(c1 - c0) * scale : 0;
+        // the move: of the stretches where she travels along the net before takeoff, the one that covers the most ground
+        // (the plant's exact frame is a poor anchor from the front, where the knee bend barely shows)
+        let st = pl, mvEnd = pl, best = 0;
+        for (let i = Math.max(1, tk - secs(1.6)); i <= tk; ) {
+          if (Math.abs(vxAt(i)) <= 0.25) { i++; continue; }
+          let e = i; while (e < tk && Math.abs(vxAt(e + 1)) > 0.25) e++;
+          const a = cxAt(i), b = cxAt(e), d = a != null && b != null ? Math.abs(b - a) * scale : 0;
+          if (d > best) { best = d; st = i; mvEnd = e; }
+          i = e + 1;
+        }
+        const lat = best;
         if (lat > 0.4) {
-          const top = Math.max(...range(st, pl).map((i) => Math.abs(vxAt(i))));
+          const top = Math.max(...range(st, mvEnd).map((i) => Math.abs(vxAt(i))));
           metrics.push({ ...metric("block-move", "Move along the net", lat, `${lat.toFixed(1)} m in ${(T[tk] - T[st]).toFixed(2)} s, top speed ${top.toFixed(1)} m/s`, "Quick, then square and up", "info", "From her first move to leaving the floor. Studies of blocking measure exactly this: how far, how fast, and how soon she's in the air."), group: "Footwork" });
           // a crossover: the trailing foot passes the lead foot (seen from the front, the ankles swap sides)
-          let flips = 0, prev = 0; for (const i of range(st, pl)) { const a = at(i, L.lAn), b = at(i, L.rAn); if (!ok(a) || !ok(b)) continue; const sg = Math.sign(a[0] - b[0]); if (prev && sg && sg !== prev) flips++; if (sg) prev = sg; }
+          let flips = 0, prev = 0; for (const i of range(st, mvEnd)) { const a = at(i, L.lAn), b = at(i, L.rAn); if (!ok(a) || !ok(b)) continue; const sg = Math.sign(a[0] - b[0]); if (prev && sg && sg !== prev) flips++; if (sg) prev = sg; }
           metrics.push({ ...metric("footwork", "Footwork", flips, flips ? "Crossover" : "Slide step", lat > 1.8 ? "Crossover for long moves" : "Slide or crossover", "info", flips ? "A crossover: the trailing foot crosses in front. It covers ground faster on long moves; make sure the hips and shoulders turn back square before the jump." : "A slide (step-close). Good for short moves; on a move of more than a couple of meters, a crossover gets there sooner."), group: "Footwork" });
         }
         // the fingertips above the floor: over the net at the top, and how soon
