@@ -330,3 +330,21 @@ export function synthSet(opt: { fps?: number; back?: boolean; armsOnly?: boolean
   }
   return out;
 }
+
+/** A hitting line: the same hitter taking several swings in one clip, standing between them (and walking back to
+ * the start, which is a cut here). Each rep: [flaws, flight time]. */
+export const LINE_REPS: [Flaw[], number][] = [[["no-arms-back", "low-elbow", "no-snap"], 0.55], [["low-elbow"], 0.6], [[], 0.64], [["no-snap"], 0.6]];
+export function synthLine(opt: { fps?: number; gap?: number } = {}): PoseFrame[] {
+  const fps = opt.fps || 30, gap = opt.gap ?? 2, out: PoseFrame[] = [];
+  let t0 = 0;
+  for (const [flaw, flight] of LINE_REPS) {
+    const fr = synthAttack({ fps, flight, flaw });
+    // standing still before the rep
+    for (let i = 0; i < Math.round(gap * fps); i++) out.push({ t: t0 + i / fps, k: fr[0].k.map((p) => (p ? [p[0], p[1], p[2]] as Pt : null)) });
+    t0 += Math.round(gap * fps) / fps;
+    for (const f of fr) out.push({ ...f, t: t0 + f.t });
+    t0 += fr[fr.length - 1].t + 1 / fps;
+  }
+  for (let i = 0; i < Math.round(gap * fps); i++) out.push({ t: t0 + i / fps, k: out[out.length - 1].k });
+  return out;
+}

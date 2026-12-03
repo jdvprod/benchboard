@@ -2073,6 +2073,20 @@ const scenarios = {
       await p.locator(".mo-team").getByRole("button", { name: /^RSI/ }).click();
       ok("motion: the team board sorts by a column", (await p.locator(".mo-team th[aria-sort='descending']").innerText()).startsWith("RSI"));
       const cx = await contrast(p); ok("motion: team board has enough contrast", !cx.length, cx.slice(0, 3).join(" | ")); }
+    { // a hitting line in one clip: find every rep, analyze them all, the best one marked and what comes and goes
+      await go(p, "motion"); await p.waitForTimeout(300); await p.getByRole("button", { name: "Technique", exact: true }).click();
+      await p.getByRole("group", { name: "Skill", exact: true }).getByRole("button", { name: "Attack", exact: true }).click();
+      await p.getByRole("button", { name: "Sample hitting line, 4 swings" }).click(); await p.getByRole("button", { name: "Find the reps" }).click();
+      await p.locator(".mo-reps-list").waitFor({ timeout: 30000 }).catch(() => {});
+      ok("motion: finds every rep in a long clip", (await p.locator(".mo-reps-list button").count()) === 4);
+      await p.getByRole("button", { name: "Analyze all 4" }).click(); await p.locator(".mo-session").waitFor({ timeout: 90000 }).catch(() => {});
+      const ss = await p.locator(".mo-session").innerText().catch(() => "");
+      const rows = await p.locator(".mo-session-table tbody tr").allInnerTexts().catch(() => []);
+      ok("motion: a session, each rep graded for its own flaws, the clean one best", rows.length === 4 && /Best\s*100/.test(rows[2]) && /Wrist snap/.test(rows[3]) && /elbow high/.test(rows[1]) && /Comes and goes/.test(ss), rows.join(" | "));
+      await p.locator(".mo-session-table tbody tr").first().click();
+      ok("motion: tapping a rep in the session shows it", /91|9\d/.test(await p.locator(".mo-score, .mo-results").first().innerText().catch(() => "")) && (await p.locator(".mo-session-table tr.on").count()) === 1);
+      await p.getByRole("button", { name: /Save all 4/ }).click().catch(() => {});
+    }
     { // before and after: the sample hitter after practice, laid over her saved rep from earlier
       await go(p, "motion"); await p.waitForTimeout(300); await p.getByRole("button", { name: "Technique", exact: true }).click();
       await p.getByLabel("Player").selectOption({ label: "#7 Maya" }); await p.getByRole("group", { name: "Skill", exact: true }).getByRole("button", { name: "Attack", exact: true }).click();

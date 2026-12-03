@@ -16,12 +16,64 @@ import { drillsFor } from "../../motion/drills";
 import { fakeNet, LAB_MB, refineLab } from "../../motion/lab";
 import { metricDiff, overlayer, packRep, type RepPose } from "../../motion/compare";
 import { getRep, keepRep, keptIds } from "../../motion/repstore";
+import { findReps, spread, type RepSpan } from "../../motion/reps";
 import { connectPolar, connectPuck, connectWit } from "../../motion/ble";
 import { TeamBoard } from "./TeamBoard";
 import { TeamSensors } from "./TeamSensors";
 import { Card, Kpi, Seg } from "../../ui/kit";
 
 type Mode = "technique" | "move" | "sensor" | "team";
+type Strip = { id: string; label: string; t: number; img: string }[];
+/** One rep of a session (a long clip with several reps), analyzed. */
+interface SessionRep { n: number; span: RepSpan; fr: PoseFrame[]; an: Analysis; strip: Strip }
+/** The best rep: the highest mechanics score, then the highest jump. */
+const bestRep = (rs: SessionRep[]) => rs.reduce<SessionRep | null>((b, r) => (!b || (r.an.score ?? -1) > (b.an.score ?? -1) || ((r.an.score ?? -1) === (b.an.score ?? -1) && (r.an.jump ?? 0) > (b.an.jump ?? 0)) ? r : b), null);
+const clock = (t: number) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, "0")}`;
+
+/** The reps in a long clip: find them, then pick one (it becomes the part analyzed) or analyze every one. */
+function RepFinder({ reps, scan, batch, trim, onFind, onPick, onAll, onStop }: { reps: RepSpan[] | null; scan: number | null; batch: [number, number] | null; trim: [number, number] | null; onFind: () => void; onPick: (r: RepSpan) => void; onAll: () => void; onStop: () => void }) {
+  if (scan != null) return <div className="mo-busy" role="status"><div className="mo-bar"><i style={{ width: Math.round(scan * 100) + "%" }} /></div><span>Looking through the clip for reps… {Math.round(scan * 100)}%</span><button className="btn sm ghost" onClick={onStop}>Stop</button></div>;
+  if (batch) return <p className="mo-reps-batch" role="status">Analyzing rep {batch[0]} of {batch[1]}…</p>;
+  if (!reps) return <div className="mo-reps"><button className="btn" onClick={onFind}>Find the reps</button><span className="small muted">A hitting line or a serving drill in one clip? It finds every jump and swing.</span></div>;
+  if (!reps.length) return <div className="mo-reps"><button className="btn ghost sm" onClick={onFind}>Look again</button></div>;
+  return <div className="mo-reps">
+    <div className="mo-reps-list" role="group" aria-label="Reps found">{reps.map((r, i) => { const on = !!trim && Math.abs(trim[0] - r.start) < 0.01 && Math.abs(trim[1] - r.end) < 0.01;
+      return <button key={i} className="btn sm ghost" aria-pressed={on} onClick={() => onPick(r)} title={`${r.start.toFixed(1)}–${r.end.toFixed(1)} s`}>Rep {i + 1} <span className="muted">{clock(r.at)}{r.kind === "jump" ? "" : ", standing"}</span></button>; })}</div>
+    <div className="row"><button className="btn primary" onClick={onAll}>Analyze all {reps.length}</button><span className="small muted">{reps.length} {reps.length === 1 ? "rep" : "reps"} found. Pick one to analyze just that one, or analyze them all and compare.</span></div>
+  </div>;
+}
+
+/** A session: every rep in the clip side by side, the best one marked, and which parts of her technique hold steady
+ * from rep to rep and which wander. Tap a rep to see it. */
+function Session({ reps, cur, onShow, onSaveAll, saved, name, onClose }: { reps: SessionRep[]; cur: Analysis | null; onShow: (r: SessionRep) => void; onSaveAll?: () => void; saved: boolean; name: string; onClose: () => void }) {
+  const best = bestRep(reps), jumps = reps.map((r) => r.an.jump).filter((j): j is number => j != null), scores = reps.map((r) => r.an.score).filter((x): x is number => x != null);
+  const avg = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / xs.length;
+  // steadiness, check by check: the spread across reps against the check's own size; grades that change rep to rep
+  const ids = [...new Set(reps.flatMap((r) => r.an.metrics.filter((m) => m.value != null && m.status !== "info").map((m) => m.id)))];
+  const rows = ids.flatMap((id) => {
+    const ms = reps.map((r) => r.an.metrics.find((m) => m.id === id)).filter((m): m is Metric => !!m && m.value != null); if (ms.length < 2) return [];
+    const sp = spread(ms.map((m) => m.value!)); if (!sp) return [];
+    const lo = ms.reduce((a, m) => (m.value! < a.value! ? m : a)), hi = ms.reduce((a, m) => (m.value! > a.value! ? m : a));
+    const grades = new Set(ms.map((m) => m.status)), good = ms.filter((m) => m.status === "good").length;
+    return [{ id, label: ms[0].label, cv: sp.sd / Math.max(1e-6, Math.abs(sp.mean)), lo: lo.text, hi: hi.text, mixed: grades.size > 1, good, n: ms.length }];
+  });
+  const wander = rows.filter((r) => r.mixed).sort((a, b) => b.cv - a.cv).slice(0, 3), steady = rows.filter((r) => !r.mixed && r.good === r.n).sort((a, b) => a.cv - b.cv).slice(0, 3);
+  const always = rows.filter((r) => !r.mixed && r.good === 0).slice(0, 3);
+  const work = (a: Analysis) => a.metrics.filter((m) => m.status === "work").map((m) => m.label);
+  return <section className="mo-session" aria-label="Session">
+    <div className="mo-session-hd"><h3>Session: {reps.length} reps</h3><button className="linkish small" onClick={onClose}>Back to the reps</button></div>
+    <p className="mo-session-sum">{scores.length > 0 && <span>Mechanics <b>{Math.round(avg(scores))}</b> average, best <b>{Math.max(...scores)}</b></span>}{jumps.length > 0 && <span>Jump <b>{inches(avg(jumps))} in</b> average, best <b>{inches(Math.max(...jumps))} in</b></span>}</p>
+    <table className="mo-session-table"><thead><tr><th>Rep</th><th>Score</th>{jumps.length > 0 && <th>Jump</th>}<th>To work on</th></tr></thead>
+      <tbody>{reps.map((r) => { const w = work(r.an); return <tr key={r.n} className={(r === best ? "best " : "") + (cur === r.an ? "on" : "")} onClick={() => onShow(r)} tabIndex={0} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onShow(r); } }} aria-label={`Show rep ${r.n}`}>
+        <td>{r.n}{r === best && <span className="mo-best">Best</span>}</td><td className="num">{r.an.score ?? "—"}</td>{jumps.length > 0 && <td className="num">{r.an.jump != null ? `${inches(r.an.jump)} in` : "—"}</td>}<td>{w.length ? w.slice(0, 2).join(", ") + (w.length > 2 ? ` +${w.length - 2}` : "") : "Nothing"}</td></tr>; })}</tbody></table>
+    {(wander.length > 0 || steady.length > 0 || always.length > 0) && <div className="mo-session-grid">
+      {wander.length > 0 && <div><h4>Comes and goes</h4><ul>{wander.map((r) => <li key={r.id}><b>{r.label}</b> <span className="muted">{/\d/.test(r.lo + r.hi) ? `${r.lo} to ${r.hi}, good` : "Good"} on {r.good} of {r.n}</span></li>)}</ul><p className="small muted">She can do these; the work is doing them every time.</p></div>}
+      {always.length > 0 && <div><h4>Every rep</h4><ul>{always.map((r) => <li key={r.id}><b>{r.label}</b> <span className="muted">{r.lo === r.hi ? r.lo : `${r.lo} to ${r.hi}`}</span></li>)}</ul><p className="small muted">A habit, not a bad rep: the first thing to fix.</p></div>}
+      {steady.length > 0 && <div><h4>Locked in</h4><ul>{steady.map((r) => <li key={r.id}><b>{r.label}</b> <span className="muted">{r.lo === r.hi ? r.lo : `${r.lo} to ${r.hi}`}</span></li>)}</ul></div>}
+    </div>}
+    {onSaveAll && <div className="row"><button className="btn" disabled={saved} onClick={onSaveAll}>{saved ? `Saved to ${name || "her"} history` : `Save all ${reps.length} to ${name ? name + "'s" : "her"} history`}</button></div>}
+  </section>;
+}
 const TIPS: Record<Skill | "move", string> = {
   attack: "From the side, level with the hitter, about 6 m away. Whole body in frame from the approach to the landing, with room above her reach so the ball stays in the picture.",
   serve: "From the side of the server, whole body in frame, from the toss to the follow-through. Leave room above and in front so the toss and the first meter of the ball's flight are in the picture.",
@@ -48,27 +100,27 @@ export function MotionPage() {
   const vid = useRef<HTMLVideoElement>(null), stopRef = useRef(false);
   const ps = activePlayers(), p = player(who);
 
-  const reset = () => { setTechTap(null); setTrim(null); setSrcFps(null); setStrip([]); setFrames(null); setMframes(null); setRes(null); setMv(null); setTrack(null); setErr(""); setCorners([]); setTap(null); setSaved(false); setSavedId(""); };
+  const reset = () => { setTechTap(null); setTrim(null); setSrcFps(null); setStrip([]); setFrames(null); setMframes(null); setRes(null); setMv(null); setTrack(null); setErr(""); setCorners([]); setTap(null); setSaved(false); setSavedId(""); setReps(null); setSession(null); };
   const drop = (u: string | null) => { if (u && ownUrl.current) URL.revokeObjectURL(u); ownUrl.current = false; };
   useEffect(() => () => drop(url), [url]);
   const pick = (e: ChangeEvent<HTMLInputElement>) => { const f = e.target.files?.[0]; e.target.value = ""; if (!f) return; drop(url); reset(); setDemo(false); const u = URL.createObjectURL(f); ownUrl.current = true; setUrl(u); };
   const [demoKind, setDemoKind] = useState("attack");
-  const FRONT = ["front", "tuck", "drop", "hopL", "hopR", "block"], OWN = [...FRONT, "serve", "model"];
-  const tryDemo = (kind = "attack") => { drop(url); setUrl(null); reset(); setDemo(true); setDemoKind(kind); setDims(kind === "block" ? [2400, 1100] : FRONT.includes(kind) ? [1600, 1100] : mode === "move" ? [3200, 1100] : [3200, 1260]); if (mode === "technique") setSkill(kind === "front" || kind === "block" ? "block" : kind === "serve" ? "serve" : kind === "tuck" || kind === "drop" || kind.startsWith("hop") ? "jump" : kind === "model" ? "attack" : skill === "pass" || skill === "set" ? skill : "attack"); };
+  const FRONT = ["front", "tuck", "drop", "hopL", "hopR", "block"], OWN = [...FRONT, "serve", "model", "line"];
+  const tryDemo = (kind = "attack") => { drop(url); setUrl(null); reset(); setDemo(true); setDemoKind(kind); setDims(kind === "block" ? [2400, 1100] : FRONT.includes(kind) ? [1600, 1100] : mode === "move" ? [3200, 1100] : [3200, 1260]); if (mode === "technique") setSkill(kind === "front" || kind === "block" ? "block" : kind === "serve" ? "serve" : kind === "tuck" || kind === "drop" || kind.startsWith("hop") ? "jump" : kind === "model" || kind === "line" ? "attack" : skill === "pass" || skill === "set" ? skill : "attack"); };
 
   // tracking: MediaPipe alone (fast, or its heavier model), or lab grade: MediaPipe finds her, RTMPose reads the joints
   const [tracking, setTracking] = useState<"fast" | "accurate" | "lab">("lab"), [busyWhat, setBusyWhat] = useState<"" | "labload" | "lab">("");
   const quality: Quality = tracking === "fast" ? "full" : "heavy";
   const [ballOn, setBallOn] = useState(true), [busyBall, setBusyBall] = useState(false), [net, setNet] = useState("2.24");
   const source = async (num: number): Promise<PoseSource> => (demo ? testSource(mode === "move" ? "move" : OWN.includes(demoKind) ? demoKind : skill === "pass" ? "pass" : skill === "set" ? "set" : "attack", num) : videoSource(vid.current!, num, quality));
-  const run = async () => {
-    setErr(""); setBusy(0); stopRef.current = false;
+  const run = async (range?: [number, number]): Promise<{ fr: PoseFrame[]; an: Analysis; strip: Strip } | null> => {
+    setErr(""); setBusy(0); stopRef.current = false; let out: { fr: PoseFrame[]; an: Analysis; strip: Strip } | null = null;
     try {
       const src = await source(mode === "move" || techTap ? 4 : 1); setDims([src.w, src.h]);
-      const a = trim ? trim[0] : 0, b = trim ? trim[1] : src.duration, span = b - a;
+      const rg = range || trim, a = rg ? rg[0] : 0, b = rg ? rg[1] : src.duration, span = b - a;
       // technique: every frame the camera recorded (slow motion included), within a sensible frame budget
       const fps = mode === "move" ? 15 : Math.max(15, Math.min(src.fps || 30, 240, Math.floor(1500 / Math.max(0.5, span))));
-      if (mode === "technique" && span > 20) { setErr("That clip is long. Play it to just before the rep and tap Rep starts here, then to just after the landing and tap Rep ends here."); setBusy(null); return; }
+      if (mode === "technique" && span > 20) { setErr("That clip is long. Tap Find the reps, or play it to just before the rep and tap Rep starts here, then to just after the landing and tap Rep ends here."); setBusy(null); return null; }
       const raw = await readPoses(src, { fps, start: a, end: b, focus: mode === "technique" && techTap ? techTap : undefined, onProgress: (f) => setBusy(f), stop: () => stopRef.current });
       if (mode === "technique") {
         // several people in view: follow the one that was tapped, from the moment she was tapped
@@ -103,12 +155,45 @@ export function MotionPage() {
           } catch { an.metrics.push({ id: "ball-seen", label: "Ball", value: null, text: "—", target: "", status: "info", cue: "The ball finder couldn't load on this device, so only the body was measured.", group: "Ball" }); }
         }
         setBusyBall(false); setFrames(fr); setRes(an);
-        if (an.ok) setStrip(await phaseStrip(fr, an, demo ? null : vid.current, [src.w, src.h]));
+        const st = an.ok ? await phaseStrip(fr, an, demo ? null : vid.current, [src.w, src.h]) : [];
+        setStrip(st); out = { fr, an, strip: st };
       } else setMframes(raw);
     } catch (e: any) {
       setErr("Couldn't load the body tracking on this device" + (e?.message ? ` (${String(e.message).slice(0, 80)})` : "") + ". Try Chrome or Safari, on Wi-Fi the first time.");
     }
     setBusy(null); setBusyBall(false);
+    return out;
+  };
+  // a long clip (a hitting line, a serving drill): a quick pass finds every rep, then each can be analyzed, or all of them
+  const [reps, setReps] = useState<RepSpan[] | null>(null), [session, setSession] = useState<SessionRep[] | null>(null), [batch, setBatch] = useState<[number, number] | null>(null), [scan, setScan] = useState<number | null>(null);
+  const findTheReps = async () => {
+    setErr(""); setReps(null); setSession(null); setScan(0); stopRef.current = false;
+    try {
+      const src = demo ? await testSource(demoKind, 1) : await videoSource(vid.current!, 1, "full");
+      const raw = await readPoses(src, { fps: 10, onProgress: (f) => setScan(f), stop: () => stopRef.current });
+      const found = findReps(raw.map((r) => ({ t: r.t, k: r.poses[0] || [] })));
+      setReps(found); if (!found.length) setErr("No reps found: no jumps and no hand over the head. Mark the rep by hand, or try a clip where she's in full view.");
+    } catch (e: any) { setErr("Couldn't scan the clip on this device" + (e?.message ? ` (${String(e.message).slice(0, 80)})` : "") + "."); }
+    setScan(null);
+  };
+  const pickRep = (r: RepSpan) => { setFrames(null); setRes(null); setStrip([]); setSaved(false); setSavedId(""); setTrim([r.start, r.end]); if (vid.current) vid.current.currentTime = r.at; };
+  const showRep = (r: SessionRep) => { setFrames(r.fr); setRes(r.an); setStrip(r.strip); setTrim([r.span.start, r.span.end]); setSaved(false); setSavedId(""); };
+  const analyzeAll = async () => {
+    if (!reps?.length) return; const out: SessionRep[] = [];
+    for (let i = 0; i < reps.length; i++) {
+      setBatch([i + 1, reps.length]); setTrim([reps[i].start, reps[i].end]);
+      const r = await run([reps[i].start, reps[i].end]); if (stopRef.current) break;
+      if (r?.an.ok) out.push({ n: i + 1, span: reps[i], ...r });
+    }
+    setBatch(null); setSession(out);
+    const best = bestRep(out); if (best) showRep(best);
+  };
+  const saveAll = () => {
+    if (!p || !session) return;
+    const add = session.map((r) => ({ rep: { id: uid("mo"), at: todayISO(), skill, ...(r.an.test ? { test: testKey(r.an) } : {}), score: r.an.score, jump: r.an.jump, m: Object.fromEntries(r.an.metrics.map((m) => [m.id, m.value])) } as MotionRep, r }));
+    patch("players", p.id, { motion: [...add.map((x) => x.rep), ...(p.motion || [])].slice(0, 60) });
+    for (const { rep: m, r } of add) void keepRep(packRep(m.id, m.at, r.fr, r.an));
+    setSaved(true);
   };
   // movement: once the corners and the player are tapped, follow her and add it up
   useEffect(() => {
@@ -157,6 +242,7 @@ export function MotionPage() {
             <label className="btn primary mo-file">Choose or film a video<input type="file" accept="video/*" onChange={pick} aria-label="Choose or film a video" /></label>
             <button className="btn" onClick={() => tryDemo()}>Try a sample rep</button>
             {mode === "technique" && skill === "attack" && <button className="btn ghost" onClick={() => tryDemo("model")} title="The sample hitter after fixing her arm swing: save the first sample, then try this one to see before and after">Sample spike, after practice</button>}
+            {mode === "technique" && skill === "attack" && <button className="btn ghost" onClick={() => tryDemo("line")}>Sample hitting line, 4 swings</button>}
             {mode === "technique" && <button className="btn ghost" onClick={() => tryDemo("front")}>Sample landing, from the front</button>}
             {mode === "technique" && <button className="btn ghost" onClick={() => tryDemo("tuck")}>Sample tuck jumps</button>}
             {mode === "technique" && <button className="btn ghost" onClick={() => tryDemo("drop")}>Sample drop jump</button>}
@@ -175,7 +261,9 @@ export function MotionPage() {
             onTap={mode === "move" && mframes && (corners.length < 4 || !tap) ? (x, y, at) => { if (corners.length < 4) setCorners([...corners, [x, y]]); else { setTapT(at); setTap([x, y]); } }
               : mode === "technique" && url && !frames && busy == null ? (x, y, at) => setTechTap([x, y, at]) : undefined} corners={corners} tapAt={mode === "move" ? tap : techTap ? [techTap[0], techTap[1]] : null} onDims={setDims} />
           {mode === "technique" && url && !frames && busy == null && <p className="small muted" style={{ margin: 0 }}>{techTap ? "Got her. Analyze when ready, or tap someone else." : "More than one player in view? Pause where she's easy to see and tap her."}{handed.current ? ` From the film: ${handed.current.label}.` : ""}</p>}
-          {busy == null && !frames && !mframes && <button className="btn primary" onClick={run}>{mode === "technique" ? "Analyze the rep" : "Find the players"}</button>}
+          {mode === "technique" && (url || demoKind === "line") && !session && (busy == null || batch) && <RepFinder reps={reps} scan={scan} batch={batch} trim={trim} onFind={findTheReps} onPick={pickRep} onAll={analyzeAll} onStop={() => { stopRef.current = true; }} />}
+          {session && session.length > 0 && <Session reps={session} cur={res} onShow={showRep} onSaveAll={p ? saveAll : undefined} saved={saved} name={p?.first || ""} onClose={() => setSession(null)} />}
+          {busy == null && !frames && !mframes && <button className="btn primary" onClick={() => run()}>{mode === "technique" ? "Analyze the rep" : "Find the players"}</button>}
           {busy != null && <div className="mo-busy" role="status"><div className="mo-bar"><i style={{ width: Math.round(busy * 100) + "%" }} /></div><span>{busyWhat === "labload" ? (busy === 0 ? "Loading lab-grade tracking…" : `Downloading the lab-grade model (once, ${LAB_MB} MB)… ${Math.round(busy * 100)}%`) : busyWhat === "lab" ? `Lab-grade tracking, frame by frame… ${Math.round(busy * 100)}%` : busyBall ? (busy === 0 ? "Loading the ball finder…" : `Following the ball… ${Math.round(busy * 100)}%`) : busy === 0 ? "Loading body tracking…" : `Finding the body, frame by frame… ${Math.round(busy * 100)}%`}</span><button className="btn sm ghost" onClick={() => { stopRef.current = true; }}>Stop</button></div>}
           {mode === "move" && mframes && corners.length > 0 && <button className="linkish small" onClick={() => { setCorners([]); setTap(null); setMv(null); setTrack(null); }}>Start the taps over</button>}
         </>}
