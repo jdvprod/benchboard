@@ -258,6 +258,8 @@ const scenarios = {
     ok("home shows last match W 3–0", /W\s*3–0\s*vs Rival Prep/.test(await p.locator(".hm-score").innerText()), await p.locator(".hm-score").innerText().catch(() => ""));
     // stats for the match
     await go(p, "stats"); await p.getByRole("button", { name: "One match", exact: true }).click(); await p.waitForTimeout(150);
+    { const wc = p.locator(".card", { hasText: "Win chance" }).first(); const t = await wc.innerText().catch(() => "");
+      ok("one match: win chance rally by rally, with the biggest swings", (await wc.locator("svg").count()) >= 1 && /to win the match|came back from|never below/.test(t), t.slice(0, 120)); }
     await p.getByRole("button", { name: "Players", exact: true }).click();
     const bea = (await p.locator("tr", { hasText: "Bea" }).first().innerText()).split(/\s+/);
     ok("Bea's tool is on her line", bea.includes("1"), bea.join(" "));
@@ -1856,11 +1858,11 @@ const scenarios = {
     const total = +(await C.locator(".ac-count").innerText()).match(/\d+/)[0];
     ok("drills: the library has well over a hundred drills", total >= 110, String(total));
     ok("drills: every level is there", (await C.locator(".ac-lvlsec").count()) === 3);
-    await C.getByRole("group", { name: "Skill" }).getByRole("button", { name: "Blocking" }).click();
+    await C.getByRole("group", { name: "Skill", exact: true }).getByRole("button", { name: "Blocking" }).click();
     await C.getByRole("group", { name: "Level" }).getByRole("button", { name: "Beginner" }).click(); await C.waitForTimeout(200);
     const names = await C.locator(".ac-drill-name b").allInnerTexts();
     ok("drills: filters by skill and level", names.length >= 2 && names.includes("Block footwork") && !names.includes("Swing blocking"), names.join(", "));
-    await C.getByLabel("Search drills").fill("seam"); await C.getByRole("group", { name: "Skill" }).getByRole("button", { name: "All skills" }).click(); await C.getByRole("group", { name: "Level" }).getByRole("button", { name: "All levels" }).click(); await C.waitForTimeout(200);
+    await C.getByLabel("Search drills").fill("seam"); await C.getByRole("group", { name: "Skill", exact: true }).getByRole("button", { name: "All skills" }).click(); await C.getByRole("group", { name: "Level" }).getByRole("button", { name: "All levels" }).click(); await C.waitForTimeout(200);
     ok("drills: search finds drills by what's in them", (await C.locator(".ac-drill").count()) >= 2);
     await C.getByLabel("Search drills").fill("");
     // send a drill to the players
@@ -2071,6 +2073,18 @@ const scenarios = {
       await p.locator(".mo-team").getByRole("button", { name: /^RSI/ }).click();
       ok("motion: the team board sorts by a column", (await p.locator(".mo-team th[aria-sort='descending']").innerText()).startsWith("RSI"));
       const cx = await contrast(p); ok("motion: team board has enough contrast", !cx.length, cx.slice(0, 3).join(" | ")); }
+    { // before and after: the sample hitter after practice, laid over her saved rep from earlier
+      await go(p, "motion"); await p.waitForTimeout(300); await p.getByRole("button", { name: "Technique", exact: true }).click();
+      await p.getByLabel("Player").selectOption({ label: "#7 Maya" }); await p.getByRole("group", { name: "Skill", exact: true }).getByRole("button", { name: "Attack", exact: true }).click();
+      await p.getByRole("button", { name: "Sample spike, after practice" }).click(); await p.getByRole("button", { name: "Analyze the rep" }).click();
+      await p.locator(".mo-results").waitFor({ timeout: 20000 }); await p.locator(".mo-ba canvas").waitFor({ timeout: 8000 }).catch(() => {});
+      const ba = await p.locator(".mo-ba").innerText().catch(() => "");
+      ok("motion: before and after, today's rep over her saved one", (await p.locator(".mo-ba canvas").count()) === 1 && /Lined up on contact/.test(ba), ba.slice(0, 120));
+      ok("motion: before and after names what got better", (await p.locator(".mo-ba-table tr.better").count()) >= 3 && /Wrist snap over the ball/.test(await p.locator(".mo-ba-table").innerText()));
+      await p.getByRole("button", { name: "Side by side" }).click();
+      ok("motion: before and after side by side", (await p.getByRole("button", { name: "Side by side" }).getAttribute("aria-pressed")) === "true");
+      const cx = await contrast(p); ok("motion: before and after has enough contrast", !cx.length, cx.slice(0, 3).join(" | "));
+    }
     await go(p, "practice"); await p.waitForTimeout(500);
     { const wl = p.locator(".card", { hasText: "Workload this week" }); await wl.getByRole("button", { name: "Show every player" }).click().catch(() => {}); await p.waitForTimeout(200);
       const cell = await wl.locator("tr", { hasText: "Maya" }).locator("td").nth(3).innerText().catch(() => "");
@@ -2872,6 +2886,8 @@ Match 4  11:00 AM  Legacy 16 Red (SC)  vs  SCVC 16 Black (SC)  W: Mavericks 16-1
     const before = await P.locator(".lv-espn tbody tr.pt").count();
     await P.getByRole("button", { name: "10×" }).click(); await P.waitForTimeout(4000);
     ok("the demo plays itself", (await P.locator(".lv-espn tbody tr.pt").count()) > before);
+    { const wc = P.locator(".lv-card", { hasText: "Win chance" }); const t = await wc.innerText().catch(() => "");
+      ok("demo: win chance, live, as a percent with its chart", /\d+%\s*Westbrook to win the match/.test(t) && (await wc.locator("svg.mo-svg").count()) === 1, t.slice(0, 80)); }
     await P.getByRole("button", { name: "Set 3" }).click(); await P.waitForTimeout(500);
     ok("jump to a set", /SET 3/i.test(await P.locator(".lv-gc-last").innerText().catch(() => "")));
     await P.getByRole("button", { name: "Leaders", exact: true }).click(); await P.waitForTimeout(300);

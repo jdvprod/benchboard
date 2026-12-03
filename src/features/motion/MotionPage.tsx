@@ -1,7 +1,7 @@
 /** Motion lab: film one rep and see the mechanics (like the pitching apps, for every volleyball skill), or film a
  * stretch of play from a tripod and see how far and fast a player moved and how often she jumped. Pose finding runs
  * on this device; only the numbers are saved to the player. */
-import { ChangeEvent, PointerEvent as RPointerEvent, useEffect, useRef, useState } from "react";
+import { ChangeEvent, PointerEvent as RPointerEvent, useEffect, useMemo, useRef, useState } from "react";
 import { activePlayers, patch, player, playerName, todayISO, uid } from "../../data/store";
 import type { MotionRep } from "../../data/model";
 import { ballStats, trackBall } from "../../motion/ball";
@@ -14,6 +14,8 @@ import { synthAttack } from "../../motion/synth";
 import { anglesCsv, download, mot, trc } from "../../motion/export";
 import { drillsFor } from "../../motion/drills";
 import { fakeNet, LAB_MB, refineLab } from "../../motion/lab";
+import { metricDiff, overlayer, packRep, type RepPose } from "../../motion/compare";
+import { getRep, keepRep, keptIds } from "../../motion/repstore";
 import { connectPolar, connectPuck, connectWit } from "../../motion/ble";
 import { TeamBoard } from "./TeamBoard";
 import { TeamSensors } from "./TeamSensors";
@@ -41,18 +43,18 @@ export function MotionPage() {
   const [res, setRes] = useState<Analysis | null>(null), [mv, setMv] = useState<MoveStats | null>(null), [track, setTrack] = useState<((Pt | null)[] | null)[] | null>(null);
   const [dims, setDims] = useState<[number, number]>([16, 9]);
   const [corners, setCorners] = useState<[number, number][]>([]), [tap, setTap] = useState<[number, number] | null>(null), [tapT, setTapT] = useState(0);
-  const [saved, setSaved] = useState(false);
+  const [saved, setSaved] = useState(false), [savedId, setSavedId] = useState("");
   const [trim, setTrim] = useState<[number, number] | null>(handed.current ? [handed.current.start, handed.current.end] : null), [srcFps, setSrcFps] = useState<number | null>(null), [strip, setStrip] = useState<{ id: string; label: string; t: number; img: string }[]>([]);
   const vid = useRef<HTMLVideoElement>(null), stopRef = useRef(false);
   const ps = activePlayers(), p = player(who);
 
-  const reset = () => { setTechTap(null); setTrim(null); setSrcFps(null); setStrip([]); setFrames(null); setMframes(null); setRes(null); setMv(null); setTrack(null); setErr(""); setCorners([]); setTap(null); setSaved(false); };
+  const reset = () => { setTechTap(null); setTrim(null); setSrcFps(null); setStrip([]); setFrames(null); setMframes(null); setRes(null); setMv(null); setTrack(null); setErr(""); setCorners([]); setTap(null); setSaved(false); setSavedId(""); };
   const drop = (u: string | null) => { if (u && ownUrl.current) URL.revokeObjectURL(u); ownUrl.current = false; };
   useEffect(() => () => drop(url), [url]);
   const pick = (e: ChangeEvent<HTMLInputElement>) => { const f = e.target.files?.[0]; e.target.value = ""; if (!f) return; drop(url); reset(); setDemo(false); const u = URL.createObjectURL(f); ownUrl.current = true; setUrl(u); };
   const [demoKind, setDemoKind] = useState("attack");
-  const FRONT = ["front", "tuck", "drop", "hopL", "hopR", "block"], OWN = [...FRONT, "serve"];
-  const tryDemo = (kind = "attack") => { drop(url); setUrl(null); reset(); setDemo(true); setDemoKind(kind); setDims(kind === "block" ? [2400, 1100] : FRONT.includes(kind) ? [1600, 1100] : mode === "move" ? [3200, 1100] : [3200, 1260]); if (mode === "technique") setSkill(kind === "front" || kind === "block" ? "block" : kind === "serve" ? "serve" : kind === "tuck" || kind === "drop" || kind.startsWith("hop") ? "jump" : skill === "pass" || skill === "set" ? skill : "attack"); };
+  const FRONT = ["front", "tuck", "drop", "hopL", "hopR", "block"], OWN = [...FRONT, "serve", "model"];
+  const tryDemo = (kind = "attack") => { drop(url); setUrl(null); reset(); setDemo(true); setDemoKind(kind); setDims(kind === "block" ? [2400, 1100] : FRONT.includes(kind) ? [1600, 1100] : mode === "move" ? [3200, 1100] : [3200, 1260]); if (mode === "technique") setSkill(kind === "front" || kind === "block" ? "block" : kind === "serve" ? "serve" : kind === "tuck" || kind === "drop" || kind.startsWith("hop") ? "jump" : kind === "model" ? "attack" : skill === "pass" || skill === "set" ? skill : "attack"); };
 
   // tracking: MediaPipe alone (fast, or its heavier model), or lab grade: MediaPipe finds her, RTMPose reads the joints
   const [tracking, setTracking] = useState<"fast" | "accurate" | "lab">("lab"), [busyWhat, setBusyWhat] = useState<"" | "labload" | "lab">("");
@@ -123,8 +125,11 @@ export function MotionPage() {
       ? { id: uid("mo"), at: todayISO(), skill, ...(res.test ? { test: testKey(res) } : {}), score: res.score, jump: res.jump, m: Object.fromEntries(res.metrics.map((m) => [m.id, m.value])) }
       : { id: uid("mo"), at: todayISO(), skill: "move", score: null, jump: mv && mv.jumps.length ? Math.max(...mv.jumps.map((j) => j.height)) : null, m: {}, dist: mv?.distance, top: mv?.top, jumps: mv?.jumps.length };
     patch("players", p.id, { motion: [rep, ...(p.motion || [])].slice(0, 60) });
-    setSaved(true);
+    // the pose stays on this device so a later rep can be laid over this one
+    if (mode === "technique" && res?.ok && frames) void keepRep(packRep(rep.id, rep.at, frames, res));
+    setSaved(true); setSavedId(rep.id);
   };
+  const past = p && mode === "technique" && res?.ok ? (p.motion || []).filter((r) => r.id !== savedId && r.skill === skill && (!res.test || r.test === testKey(res))) : [];
   const prev = p && mode === "technique" ? (p.motion || []).find((r) => r.skill === skill && (!res?.test || r.test === testKey(res))) : null;
 
   return <div className="page motion">
@@ -151,6 +156,7 @@ export function MotionPage() {
           <div className="row">
             <label className="btn primary mo-file">Choose or film a video<input type="file" accept="video/*" onChange={pick} aria-label="Choose or film a video" /></label>
             <button className="btn" onClick={() => tryDemo()}>Try a sample rep</button>
+            {mode === "technique" && skill === "attack" && <button className="btn ghost" onClick={() => tryDemo("model")} title="The sample hitter after fixing her arm swing: save the first sample, then try this one to see before and after">Sample spike, after practice</button>}
             {mode === "technique" && <button className="btn ghost" onClick={() => tryDemo("front")}>Sample landing, from the front</button>}
             {mode === "technique" && <button className="btn ghost" onClick={() => tryDemo("tuck")}>Sample tuck jumps</button>}
             {mode === "technique" && <button className="btn ghost" onClick={() => tryDemo("drop")}>Sample drop jump</button>}
@@ -177,7 +183,7 @@ export function MotionPage() {
       </Card>
     </div>
 
-    {mode === "technique" && res && (res.ok ? <Results res={res} reach={lengthMeters(p?.profile?.reach, 1.6, 3.2)} prev={prev || null} canSave={!!p} saved={saved} onSave={saveRep} name={p?.first || ""} fps={srcFps} strip={strip} frames={frames} /> : <p className="banner warn" role="alert">{res.reason}</p>)}
+    {mode === "technique" && res && (res.ok ? <Results past={past} res={res} reach={lengthMeters(p?.profile?.reach, 1.6, 3.2)} prev={prev || null} canSave={!!p} saved={saved} onSave={saveRep} name={p?.first || ""} fps={srcFps} strip={strip} frames={frames} /> : <p className="banner warn" role="alert">{res.reason}</p>)}
     {mode === "move" && mv && (mv.ok ? <MoveResults mv={mv} canSave={!!p} saved={saved} onSave={saveRep} /> : <p className="banner warn" role="alert">{mv.reason}</p>)}
     </>}
     {mode !== "sensor" && mode !== "team" && p && (p.motion || []).length > 0 && <History reps={p.motion!} name={playerName(p.id)} />}
@@ -754,7 +760,81 @@ function ModelCompare({ res, strip }: { res: Analysis; strip: { id: string; labe
   </div>;
 }
 
-function Results({ res, reach, prev, canSave, saved, onSave, name, fps, strip, frames }: { frames?: PoseFrame[] | null; res: Analysis; reach?: number | null; prev: MotionRep | null; canSave: boolean; saved: boolean; onSave: () => void; name: string; fps: number | null; strip: { id: string; label: string; t: number; img: string }[] }) {
+const THEN_COLOR = SEQ_COLORS[1];
+/** Before and after: one of her earlier saved reps laid over today's (or beside it), lined up on contact or takeoff,
+ * scaled to the same size and facing the same way, with every measurement then and now. Earlier poses are kept on
+ * this device when a rep is saved. */
+function BeforeAfter({ res, frames, past, name }: { res: Analysis; frames: PoseFrame[]; past: MotionRep[]; name: string }) {
+  const [kept, setKept] = useState<MotionRep[]>([]), [pick, setPick] = useState(""), [then, setThen] = useState<RepPose | null>(null);
+  const [t, setT] = useState(0), [play, setPlay] = useState(false), [side, setSide] = useState(false), [all, setAll] = useState(false), cv = useRef<HTMLCanvasElement>(null);
+  const ids = past.map((r) => r.id).join(",");
+  useEffect(() => { let live = true; keptIds(past.map((r) => r.id)).then((k) => { if (!live) return; const ks = past.filter((r) => k.has(r.id)); setKept(ks); setPick((x) => (ks.some((r) => r.id === x) ? x : ks[0]?.id || "")); }); return () => { live = false; }; }, [ids]);
+  useEffect(() => { let live = true; setThen(null); if (pick) getRep(pick).then((r) => live && setThen(r)); return () => { live = false; }; }, [pick]);
+  const ov = useMemo(() => (then ? overlayer({ frames, dir: res.dir || 1, bodyPx: res.bodyPx || 0, phases: res.phases }, then) : null), [then, frames, res]);
+  const span = useMemo(() => { if (!then || !ov) return [0, 1]; const a0 = frames[0].t, a1 = frames[frames.length - 1].t, b0 = then.frames[0].t - ov.offset, b1 = then.frames[then.frames.length - 1].t - ov.offset; return [Math.min(a0, b0), Math.max(a1, b1)]; }, [then, ov, frames]);
+  useEffect(() => { if (ov) setT(res.phases.find((p) => p.id === ov.anchor)?.t ?? frames[0].t); }, [ov]);
+  useEffect(() => {
+    if (!play) return; let raf = 0, last = performance.now();
+    const tick = (now: number) => { setT((x) => { const nx = x + ((now - last) / 1000) * 0.35; return nx > span[1] ? span[0] : nx; }); last = now; raf = requestAnimationFrame(tick); };
+    raf = requestAnimationFrame(tick); return () => cancelAnimationFrame(raf);
+  }, [play, span]);
+  const near = (x: number) => { let lo = 0, hi = frames.length - 1; while (lo < hi) { const m = (lo + hi) >> 1; if (frames[m].t < x) lo = m + 1; else hi = m; } return lo; };
+  // the camera: a fixed height band (floor to her highest reach in either rep), following her hips, so she stays big
+  const band = useMemo(() => {
+    if (!ov) return null; let y0 = Infinity, y1 = -Infinity;
+    const add = (k: (Pt | null)[] | null) => k?.forEach((p) => { if (p && (p[2] ?? 1) >= 0.3) { y0 = Math.min(y0, p[1]); y1 = Math.max(y1, p[1]); } });
+    for (let x = span[0]; x <= span[1]; x += 0.04) { add(frames[near(x)].k); add(ov.poseAt(x)); }
+    if (res.ground != null) y1 = Math.max(y1, res.ground);
+    return Number.isFinite(y0) ? { y0, y1, sh: (res.bodyPx || 400) * 0.42 } : null;
+  }, [ov, span]);
+  const hipX = (k: (Pt | null)[] | null) => { const a = k?.[23], b = k?.[24]; return a && b ? (a[0] + b[0]) / 2 : (a || b)?.[0] ?? null; };
+  const camX = useRef<number | null>(null);
+  useEffect(() => {
+    const c = cv.current; if (!c || !ov || !band) return; const x = c.getContext("2d"); if (!x) return;
+    const r = c.getBoundingClientRect(), dpr = window.devicePixelRatio || 1; c.width = Math.round(r.width * dpr); c.height = Math.round(r.height * dpr);
+    x.setTransform(1, 0, 0, 1, 0, 0); x.fillStyle = "#0A111D"; x.fillRect(0, 0, c.width, c.height);
+    const ii = near(Math.max(frames[0].t, Math.min(frames[frames.length - 1].t, t))), tk = ov.poseAt(Math.max(span[0], Math.min(span[1], t)));
+    const bh = band.y1 - band.y0, k = Math.min(c.height / (bh * 1.16), c.width / (band.sh * (side ? 4.4 : 2.6)));
+    const want = hipX(frames[ii].k) ?? hipX(tk) ?? 0, cx = (camX.current = camX.current == null || Math.abs(camX.current - want) > band.sh * 3 ? want : camX.current + (want - camX.current) * 0.35);
+    x.setTransform(k, 0, 0, k, c.width / 2 - cx * k, (c.height - bh * k) / 2 - band.y0 * k);
+    const lw = (3 * dpr) / k, hand = res.hand === "L" ? [11, 13, 15] : [12, 14, 16], w = c.width / k;
+    if (res.ground != null) { x.strokeStyle = "rgba(237,241,247,.22)"; x.lineWidth = lw * 0.6; x.beginPath(); x.moveTo(cx - w, res.ground); x.lineTo(cx + w, res.ground); x.stroke(); }
+    const move = (k2: (Pt | null)[] | null, dx: number) => k2 && k2.map((p) => (p ? [p[0] + dx, p[1], p[2]] as Pt : null));
+    if (tk) { x.save(); if (!side) { x.globalAlpha = 0.95; x.setLineDash([lw * 2.4, lw * 1.2]); } drawSkeleton(x, move(tk, side ? band.sh : 0)!, true, hand, lw * (side ? 1 : 0.9), THEN_COLOR); x.restore(); }
+    drawSkeleton(x, move(frames[ii].k, side ? -band.sh : 0)!, true, hand, lw);
+  });
+  if (!kept.length) return past.length ? null : <p className="small muted mo-ba-hint">Save this rep to {name ? `${name}'s` : "her"} history and the next one can be laid right over it, before and after.</p>;
+  const diff = then ? metricDiff(res.metrics.filter((m) => m.status !== "info" || m.value != null), then.metrics) : [];
+  const better = diff.filter((d) => d.move === "better").length, worse = diff.filter((d) => d.move === "worse").length, other = diff.filter((d) => d.move === "changed").length;
+  // what moved first: better, then worse, then other changes; the unchanged ones only on request
+  const order = { better: 0, worse: 1, changed: 2, same: 3 } as const, rows = [...diff].sort((a, b) => order[a.move] - order[b.move]).filter((d) => all || d.move !== "same");
+  const when = (r: MotionRep) => new Date(r.at + "T12:00").toLocaleDateString(undefined, { month: "short", day: "numeric" });
+  const phase = res.phases.reduce<string>((a, p) => (p.t <= t + 1e-3 ? p.label : a), "");
+  return <section className="card mo-ba" aria-label="Before and after">
+    <div className="mo-ba-hd"><h3>Before and after</h3>
+      <label className="small">Then <select className="input" value={pick} onChange={(e) => setPick(e.target.value)} aria-label="Earlier rep">{kept.map((r) => <option key={r.id} value={r.id}>{when(r)}{r.score != null ? `, score ${r.score}` : ""}{r.jump != null ? `, ${inches(r.jump)} in` : ""}</option>)}</select></label>
+      <Seg value={side ? "side" : "over"} options={[["over", "Overlay"], ["side", "Side by side"]]} onChange={(v) => setSide(v === "side")} label="Layout" />
+    </div>
+    {then && ov && <>
+      <div className="mo-ba-stage"><canvas ref={cv} aria-label={`Today's rep with the one from ${when(kept.find((r) => r.id === pick)!)}${side ? " beside it" : " laid over it"}`} />
+        <div className="mo-ba-key small"><span><i className="now" />Now</span><span><i className="then" style={{ borderColor: THEN_COLOR }} />Then, {when(kept.find((r) => r.id === pick)!)}</span>{phase && <b>{phase}</b>}</div></div>
+      <div className="mo-scrub"><button className="btn sm" onClick={() => setPlay(!play)}>{play ? "Pause" : "Play"}</button>
+        <input type="range" min={span[0]} max={span[1]} step={0.005} value={t} onChange={(e) => { setPlay(false); setT(+e.target.value); }} aria-label="Before and after time" />
+        {res.phases.map((p) => <button key={p.id} className="btn sm ghost mo-ba-ph" aria-pressed={Math.abs(p.t - t) < 0.02} onClick={() => { setPlay(false); setT(p.t); }}>{p.label}</button>)}</div>
+      <p className="small muted">Lined up on {res.phases.find((p) => p.id === ov.anchor)?.label.toLowerCase() || "the start"}, scaled to the same size{(then.dir || 1) !== (res.dir || 1) ? " and turned to face the same way" : ""}.</p>
+      {(then.jump != null && res.jump != null) || (then.score != null && res.score != null) ? <p className="mo-ba-sum">
+        {then.score != null && res.score != null && <span>Mechanics <b>{then.score} → {res.score}</b></span>}
+        {then.jump != null && res.jump != null && <span>Jump <b>{inches(then.jump)} → {inches(res.jump)} in</b></span>}
+        {diff.length > 0 && <span>{better} better, {worse} worse{other ? `, ${other} changed` : ""}</span>}</p> : null}
+      {diff.length > 0 && !rows.length && <p className="small muted">No measured change between the two reps.</p>}
+      {rows.length > 0 && <table className="mo-ba-table"><thead><tr><th>Check</th><th>Then</th><th>Now</th><th><span className="sr">Change</span></th></tr></thead>
+        <tbody>{rows.map((d) => <tr key={d.id} className={d.move}><td>{d.label}</td><td>{d.then}</td><td>{d.now}</td><td>{d.move === "better" ? "Better" : d.move === "worse" ? "Worse" : d.move === "same" ? "Same" : ""}</td></tr>)}</tbody></table>}
+      {diff.some((d) => d.move === "same") && <button className="linkish small" onClick={() => setAll(!all)}>{all ? "Show only what changed" : `Show all ${diff.length} checks`}</button>}
+    </>}
+  </section>;
+}
+
+function Results({ res, reach, prev, canSave, saved, onSave, name, fps, strip, frames, past = [] }: { past?: MotionRep[]; frames?: PoseFrame[] | null; res: Analysis; reach?: number | null; prev: MotionRep | null; canSave: boolean; saved: boolean; onSave: () => void; name: string; fps: number | null; strip: { id: string; label: string; t: number; img: string }[] }) {
   const body = res.metrics.filter((m) => m.group !== "Ball"), graded = body.filter((m) => m.status !== "info"), info = body.filter((m) => m.status === "info" && m.value != null);
   const ballMs = res.metrics.filter((m) => m.group === "Ball");
   const delta = (id: string, v: number | null) => { const pv = prev?.m[id]; if (pv == null || v == null) return null; const d = v - pv; return Math.abs(d) < 1e-6 ? null : d; };
@@ -774,6 +854,7 @@ function Results({ res, reach, prev, canSave, saved, onSave, name, fps, strip, f
     {res.test?.kind === "tuck" && <JumpBars res={res} />}
     {res.seq && <SeqChart res={res} />}
     {res.skill === "attack" && <ModelCompare res={res} strip={strip} />}
+    {frames && <BeforeAfter res={res} frames={frames} past={past} name={name} />}
     {res.skill !== "attack" && strip.length > 0 && <div className="mo-strip" role="list" aria-label="The rep, phase by phase">{strip.map((f) => <figure key={f.id} role="listitem"><img src={f.img} alt={`${f.label} at ${f.t.toFixed(2)} s`} /><figcaption><b>{f.label}</b><span>{f.t.toFixed(2)} s</span></figcaption></figure>)}</div>}
     {res.skill !== "attack" && <div className="mo-metrics">{graded.map((m) => <div key={m.id} className={"mo-m " + m.status}>
       <div className="mo-m-hd"><span>{m.label}</span><i>{STATUS[m.status]}</i></div>
