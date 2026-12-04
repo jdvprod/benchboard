@@ -1,6 +1,6 @@
 :root{
-  --white:#fff;--black:#000;--ink:#1D1D1F;--grey:#6E6E73;--soft:#F5F5F7;--line:#D2D2D7;
-  --sky:#9BD3F2;--blue:#1F6FA8;
+  --white:#fff;--black:#0B1B33;--ink:#1B2A40;--grey:#56657A;--soft:#F3F6FA;--line:#E1E7EF;
+  --sky:#9BD3F2;--blue:#1F6FA8;--court:#E8F1F8;
   --display:"Archivo","Arial Narrow",system-ui,sans-serif;
   --body:"Archivo",-apple-system,"Segoe UI",system-ui,sans-serif;
   --w:1120px}
@@ -46,11 +46,8 @@ h3{font-size:19px;font-weight:700;margin:0 0 6px;color:var(--black)}
 @media (max-width:820px){.hero-art .phone{display:none}}
 .phone{border-radius:13.5% / 6.2%;overflow:hidden;box-shadow:0 0 0 1px rgba(0,0,0,.1),0 24px 60px -16px rgba(0,0,0,.35)}
 .dark .phone{box-shadow:0 0 0 1px rgba(255,255,255,.18),0 24px 80px -10px rgba(155,211,242,.18)}
-/* small screens: let desktop pictures run off the right edge so they stay readable */
-main{overflow-x:clip}
-@media (max-width:640px){
-  .hero-art .screen,.art.screen,.split .screen{width:190%;max-width:none}
-  .hero-art{margin-right:-24px}}
+/* nothing on the page is ever wider than the screen (older iPhones don't know overflow-x:clip, so nothing relies on it) */
+html,body{max-width:100%;overflow-x:hidden}
 
 /* sections */
 .sec{padding-block:clamp(88px,12vw,150px)}
@@ -179,89 +176,69 @@ footer nav{display:flex;gap:20px;flex-wrap:wrap}footer a{color:var(--grey)}
 .ct{margin-top:clamp(32px,4vw,48px)}
 .plans-h{margin:clamp(40px,5vw,56px) 0 0;font-size:clamp(22px,2.6vw,28px)}.plans-h + .plans{margin-top:20px}
 
-/* ================= The gym look: court navy, the ball's blue and yellow, Archivo at broadcast widths =================
-   Flat panels and 1px court-tape lines; the one moving thing is the live match on the phone. */
-:root{--white:#0D1624;--black:#FFFFFF;--ink:#DCE3EE;--grey:#9AA8BC;--soft:#111C2E;--line:#26385A;--sky:#7DB4FF;--blue:#7DB4FF;
-  --hi:#7DB4FF;--hi-ink:#0D1624;--hi-rgb:125,180,255;--live:#FF4B3E;--display:"Archivo","Arial Narrow",system-ui,sans-serif;--body:"Archivo",-apple-system,"Segoe UI",system-ui,sans-serif;color-scheme:dark}
-body{background:#0D1624}
-h1,h2,h3{color:#fff;font-stretch:118%;font-weight:800}h1{letter-spacing:-.02em}h2{letter-spacing:-.015em}
-.nav{background:#0A111D;-webkit-backdrop-filter:none;backdrop-filter:none;border-bottom:1px solid #22324F}
-.nav ul a,.nav .signin{color:#C3CDDA}.nav a[aria-current=page]{color:#fff;box-shadow:inset 0 -3px 0 var(--hi)}
-.brand{color:#fff;text-transform:none;letter-spacing:-.01em;font-stretch:118%;font-weight:800}
-.nav .open{background:var(--hi);color:var(--hi-ink);font-weight:700;border-radius:6px}.nav .open:hover{background:#9CC6FF;box-shadow:0 0 24px -4px rgba(125,180,255,.7)}
-.btn{border-radius:6px}
-.btn.solid{background:var(--hi);color:var(--hi-ink);font-weight:700;box-shadow:none}.btn.solid:hover{background:#9CC6FF;box-shadow:0 0 30px -6px rgba(125,180,255,.8)}
-.btn.plain{color:#fff;border:1px solid #33496F;background:transparent}.btn.plain:hover{background:#132034}
-.sec.soft{background:#111C2E}.sec.dark{background:#0A111D}
-.screen{border-radius:8px;box-shadow:0 0 0 1px #26385A}
-.phone{box-shadow:0 0 0 1px #33496F}
-.plan{background:#132034;border-color:#26385A;border-radius:8px}
-.plan.main{border:1px solid var(--hi);box-shadow:inset 0 4px 0 var(--hi)}
-.plan li::before{border-color:var(--hi)}
-.family a{background:#132034;border-radius:8px}.family a:hover{border-color:var(--hi)}
-.ct-form,.ct-sent{background:#132034;border-radius:8px}.ct-form input,.ct-form select,.ct-form textarea{background:#0D1624;color:#fff;border-color:#33496F;border-radius:6px}
-.ct-err{color:#FF8A80}
-footer{background:transparent}
-.kicker{display:inline-block;color:#C3CDDA;font-size:16px;margin-bottom:22px;border-left:3px solid var(--hi);padding-left:12px}
-.kicker:hover{color:#fff;text-decoration:none}
-/* hero: a phone showing a live match; the score and the plays update on their own */
-.stage{position:relative;max-width:980px;height:540px;margin:clamp(56px,7vw,80px) auto 0}
-.stage .ph{position:absolute;left:50%;top:0;width:300px;margin-left:-150px;height:540px;border-radius:42px;padding:10px;background:#22324F}
-.stage .scr{height:100%;border-radius:34px;background:#0A111D;overflow:hidden;display:flex;flex-direction:column;gap:12px;padding:20px 16px;text-align:left}
-.stage .top{display:flex;justify-content:space-between;font-size:11px;color:#8E9CB2}
-.stage .dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--live);margin-right:6px;animation:fcPulse 1.6s infinite}
-.stage .sc{border-radius:6px;padding:16px;background:#132034;border:1px solid #26385A;border-bottom:3px solid var(--hi);display:grid;grid-template-columns:1fr 1fr}
-.stage .sc span{font-size:12px;font-weight:600;color:#fff}.stage .sc div:last-child{text-align:right}
-.stage .sc b{display:block;font:800 72px/1 var(--display);font-stretch:75%;color:#fff;font-variant-numeric:tabular-nums}.stage .sc .us b{color:var(--hi)}
-.stage .lbl{font-size:12px;color:#8E9CB2}
-.stage .feed{display:grid;gap:6px;list-style:none;margin:0;padding:0}
-.stage .feed li{display:flex;justify-content:space-between;gap:8px;font-size:13px;padding:9px 12px;border-radius:5px;background:#132034;color:#DCE3EE}
-.stage .feed li:first-child{box-shadow:inset 3px 0 0 var(--hi);animation:fcSlide .35s cubic-bezier(.2,.7,.2,1)}
-.stage .feed li i{font-style:normal;color:#8E9CB2;font-variant-numeric:tabular-nums}
-.chip{position:absolute;padding:12px 16px;border-radius:6px;background:#132034;border:1px solid #26385A;text-align:left;color:#DCE3EE;font-size:14px}
-.chip small{display:block;font-size:12px;color:#8E9CB2}.chip strong{display:block;font:800 34px var(--display);font-stretch:75%;color:#fff}
-.chip .bar{height:6px;width:150px;border-radius:2px;background:#26385A;margin-top:6px;overflow:hidden}.chip .bar i{display:block;height:6px;width:71%;background:var(--hi)}
-.chip.c1{left:3%;top:70px}.chip.c2{left:8%;bottom:60px}.chip.c3{right:4%;top:120px;max-width:230px}.chip.c4{right:8%;bottom:80px}
-.chip.c3 small{color:var(--hi);font-weight:600}
-@media (max-width:820px){.chip{display:none}.stage{height:520px}}
-@keyframes fcPulse{0%{box-shadow:0 0 0 0 rgba(255,75,62,.6)}100%{box-shadow:0 0 0 10px rgba(255,75,62,0)}}
-@keyframes fcSlide{from{opacity:0;transform:translateY(-8px)}to{opacity:1;transform:none}}
-@keyframes fcPop{0%{transform:translateY(0)}30%{transform:translateY(-5%)}100%{transform:translateY(0)}}
-.pop{animation:fcPop .3s ease}
-@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+/* ================= White: the court's lines on a clean page =================
+   White and a cool off-white, the navy of a team jacket for type, the logo's blue for every action. The one
+   showpiece is the hero: the same team's stats on a laptop, a tablet on the bench and a parent's phone. */
+h1,h2,h3{font-stretch:118%;font-weight:800}h1{letter-spacing:-.02em}h2{letter-spacing:-.015em}
+.brand{text-transform:none;letter-spacing:-.01em;font-stretch:118%;font-weight:800}
+.nav{background:rgba(255,255,255,.88)}
+.nav a[aria-current=page]{box-shadow:inset 0 -3px 0 var(--blue)}
+.nav .open{border-radius:8px;background:var(--blue)}.nav .open:hover{background:#185c8c}
+.btn{border-radius:8px}
+.btn.solid{box-shadow:0 10px 24px -14px rgba(31,111,168,.9)}
+.sec.dark{background:var(--soft);color:var(--ink)}.sec.dark h2,.sec.dark h3{color:var(--black)}.sec.dark .lead,.sec.dark .facts p{color:var(--grey)}.sec.dark a{color:var(--blue)}
+.screen{border-radius:10px;box-shadow:0 0 0 1px rgba(11,27,51,.08),0 30px 70px -30px rgba(11,27,51,.35)}
+.phone{box-shadow:0 0 0 1px rgba(11,27,51,.1),0 24px 60px -24px rgba(11,27,51,.45)}
+.dark .phone{box-shadow:0 0 0 1px rgba(11,27,51,.1),0 24px 60px -24px rgba(11,27,51,.45)}
+.plan{border-radius:12px}.plan.main{border:2px solid var(--blue)}
+.family a{border-radius:12px}.family a:hover{border-color:var(--blue)}
+.ct-form,.ct-sent{border-radius:12px}
+.kicker{display:inline-flex;align-items:center;gap:10px;color:var(--ink);font-size:15px;font-weight:600;margin-bottom:22px;padding:6px 14px 6px 8px;border-radius:999px;background:var(--soft);border:1px solid var(--line)}
+.kicker::before{content:"";width:8px;height:8px;border-radius:50%;background:#E5483A;box-shadow:0 0 0 4px rgba(229,72,58,.16)}
+.kicker:hover{text-decoration:none;border-color:var(--blue)}
+.hero .lead{max-width:34em}
 
-/* stadium lights: a spotlight over the hero, a lit scoreboard, cards that drift, sections that rise in */
-body{background:radial-gradient(1200px 640px at 50% -220px,rgba(125,180,255,.22),transparent 70%),#0D1624}
-.btn.solid{box-shadow:0 8px 26px -10px rgba(125,180,255,.9)}
-.stage::before{content:"";position:absolute;left:50%;top:40px;width:640px;height:520px;margin-left:-320px;background:radial-gradient(closest-side,rgba(125,180,255,.28),transparent);filter:blur(10px);z-index:-1}
-.stage .ph{box-shadow:0 40px 90px -30px rgba(0,0,0,.8),0 0 70px -20px rgba(125,180,255,.55)}
-.stage .sc{border-bottom-color:var(--hi);box-shadow:0 14px 40px -20px rgba(125,180,255,.8)}
-.stage .sc .us b{color:var(--hi);text-shadow:0 0 22px rgba(125,180,255,.7)}
-.stage .feed li:first-child{box-shadow:inset 3px 0 0 var(--hi)}
-.chip{box-shadow:0 20px 50px -24px rgba(0,0,0,.8)}.chip .bar i{background:var(--hi)}.chip.c3 small{color:var(--hi)}
-.kicker{border-left-color:var(--hi)}.nav a[aria-current=page]{box-shadow:inset 0 -3px 0 var(--hi)}
-.plan.main{border-color:var(--hi);box-shadow:inset 0 4px 0 var(--hi),0 24px 60px -30px rgba(125,180,255,.7)}.plan li::before{border-color:var(--hi)}
+/* the hero: laptop, tablet, phone. One box with a fixed shape, every device placed in percentages of it, so the
+   whole picture scales as one from a 27" monitor down to a phone. */
+.devices{position:relative;width:100%;max-width:1160px;margin:clamp(44px,6vw,72px) auto 0;aspect-ratio:1160/640}
+.devices::after{content:"";position:absolute;left:-4%;right:-4%;bottom:0;height:2px;background:linear-gradient(90deg,transparent,var(--line) 12%,var(--line) 88%,transparent)}
+.dv{position:absolute;display:block}
+.dv img{display:block;width:100%;height:100%;object-fit:cover;object-position:top left;max-width:none}
+.dv.laptop{left:12%;top:0;width:68%}
+.dv.laptop .lid{padding:1.3% 1.3% 1.6%;background:#0E1828;border-radius:14px 14px 0 0;box-shadow:0 0 0 1px #1E2C42 inset,0 40px 80px -40px rgba(11,27,51,.55)}
+.dv.laptop .lid>div{aspect-ratio:16/10;border-radius:3px;overflow:hidden;background:#0D1624}
+.dv.laptop .base{height:0;padding-top:2.4%;margin:0 -6.5%;background:linear-gradient(#D9DFE7,#B9C2CE);border-radius:0 0 18px 18px / 0 0 100% 100%;position:relative}
+.dv.laptop .base::before{content:"";position:absolute;left:42%;right:42%;top:0;height:38%;background:#AAB4C1;border-radius:0 0 8px 8px}
+.dv.tablet{right:0;bottom:2px;width:36%;padding:1.1%;background:#101B2C;border-radius:4.5% / 6%;box-shadow:0 0 0 1px #24344D inset,0 30px 60px -26px rgba(11,27,51,.6)}
+.dv.tablet>div{aspect-ratio:4/3;border-radius:2.4% / 3.2%;overflow:hidden}
+.dv.phone{left:2%;bottom:2px;width:15.5%;padding:.7%;background:#101B2C;border-radius:16% / 7.4%;box-shadow:0 0 0 1px #24344D inset,0 30px 60px -22px rgba(11,27,51,.6)}
+.dv.phone>div{aspect-ratio:390/844;border-radius:13% / 6%;overflow:hidden}
+.dev-caps{display:flex;justify-content:space-between;max-width:1160px;margin:14px auto 0;color:var(--grey);font-size:14px}
+.dev-caps span:nth-child(2){text-align:center}.dev-caps span:last-child{text-align:right}
+/* phones: the picture runs edge to edge so the screens stay as big as they can be */
+@media (max-width:640px){
+  .devices{width:calc(100% + 32px);margin-left:-16px;aspect-ratio:1160/700}
+  .dv.laptop{left:4%;width:80%}.dv.tablet{width:44%}.dv.phone{width:20%;left:1%}
+  .dev-caps{font-size:12px}}
 @media (prefers-reduced-motion:no-preference){
-  .chip.c1,.chip.c3{animation:slFloat 7s ease-in-out infinite}.chip.c2,.chip.c4{animation:slFloat 8s ease-in-out -3s infinite}
+  .hero.enter .kicker,.hero.enter .lead,.hero.enter .btns{animation:slIn .8s cubic-bezier(.2,.7,.2,1) both}
+  .hero.enter .lead{animation-delay:.35s}.hero.enter .btns{animation-delay:.5s}
+  .hero.enter .dv.laptop{animation:slIn 1s cubic-bezier(.2,.7,.2,1) .55s both}
+  .hero.enter .dv.tablet{animation:slIn 1s cubic-bezier(.2,.7,.2,1) .75s both}
+  .hero.enter .dv.phone{animation:slIn 1s cubic-bezier(.2,.7,.2,1) .9s both}
+  .hero.enter h1 .w{display:inline-block;animation:slWord .7s cubic-bezier(.2,.7,.2,1) both}
   .js .reveal{opacity:0;transform:translateY(22px);transition:opacity .7s cubic-bezier(.2,.7,.2,1),transform .7s cubic-bezier(.2,.7,.2,1)}
   .js .reveal.in{opacity:1;transform:none}
 }
-@keyframes slFloat{0%,100%{transform:translateY(0)}50%{transform:translateY(-10px)}}
-
-/* hero entrance: kicker, a word at a time, then the rest */
-@media (prefers-reduced-motion:no-preference){
-  .hero.enter .kicker,.hero.enter .lead,.hero.enter .btns,.hero.enter .stage{animation:slIn .8s cubic-bezier(.2,.7,.2,1) both}
-  .hero.enter .lead{animation-delay:.45s}.hero.enter .btns{animation-delay:.6s}.hero.enter .stage{animation-delay:.75s;animation-duration:1.1s}
-  .hero.enter h1 .w{display:inline-block;animation:slWord .7s cubic-bezier(.2,.7,.2,1) both}
-  .js .facts.reveal>*{opacity:0;transform:translateY(16px);transition:opacity .6s ease,transform .6s cubic-bezier(.2,.7,.2,1)}
-  .js .facts.reveal.in>*{opacity:1;transform:none}
-  .js .facts.reveal.in>*:nth-child(2){transition-delay:.1s}.js .facts.reveal.in>*:nth-child(3){transition-delay:.2s}.js .facts.reveal.in>*:nth-child(n+4){transition-delay:.3s}
-  .js .art.reveal{transform:translateY(30px) scale(.97)}
-}
 @keyframes slIn{from{opacity:0;transform:translateY(24px)}to{opacity:1;transform:none}}
-@keyframes slWord{from{opacity:0;transform:translateY(.45em);filter:blur(6px)}to{opacity:1;transform:none;filter:none}}
-.stage .ph{transition:transform .25s ease-out;transform-style:preserve-3d}
-.stage .chip{translate:var(--px,0) var(--py,0);transition:translate .4s ease-out}
-.readbar{position:fixed;left:0;right:0;top:0;height:3px;background:var(--hi);transform-origin:0 50%;transform:scaleX(0);z-index:100;box-shadow:0 0 10px rgba(125,180,255,.8);pointer-events:none}
-.mo-demo{border-radius:8px;border:1px solid #26385A;background:radial-gradient(80% 70% at 50% 60%,rgba(125,180,255,.12),transparent),#0A111D;overflow:hidden}
+@keyframes slWord{from{opacity:0;transform:translateY(.45em)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+.readbar{position:fixed;left:0;right:0;top:0;height:3px;background:var(--blue);transform-origin:0 50%;transform:scaleX(0);z-index:100;pointer-events:none}
+/* the motion lab demo stays a dark screen: it's the app */
+.mo-demo{border-radius:12px;background:radial-gradient(80% 70% at 50% 60%,rgba(125,180,255,.14),transparent),#0D1624;overflow:hidden;box-shadow:0 30px 70px -30px rgba(11,27,51,.45)}
 .mo-demo canvas{display:block;width:100%;height:auto}
+.phones .phone{width:min(30%,290px)}
+.hero{padding-top:clamp(36px,5.5vw,72px)}
+h1{font-size:clamp(44px,6.6vw,86px)}
+.sec.first{padding-top:clamp(88px,11vw,150px)}
+@media (max-width:640px){.dev-caps{display:none}.sec{padding-block:72px}.sec.first{padding-top:80px}.kicker{font-size:14px}}

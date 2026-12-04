@@ -1650,12 +1650,19 @@ const scenarios = {
     for (const pg of [A, D]) await pg.context().close();
   },
   async site(browser) {
+    const innerWidthOf = (pg) => pg.viewportSize().width;
     // getfloorcall.com: product, pricing and about pages share one nav and fit a phone
     const p = await newPage(browser, { phone: true });
     for (const [file, h1] of [["about.html", null], ["pricing.html", "Free during early access."], ["about-us.html", "Built from the bench."]]) {
       await p.goto(U + file); await p.waitForTimeout(300);
       ok(`${file}: loads and fits a phone`, (await overflow(p)) <= 0 && (!h1 || (await p.locator("h1").innerText()) === h1) && !/%[A-Z_]+%/.test(await p.content()), file);
     }
+    { await p.goto(U + "about.html"); await p.waitForTimeout(600);
+      const devs = await p.evaluate(() => [...document.querySelectorAll(".devices .dv")].map((d) => { const r = d.getBoundingClientRect(), im = d.querySelector("img"); return { cls: d.className, left: r.left, right: r.right, w: r.width, img: !!im && im.complete && im.naturalWidth > 0 }; }));
+      ok("home: the stats on a laptop, a tablet and a phone, all on a phone's screen", devs.length === 3 && devs.every((d) => d.img && d.w > 50 && d.left >= -20 && d.right <= innerWidthOf(p) + 20), JSON.stringify(devs));
+      const bgs = [];
+      for (const f of ["about.html", "pricing.html", "about-us.html", "contact.html"]) { await p.goto(U + f); await p.waitForTimeout(150); bgs.push(await p.evaluate(() => getComputedStyle(document.body).backgroundColor + getComputedStyle(document.body).backgroundImage)); }
+      ok("the product site is white, every page", bgs.every((b) => b.startsWith("rgb(255, 255, 255)") && b.endsWith("none")), bgs.join(" | ")); }
     await p.goto(U + "pricing.html");
     ok("pricing shows Free, Team, Player, Club and Trainer", (await p.locator(".plan h3").allInnerTexts()).join(",") === "Free,Team,Player,Club,Trainer" && (await p.locator(".plan.main .price").innerText()).startsWith("$149"));
     await p.locator(".faq summary", { hasText: "How long is early access free?" }).click();
