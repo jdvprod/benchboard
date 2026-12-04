@@ -157,15 +157,25 @@ export function parseWit(bytes: Uint8Array, out: [number, number, number][]): Ui
   return bytes.slice(k);
 }
 
-/** Times samples that come without a clock: evenly at `hz`, pulled back to the arrival time when they drift. */
+/** Times samples that come without a clock. The sensor's own rate isn't what arrives: Bluetooth (an iPhone above all)
+ * delivers in bursts, sometimes slower than the sensor sends, and the speed-up command may not take. So the rate is
+ * measured from what actually arrives over the last few seconds, samples are spaced evenly at that rate, and the clock
+ * only ever moves forward: it catches up when it falls behind real time and slows when it runs ahead, never jumping
+ * back (a backward jump made the counter throw readings away, right in the middle of a jump). */
 export function sampleClock(hz: number) {
-  let t: number | null = null;
-  return (arrival: number, n: number): number[] => {
-    const span = (n - 1) / hz;
-    if (t == null || Math.abs(t + span - arrival) > 0.25) t = arrival - span - 1 / hz;
-    const out: number[] = []; for (let i = 0; i < n; i++) { t += 1 / hz; out.push(t); }
+  let t: number | null = null, rate = hz, count = 0; const seen: [number, number][] = [];
+  const clock = (arrival: number, n: number): number[] => {
+    seen.push([arrival, count]); count += n;
+    while (seen.length > 2 && arrival - seen[0][0] > 4) seen.shift();
+    const span = arrival - seen[0][0]; if (span > 1) rate = Math.max(5, Math.min(400, (count - n - seen[0][1]) / span || rate));
+    let step = 1 / rate;
+    if (t == null || arrival - (t + n * step) > 0.3) t = arrival - n * step; // behind real time: catch up
+    else if (t + n * step - arrival > 0.15) step *= 0.5; // ahead: tighten the spacing until real time catches up
+    const out: number[] = []; for (let i = 0; i < n; i++) { t += step; out.push(t); }
     return out;
   };
+  clock.rate = () => rate;
+  return clock;
 }
 
 export async function connectWit(feed: Feed, onDrop?: () => void): Promise<SensorLink> {
@@ -184,5 +194,7 @@ export async function connectWit(feed: Feed, onDrop?: () => void): Promise<Senso
   });
   // speed it up from the default 10 readings a second to 100 (and keep that setting)
   await send(WIT_UNLOCK); await send(WIT_RATE_100); await send(WIT_SAVE);
+  // if it's still slow a few seconds in, the command didn't take (it can be missed right after connecting): once more
+  setTimeout(() => { if (clock.rate() < 50) void (async () => { try { await send(WIT_UNLOCK); await send(WIT_RATE_100); await send(WIT_SAVE); } catch { /* the readout says it's slow */ } })(); }, 3500);
   return { name: dev.name || "WitMotion sensor", stop: () => { try { gatt.disconnect(); } catch { /* fine */ } } };
 }

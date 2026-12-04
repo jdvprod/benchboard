@@ -6,12 +6,12 @@
 export const G = 9.81;
 export interface SensorJump { t: number; flight: number; height: number; impact: number }
 
-const FREE = 0.4 * G; // below this the phone is falling
-const MIN_AIR = 0.15, MAX_AIR = 1.1, AFTER = 0.2, GAP = 0.3;
+const FREE = 0.45 * G; // below this the sensor is falling (worn on the back it reads a little above zero in the air)
+const MIN_AIR = 0.12, MAX_AIR = 1.1, AFTER = 0.2, GAP = 0.3, LAND = 1.3 * G;
 
 export class JumpCounter {
   jumps: SensorJump[] = [];
-  private airFrom: number | null = null; private highRun = 0; private landT = 0; private pending: { t0: number; t1: number; peak: number } | null = null;
+  private airFrom: number | null = null; private highRun = 0; private landT = 0; private landPeak = 0; private pending: { t0: number; t1: number; peak: number } | null = null;
   private lastEnd = -Infinity; samples = 0; private lastT = -Infinity;
   /** One reading: time in seconds and the size of the acceleration (gravity included) in m/s². Returns a jump when one finishes. */
   push(t: number, a: number): SensorJump | null {
@@ -22,18 +22,19 @@ export class JumpCounter {
       this.pending.peak = Math.max(this.pending.peak, a);
       if (t - this.pending.t1 >= AFTER) {
         const p = this.pending, flight = p.t1 - p.t0;
-        // a real landing hits hard; a phone being set down or swung doesn't free-fall then spike like this
-        if (p.peak >= 1.6 * G) { done = { t: p.t0, flight, height: (G * flight * flight) / 8, impact: p.peak / G }; this.jumps.push(done); this.lastEnd = p.t1; }
+        // a real landing hits (even a soft one, knees bent, tops 1.3 g at the back); a phone set down or swung doesn't free-fall then spike like this
+        if (p.peak >= LAND) { done = { t: p.t0, flight, height: (G * flight * flight) / 8, impact: p.peak / G }; this.jumps.push(done); this.lastEnd = p.t1; }
         this.pending = null;
       }
     }
     if (a < FREE) { this.highRun = 0; if (this.airFrom == null && !this.pending && t - this.lastEnd > GAP) this.airFrom = t; }
     else if (this.airFrom != null) {
       // two readings back above the line ends the flight (one alone is jitter)
-      if (++this.highRun === 1) this.landT = t;
+      // the landing's peak counts from its first reading: a short spike (a soft landing, a slow sensor) is often only that one
+      if (++this.highRun === 1) { this.landT = t; this.landPeak = a; } else this.landPeak = Math.max(this.landPeak, a);
       if (this.highRun >= 2) {
         const flight = this.landT - this.airFrom;
-        if (flight >= MIN_AIR && flight <= MAX_AIR) this.pending = { t0: this.airFrom, t1: this.landT, peak: a };
+        if (flight >= MIN_AIR && flight <= MAX_AIR) this.pending = { t0: this.airFrom, t1: this.landT, peak: this.landPeak };
         this.airFrom = null; this.highRun = 0;
       }
     }

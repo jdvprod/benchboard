@@ -57,3 +57,48 @@ test("clockless samples are spaced at the rate and re-anchored when they drift",
   assert.ok(Math.abs(b[0] - (a[4] + 0.01)) < 1e-9);
   const d = c(20, 2); assert.ok(Math.abs(d[1] - 20) < 1e-9);
 });
+
+// a real session over Bluetooth: the sensor sends at its own rate, notifications arrive in uneven bursts (an iPhone
+// connection event every 15-45 ms), and when they arrive slower than the sensor sends, some readings are lost
+import { G as GG } from "../src/motion/jumpSensor";
+function overBluetooth(sensorHz: number, flights: number[], opt: { soft?: boolean; lossy?: boolean; seed?: number } = {}) {
+  let r = opt.seed ?? 7; const rnd = () => ((r = (r * 9301 + 49297) % 233280) / 233280);
+  const truth: { t: number; a: number }[] = []; let t = 0;
+  const add = (secs: number, f: (u: number) => number) => { const n = Math.max(1, Math.round(secs * sensorHz)); for (let i = 0; i < n; i++) { truth.push({ t, a: f((i + 0.5) / n) + (rnd() - 0.5) * 0.9 }); t += 1 / sensorHz; } };
+  for (const fl of flights) {
+    add(1.5, () => GG + Math.sin(t * 8) * 1.5); add(0.3, (u) => GG - 4.5 * Math.sin(u * Math.PI)); add(0.18, (u) => GG + 11 * Math.sin(u * Math.PI));
+    add(fl, () => 0.25 * GG); add(opt.soft ? 0.22 : 0.1, (u) => GG + (opt.soft ? 5 : 28) * Math.sin(u * Math.PI)); add(0.8, () => GG);
+  }
+  const c = new JumpCounter(), clock = sampleClock(100); let i = 0, now = 0.02;
+  while (i < truth.length) {
+    now += 0.015 + rnd() * 0.03;
+    const due = truth.filter((x, k) => k >= i && x.t <= now).length; if (!due) continue;
+    const send = opt.lossy ? Math.min(due, 2) : due, take = truth.slice(i + due - send, i + due); i += due; // lossy: only the last two get through
+    const ts = clock(now, take.length); take.forEach((x, k) => c.push(ts[k], x.a));
+  }
+  c.push(now + 1, GG); c.push(now + 1.5, GG);
+  return c.jumps;
+}
+const inch = (f: number) => (GG * f * f) / 8 / 0.0254;
+
+test("WitMotion over Bluetooth: every jump counted and measured, small and big, soft landings too", () => {
+  const flights = [0.2, 0.3, 0.42, 0.5, 0.58, 0.65];
+  for (const hz of [100, 50]) for (const soft of [false, true]) {
+    const js = overBluetooth(hz, flights, { soft });
+    assert.equal(js.length, flights.length, `${hz} Hz${soft ? " soft" : ""}: ${js.length} of ${flights.length}`);
+    js.forEach((j, k) => { const want = inch(flights[k]), got = j.height / 0.0254; assert.ok(Math.abs(got - want) <= Math.max(1.2, want * 0.08), `${hz} Hz${soft ? " soft" : ""}: ${got.toFixed(1)} in vs ${want.toFixed(1)}`); });
+  }
+});
+
+test("WitMotion over Bluetooth: readings lost in transit still give every jump", () => {
+  const flights = [0.25, 0.4, 0.55, 0.62], js = overBluetooth(100, flights, { lossy: true, seed: 11 });
+  assert.equal(js.length, flights.length);
+  js.forEach((j, k) => assert.ok(Math.abs(j.height / 0.0254 - inch(flights[k])) <= Math.max(2, inch(flights[k]) * 0.18), `${(j.height / 0.0254).toFixed(1)} vs ${inch(flights[k]).toFixed(1)}`));
+});
+
+test("WitMotion left at its default 10 a second: the jumps are still counted, the clock follows the real rate", () => {
+  const flights = [0.3, 0.5, 0.6], js = overBluetooth(10, flights, { seed: 5 });
+  assert.equal(js.length, flights.length, `${js.length}`);
+  js.forEach((j, k) => assert.ok(Math.abs(j.flight - flights[k]) <= 0.12, `${j.flight.toFixed(2)} vs ${flights[k]}`));
+  const clock = sampleClock(100); for (let k = 0; k < 40; k++) clock(k * 0.1, 1); assert.ok(Math.abs(clock.rate() - 10) < 1, String(clock.rate()));
+});
