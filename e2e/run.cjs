@@ -2056,7 +2056,11 @@ const scenarios = {
     await p.getByLabel("Player").selectOption({ label: "#7 Maya" });
     await p.getByRole("button", { name: "Start", exact: true }).click(); await p.waitForTimeout(2500);
     ok("jump sensor: counts every jump as it happens", (await p.locator(".sensor-score b").innerText()) === "5");
+    ok("jump sensor: a live trace of the readings while it counts", (await p.locator(".sensor-trace canvas").count()) === 1);
     await p.getByRole("button", { name: "Stop", exact: true }).click(); await p.waitForTimeout(200);
+    { const [dl] = await Promise.all([p.waitForEvent("download", { timeout: 5000 }).catch(() => null), p.getByRole("button", { name: "Download the readings" }).click()]);
+      const txt = dl ? require("fs").readFileSync(await dl.path(), "utf8") : "";
+      ok("jump sensor: the readings download, with each jump counted", /^# FloorCall jump sensor/.test(txt) && (txt.match(/^# jump \d+:/gm) || []).length === 5 && /\nseconds,g\n\d/.test(txt), txt.slice(0, 120)); }
     ok("jump sensor: best jump from hang time (0.70 s is about 24 in)", /^2[3-5] in$/.test(await p.locator(".kpi", { hasText: "Best" }).locator(".v").innerText()));
     await p.getByRole("button", { name: /Save to Maya/ }).click(); await p.waitForTimeout(200);
     ok("jump sensor: the session saves to her history", /Saved/.test(await p.getByRole("button", { name: /Saved/ }).innerText().catch(() => "")));

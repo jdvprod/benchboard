@@ -718,14 +718,16 @@ function SensorPanel() {
   const ctr = useRef<JumpCounter | null>(null), t0 = useRef(0), stopFn = useRef<(() => void) | null>(null);
   // the live signal: readings a second and the latest g, so a new sensor can be checked before the first jump
   const tally = useRef({ n: 0, g: 0 }), [sig, setSig] = useState<{ hz: number; g: number } | null>(null);
+  // every reading of the session (time, g), for the live trace and to download: real data to check the counting against
+  const raw = useRef<{ t: number[]; g: number[] }>({ t: [], g: [] }), trace = useRef<HTMLCanvasElement>(null);
   const p = player(who);
   useEffect(() => () => stopFn.current?.(), []);
   useEffect(() => { if (!on) return; const id = setInterval(() => { setSecs(Math.round(performance.now() / 1000 - t0.current)); setSig({ hz: tally.current.n, g: tally.current.g }); tally.current.n = 0; }, 1000); return () => clearInterval(id); }, [on]);
   const start = async () => {
     setErr(""); setSaved(false); setEnded(false); setJumps([]); setSecs(0);
     const c = new JumpCounter(); ctr.current = c; t0.current = performance.now() / 1000;
-    setSig(null); tally.current = { n: 0, g: 0 };
-    const feed = (t: number, a: number) => { tally.current.n++; tally.current.g = a / GRAV; if (c.push(t, a)) setJumps([...c.jumps]); };
+    setSig(null); tally.current = { n: 0, g: 0 }; raw.current = { t: [], g: [] };
+    const feed = (t: number, a: number) => { tally.current.n++; tally.current.g = a / GRAV; if (raw.current.t.length < 400000) { raw.current.t.push(t); raw.current.g.push(a / GRAV); } if (c.push(t, a)) setJumps([...c.jumps]); };
     const test = (window as any).__FC_TEST_SENSOR;
     if (test) { // tests: a recorded practice played back fast
       const data = synthSensor(test as number[]); let i = 0;
@@ -758,6 +760,33 @@ function SensorPanel() {
     patch("players", p.id, { motion: [rep, ...(p.motion || [])].slice(0, 60) }); setSaved(true);
   };
   const mmss = (n: number) => `${Math.floor(n / 60)}:${String(n % 60).padStart(2, "0")}`;
+  // the live trace: the last six seconds of readings, the free-fall line, and each counted jump shaded
+  useEffect(() => {
+    if (!on) return; let raf = 0;
+    const draw = () => {
+      const cv = trace.current, R = raw.current; raf = requestAnimationFrame(draw); if (!cv || !R.t.length) return;
+      const x = cv.getContext("2d"); if (!x) return; const dpr = window.devicePixelRatio || 1, w = cv.clientWidth, h = cv.clientHeight;
+      if (cv.width !== Math.round(w * dpr)) { cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); }
+      x.setTransform(dpr, 0, 0, dpr, 0, 0); x.clearRect(0, 0, w, h);
+      const tN = R.t[R.t.length - 1], span = 6, top = 4, X = (t: number) => w - ((tN - t) / span) * w, Y = (g: number) => h - 4 - (Math.min(top, Math.max(0, g)) / top) * (h - 8);
+      for (const j of ctr.current?.jumps || []) { if (j.t + j.flight < tN - span) continue; x.fillStyle = "rgba(52,211,153,.16)"; x.fillRect(X(j.t), 0, Math.max(2, X(j.t + j.flight) - X(j.t)), h); }
+      x.lineWidth = 1; x.setLineDash([4, 4]); x.strokeStyle = "rgba(255,184,107,.7)"; x.beginPath(); x.moveTo(0, Y(0.45)); x.lineTo(w, Y(0.45)); x.stroke();
+      x.strokeStyle = "rgba(237,241,247,.25)"; x.beginPath(); x.moveTo(0, Y(1)); x.lineTo(w, Y(1)); x.stroke(); x.setLineDash([]);
+      x.strokeStyle = "#7DB4FF"; x.lineWidth = 1.6; x.beginPath(); let first = true;
+      for (let i = R.t.length - 1; i >= 0 && R.t[i] >= tN - span; i--) { const px = X(R.t[i]), py = Y(R.g[i]); if (first) { x.moveTo(px, py); first = false; } else x.lineTo(px, py); }
+      x.stroke();
+    };
+    draw(); return () => cancelAnimationFrame(raf);
+  }, [on]);
+  /** Every reading of the session as a spreadsheet, with the jumps counted: to check the counting against real data. */
+  const download = () => {
+    const R = raw.current; if (!R.t.length) return; const t0r = R.t[0];
+    const lines = [`# FloorCall jump sensor, ${new Date().toISOString()}, sensor: ${kind}${link ? " (" + link + ")" : ""}, ${R.t.length} readings, ${jumps.length} jumps counted`,
+      ...jumps.map((j, i) => `# jump ${i + 1}: at ${(j.t - t0r).toFixed(3)} s, ${j.flight.toFixed(3)} s in the air, ${(j.height / 0.0254).toFixed(1)} in, ${j.impact.toFixed(2)} g landing`),
+      "seconds,g", ...R.t.map((t, i) => `${(t - t0r).toFixed(4)},${R.g[i].toFixed(4)}`)];
+    const a = document.createElement("a"), url = URL.createObjectURL(new Blob([lines.join("\n")], { type: "text/csv" }));
+    a.href = url; a.download = `floorcall-jumps-${todayISO()}.csv`; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 4000);
+  };
   return <>
     <p className="muted mo-lead">Count every jump in a practice and time each one for height, with just this phone. Slip it into a snug running belt or the waistband at the small of her back, screen in, tap Start, and play. Hang time is measured the same way jump mats measure it.</p>
     <div className="grid2 mo-grid">
@@ -776,6 +805,8 @@ function SensorPanel() {
           </ul>}
           <div className="row">{on ? <button className="btn primary" onClick={stop}>Stop</button> : <button className="btn primary" onClick={start}>{ended ? "Start a new session" : "Start"}</button>}</div>
           {on && sig && <p className={"small sensor-sig" + (sig.hz < 50 && secs >= 3 ? " low" : "")} role="status"><b>{sig.hz}</b> readings a second · <b>{sig.g.toFixed(2)} g</b>{sig.hz < 50 && secs >= 3 ? (kind === "wit" ? " · Too slow to time jumps well (it needs about 100). Switch the sensor off and on, then Start again; FloorCall sets it to 100 when it connects." : " · Too slow to time jumps well (it needs about 100).") : secs < 4 ? " · Standing still should read about 1.00 g." : ""}</p>}
+          {on && <div className="sensor-trace"><canvas ref={trace} aria-label="The sensor's readings over the last six seconds" /><span className="small muted">Each jump shows as a dip below the dashed line (in the air) and a spike (the landing); counted jumps turn green.</span></div>}
+          {ended && raw.current.t.length > 0 && <p className="small"><button className="linkish" onClick={download}>Download the readings</button> <span className="muted">(a spreadsheet of every reading and each jump counted)</span></p>}
           {err && <p className="banner warn" role="alert">{err}</p>}
         </div>
       </Card>
