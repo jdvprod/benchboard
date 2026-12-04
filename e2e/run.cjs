@@ -238,6 +238,7 @@ const scenarios = {
     await pl("Eve").click(); await p.getByRole("button", { name: "Blocked", exact: true }).click(); await skipIfAsked(p);
     ok("blocked gives them the point", / 1 SET 2 .* 1 /.test(await score(p)), await score(p));
     await p.getByRole("button", { name: "Their kill", exact: true }).click(); await skipIfAsked(p); await p.keyboard.press("Escape");
+    ok("timeout call: quiet for an early 2-0 run", (await p.locator(".to-nudge").count()) === 0);
     await p.getByRole("button", { name: /^Timeout · E2E High/ }).click(); await p.waitForTimeout(100);
     await p.getByRole("button", { name: "Their error", exact: true }).click(); await skipIfAsked(p); await p.keyboard.press("Escape");
     const before = await score(p); await p.keyboard.press("Backspace"); await p.waitForTimeout(150);

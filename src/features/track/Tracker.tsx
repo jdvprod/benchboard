@@ -19,6 +19,7 @@ import { Card, ConfirmButton, copyText } from "../../ui/kit";
 import { useDragDrop } from "../../ui/drag";
 import { AiCard } from "../../ui/ai";
 import { timeoutPrompt } from "../../ai/prompts";
+import { timeoutCall } from "../../sports/volleyball/timeoutCall";
 import { go } from "../../app/router";
 import { SplitEditor, SplitState } from "../practice/SplitEditor";
 import { parseQuick, QUICK_HELP, spokenToCodes } from "../../sports/volleyball/quickcodes";
@@ -177,6 +178,19 @@ function Banners({ m, R }: { m: Match; R: Replay }) {
   </>;
 }
 
+/* ---------- the timeout call: the moments coaches call one, while there's time to ---------- */
+const dismissed = new Set<string>();
+function TimeoutNudge({ m, names, onTake }: { m: Match; names: { us: string; them: string }; onTake: () => void }) {
+  const [, bump] = useState(0), R = replayOf(m);
+  if (!R || m.scrim || m.kind !== "match" || jobOf(m) === "stats") return null;
+  const call = timeoutCall(R, { bestOf: m.bestOf || 5, setTo: m.setTo, cap: m.cap, them: names.them });
+  if (!call || dismissed.has(m.id + call.key)) return null;
+  return <div className={"to-nudge" + (call.urgent ? " urgent" : "")} role="status">
+    <p><b>Timeout?</b> {call.text}</p>
+    <div className="row"><button className="btn sm primary" onClick={onTake}>Take a timeout</button><button className="btn sm ghost" onClick={() => { dismissed.add(m.id + call.key); bump((n) => n + 1); }}>Not now</button></div>
+  </div>;
+}
+
 /* ---------- control bar ---------- */
 function ControlBar({ m, c, names }: { m: Match; c: SetState; names: { us: string; them: string } }) {
   const t = team()!, lim = t.settings.subLimit;
@@ -191,7 +205,8 @@ function ControlBar({ m, c, names }: { m: Match; c: SetState; names: { us: strin
       <button className="ctrl" onClick={undo}>Undo<small>your last entry</small></button>
       <FocusToggle />
     </div>);
-  return (
+  return (<>
+    <TimeoutNudge m={m} names={names} onTake={() => timeout("us")} />
     <div className="ctrlbar">
       <button className="ctrl us grow" disabled={c.to.us >= 2} onClick={() => timeout("us")}>Timeout · {names.us}<small>{2 - c.to.us} left · shows talking points</small></button>
       <button className="ctrl them grow" disabled={c.to.them >= 2} onClick={() => timeout("them")}>Timeout · {names.them}<small>{2 - c.to.them} left</small></button>
@@ -204,7 +219,7 @@ function ControlBar({ m, c, names }: { m: Match; c: SetState; names: { us: strin
       <button className="ctrl" onClick={undo}>Undo<small>your last entry</small></button>
       <FocusToggle />
       <EndMatch m={m} />
-    </div>);
+    </div></>);
 }
 
 function EndMatch({ m }: { m: Match }) {
