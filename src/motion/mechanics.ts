@@ -138,6 +138,33 @@ const metric = (id: string, label: string, value: number | null, text: string, t
 /** good inside [g0,g1], ok inside [o0,o1], otherwise work. */
 const band = (v: number | null, g0: number, g1: number, o0: number, o1: number): Status => (v == null ? "info" : v >= g0 && v <= g1 ? "good" : v >= o0 && v <= o1 ? "ok" : "work");
 
+/** Levels a clip filmed with the camera rolled a little (a handheld phone, a crooked tripod): the floor is where her
+ * feet come down, so a line through the lowest foot in each frame, fit to the frames where she's on the floor, gives
+ * the floor's slope in the picture; everything is turned back by that much. Only when she travels far enough across
+ * the frame to show the slope (a side-on approach), and only for a tilt between half a degree and 15 degrees. */
+export function level(F: PoseFrame[], tall: number): PoseFrame[] {
+  const FEET = [27, 28, 29, 30, 31, 32];
+  const pts: [number, number][] = [];
+  for (const f of F) { let lo: [number, number] | null = null; for (const j of FEET) { const p = f.k[j]; if (p && (p[2] ?? 1) >= 0.3 && (!lo || p[1] > lo[1])) lo = [p[0], p[1]]; } if (lo) pts.push(lo); }
+  if (pts.length < 10) return F;
+  const xs = pts.map((p) => p[0]), spanX = Math.max(...xs) - Math.min(...xs);
+  if (spanX < 1.2 * tall) return F; // not enough travel across the frame to tell a tilt from a step up
+  // fit, then keep the points on or below the line (feet down) and fit again
+  let use = pts, a = 0, b = 0;
+  for (let it = 0; it < 4; it++) {
+    const n = use.length, mx = use.reduce((s, p) => s + p[0], 0) / n, my = use.reduce((s, p) => s + p[1], 0) / n;
+    const sxx = use.reduce((s, p) => s + (p[0] - mx) ** 2, 0), sxy = use.reduce((s, p) => s + (p[0] - mx) * (p[1] - my), 0);
+    b = sxx > 0 ? sxy / sxx : 0; a = my - b * mx;
+    const res = pts.map((p) => p[1] - (a + b * p[0])), cut = [...res].sort((u, v) => u - v)[Math.floor(res.length * 0.4)];
+    use = pts.filter((_, i) => res[i] >= cut);
+    if (use.length < 8) break;
+  }
+  const ang = Math.atan(b), deg = Math.abs(ang * 180 / Math.PI);
+  if (deg < 0.5 || deg > 15) return F;
+  const c = Math.cos(-ang), s = Math.sin(-ang), cx = (Math.min(...xs) + Math.max(...xs)) / 2, cy = a + b * cx;
+  return F.map((f) => ({ ...f, k: f.k.map((p) => (p ? [cx + (p[0] - cx) * c - (p[1] - cy) * s, cy + (p[0] - cx) * s + (p[1] - cy) * c, p[2]] as Pt : null)) }));
+}
+
 export function analyze(raw: PoseFrame[], skill: Skill, opt: { /** net height in meters (2.24 women and girls, 2.43 men) */ net?: number; /** when the ball was met, from ball tracking (passes) */ contactT?: number; heightM?: number | null; view?: View | "auto" } = {}): Analysis {
   const viewAuto = opt.view !== "side" && opt.view !== "front";
   let view: View = opt.view === "front" ? "front" : "side";
@@ -147,7 +174,7 @@ export function analyze(raw: PoseFrame[], skill: Skill, opt: { /** net height in
   if (seen / raw.length < 0.6) return empty("Couldn't see one player clearly enough. Film from the side with the whole body in frame and one player in view.");
   // clean the raw tracks first: swaps, glitches, gaps, then a zero-lag Butterworth (see filter.ts)
   const rawTall = pct(raw.map((f) => { const a = f.k[L.nose], b = mid(f.k[L.lAn], f.k[L.rAn]); return ok(a) && b ? Math.hypot(a[0] - b[0], a[1] - b[1]) : NaN; }), 0.85);
-  const F = refine(raw, Number.isFinite(rawTall) ? rawTall / 0.87 : 500), n = F.length, T = F.map((f) => f.t), fps = (n - 1) / Math.max(1e-6, T[n - 1] - T[0]);
+  const F = level(refine(raw, Number.isFinite(rawTall) ? rawTall / 0.87 : 500), Number.isFinite(rawTall) ? rawTall : 500), n = F.length, T = F.map((f) => f.t), fps = (n - 1) / Math.max(1e-6, T[n - 1] - T[0]);
   const at = (i: number, j: number) => F[i].k[j];
   const hip = (i: number) => mid(at(i, L.lHip), at(i, L.rHip));
   const ank = (i: number) => mid(at(i, L.lAn), at(i, L.rAn));
@@ -380,7 +407,12 @@ export function analyze(raw: PoseFrame[], skill: Skill, opt: { /** net height in
       // contact: long arm, high, in front, at the top of the jump; then the snap and follow-through
       const ev2 = elbowAt(contact), evv = ev2 != null ? Math.round(ev2) : null;
       add("Contact", metric("reach", "Arm extension at contact", evv, `${evv}°`, "155° or more", band(evv, 155, 181, 140, 181), "Contact with a long arm at the top of the reach; a bent elbow costs height and power."));
-      const no = at(contact, L.nose), wr = at(contact, S.wr), sh = at(contact, S.sh), hi = ok(no) && ok(wr) ? (no[1] - wr[1]) / bodyPx : null;
+      // the moment of contact between frames: the top of the hand's path (a parabola through the frames around it), and
+      // the shoulder and hand there; the hand moves fast through contact, so the nearest frame alone swings by inches
+      const cy0 = at(contact - 1, S.wr), cy1 = at(contact, S.wr), cy2 = at(contact + 1, S.wr);
+      const cOff = ok(cy0) && ok(cy1) && ok(cy2) ? (() => { const d = cy0[1] - 2 * cy1[1] + cy2[1]; return d > 0 ? Math.max(-0.5, Math.min(0.5, (0.5 * (cy0[1] - cy2[1])) / d)) : 0; })() : 0;
+      const atC = (j: number): Pt | null => { const i2 = cOff >= 0 ? contact + 1 : contact - 1, u = Math.abs(cOff), p = at(contact, j), q = at(i2, j); return ok(p) && ok(q) ? [p[0] + (q[0] - p[0]) * u, p[1] + (q[1] - p[1]) * u, p[2]] : p; };
+      const no = at(contact, L.nose), wr = atC(S.wr), sh = atC(S.sh), hi = ok(no) && ok(wr) ? (no[1] - wr[1]) / bodyPx : null;
       add("Contact", metric("high", "High contact", hi, hi != null ? (hi >= 0.2 ? "Full reach" : hi >= 0.13 ? "A little low" : "Low") : "", "Hand at full reach above the head", band(hi, 0.2, 2, 0.13, 2), "Hit at the very top of your reach. Every inch higher opens more of their court."));
       const fwd = ok(sh) && ok(wr) ? ((wr[0] - sh[0]) * dir) / bodyPx : null;
       add("Contact", metric("in-front", "Contact in front of the hitting shoulder", fwd, fwd != null ? (fwd >= 0 ? `${Math.round(fwd * heightM * 100)} cm in front` : `${Math.round(-fwd * heightM * 100)} cm behind`) : "", "A little in front", band(fwd, 0, 0.18, -0.04, 0.26), "Meet the ball in front of the hitting shoulder. Behind the head it goes long; too far out front it goes into the net."));
