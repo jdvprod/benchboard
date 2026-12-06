@@ -1,4 +1,4 @@
-/** FloorCall Academy → Strength and jumping: lifting, plyometrics and injury prevention for volleyball players.
+/** The drill library → Strength and jumping: lifting, plyometrics and injury prevention for volleyball players.
  * Built on widely used, evidence-based practice: technique before load, plyometric volume counted in foot contacts,
  * neuromuscular (landing) training to lower knee-injury risk, balance work for ankles, rotator-cuff and shoulder-blade
  * strength for hitters, and slow, heavy work for jumper's knee. Every exercise has a level and the same shape as a

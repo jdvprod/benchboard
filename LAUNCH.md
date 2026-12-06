@@ -119,11 +119,9 @@ Do this before sharing the link: `getfloorcall.com/beach/` redirects to the beac
 
 Beach matches are saved on the device. A scorer with a free account can tap Go live to share a match by link; anyone with the link follows the score with no account (needs database version 21). The site keeps working with no signal after its first load, and a finished match can be sent as a share link.
 
-## Academy site
+## Drill library (was the Academy site)
 
-FloorCall Academy (hitting, setting, serving, serve receive, defense; a version for players and one for coaches) is built with everything else and lives at `academy.getfloorcall.com`. One step in Cloudflare:
-Workers → floorcall → Settings → Domains & Routes → Add → Custom domain → `academy.getfloorcall.com`.
-It needs no database and no account. Players' checklists stay on their device. A coach's "Add to my practice" opens the coaching app and puts the drill in that team's drill library. The words and drills are in `src/academy/content.ts`.
+FloorCall Academy is no longer its own site. Its drills (every skill, blocking, team play, strength and jumping, the mental game) are the **FloorCall drills** tab in Practice: coaches add any drill to their own drills or send it to their players, who see it under "From your coach" on the team page. `academy.getfloorcall.com` forwards there, so keep its custom domain on the Worker for old links.
 
 ## Lessons site
 

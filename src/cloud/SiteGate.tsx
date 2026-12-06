@@ -1,4 +1,4 @@
-/** Academy, Beach and Recruit need a FloorCall account before anything shows (only FloorCall Live is open to everyone).
+/** Beach and Recruit need a FloorCall account before anything shows (only FloorCall Live is open to everyone).
  * Links someone shares to watch (a beach match, a player's profile) stay open, like Live. Each site has its own sign-in. */
 import "./miniauth.css";
 import type { ReactNode } from "react";

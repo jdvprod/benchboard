@@ -45,7 +45,6 @@ const upcoming = (s: { starts: string; minutes: number; status: string }) => s.s
 const shortDate = (iso: string) => { const d = new Date(iso); return d.toLocaleDateString(undefined, { month: "short", day: "numeric", ...(d.getFullYear() !== new Date().getFullYear() ? { year: "numeric" } : {}) }); };
 const dayKey = (iso: string) => new Date(iso).toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" });
 const time = (iso: string) => new Date(iso).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
-const academy = (s: string) => placeUrl("academy", "players/" + s);
 const skillName = (s: string) => REP_KINDS[s as SkillId]?.name || s;
 const joinLink = (code: string) => placeUrl("lessons", "join/" + code);
 const clinicLink = (code: string) => placeUrl("lessons", "c/" + code);
@@ -284,7 +283,7 @@ function SessionPage({ book, s, act }: { book: Book; s: Sess; act: Act }) {
         <a className="btn" href={`#/s/${s.id}/edit`}>Edit</a>
       </div>
     </div>
-    {s.focus.length > 0 && <p className="ls-focusline">Focus: {s.focus.map((f, i) => <span key={f}>{i ? ", " : ""}<a href={academy(f)} target="_blank" rel="noopener">{skillName(f)}</a></span>)} <small className="muted">(Academy guides open in a new tab)</small></p>}
+    {s.focus.length > 0 && <p className="ls-focusline">Focus: {s.focus.map((f, i) => <span key={f}>{i ? ", " : ""}{skillName(f)}</span>)}</p>}
     {(s.open || s.public) && <div className="ls-callout">
       {s.open && <p><b>Open to book.</b> Your athletes and their parents can book {s.capacity ? `the ${plural(Math.max(s.capacity - s.athletes.length, 0), "spot")} left` : "a spot"} from their FloorCall Lessons page.</p>}
       {s.public && s.code && <div><p><b>Public sign-up page.</b> Share this link anywhere: {reqs.length ? plural(reqs.length, "sign-up") + " waiting for you." : "sign-ups come to you to accept."}</p>
@@ -468,7 +467,7 @@ function Progress({ rows, title = "Progress" }: { rows: { starts: string; reps: 
     <div className="ls-prog">{skills.map((k) => { const t = trend(rows, k); return <div key={k} className="ls-prog-card">
       <div className="ls-prog-hd"><span>{REP_KINDS[k].measure}</span><b>{fmtMeasure(k, measure(all, k))}</b></div>
       {t.length > 1 && <Spark k={k} pts={t} />}
-      <p className="small muted">{plural(total(all, k), "rep")} over {plural(t.length, "session")}: {detail(all, k)}. <a href={academy(k)} target="_blank" rel="noopener">{REP_KINDS[k].name} drills</a></p>
+      <p className="small muted">{plural(total(all, k), "rep")} over {plural(t.length, "session")}: {detail(all, k)}.</p>
     </div>; })}</div>
   </section>;
 }
@@ -537,7 +536,7 @@ function AthleteSide({ route, coach }: { route: string[]; coach: boolean }) {
         <div className="ls-card-when"><b>{new Date(s.starts).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" })}</b><span>{time(s.starts)} · {s.minutes} min</span></div>
         <div className="ls-card-body"><h3>{sessionName(s)}</h3>
           {s.place && <p>{s.place}</p>}
-          {s.focus.length > 0 && <p className="ls-focusline">Working on {s.focus.map((f, i) => <span key={f}>{i ? ", " : ""}<a href={academy(f)}>{skillName(f).toLowerCase()}</a></span>)}</p>}
+          {s.focus.length > 0 && <p className="ls-focusline">Working on {s.focus.map((f, i) => <span key={f}>{i ? ", " : ""}{skillName(f).toLowerCase()}</span>)}</p>}
           {s.shared_note && <p className="ls-shared">{s.shared_note}</p>}
           <div className="row">
             <button className="btn sm" onClick={() => download(sessionName(s) + ".ics", ics([s as any]), "text/calendar")}>Add to calendar</button>

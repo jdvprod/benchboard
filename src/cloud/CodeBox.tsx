@@ -1,4 +1,4 @@
-/** "Got a code from your coach or trainer?" One box on the player-facing sites (Academy, Beach, Recruit) that takes
+/** "Got a code from your coach or trainer?" One box on the player-facing sites (Beach, Recruit, Lessons) that takes
  * either a team code (joins the team, so the team's plan covers the player) or a FloorCall Lessons code. Once someone
  * is on a team or in a trainer's lessons, it says what covers them instead. Coaches never see it. */
 import { useEffect, useState } from "react";

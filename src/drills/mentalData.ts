@@ -1,4 +1,4 @@
-/** FloorCall Academy → The mental game: reading the game, making faster decisions, handling pressure and bad days,
+/** The drill library → The mental game: reading the game, making faster decisions, handling pressure and bad days,
  * and being a good teammate and leader. Each topic has the ideas, drills that train them (on your own or with a team),
  * and situation questions to test yourself, each with the best answer and why. Plain data, easy to review. */
 import { WORK_TOPICS } from "./workData";

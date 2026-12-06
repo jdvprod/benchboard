@@ -1,4 +1,4 @@
-/** FloorCall Academy: what to teach and learn for each skill. One source for both views: players read the cues, the
+/** The drill library: what to teach and learn for each skill. One source for both views: players read the cues, the
  * self-check and drills they can do on their own; coaches read what to watch for, team concepts and team drills.
  * Plain data, so it's easy to review and extend. Categories match the practice planner's (DRILL_CATEGORIES). */
 

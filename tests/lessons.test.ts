@@ -86,7 +86,7 @@ test("rotation wheel: players move one spot clockwise each rotation", () => {
   for (let k = 0; k < 6; k++) for (let r = 1; r < 6; r++) assert.equal((POS_ANGLE[posOf(k, r + 1)] - POS_ANGLE[posOf(k, r)] + 360) % 360, 60);
 });
 
-import { LIBRARY, AREAS } from "../src/academy/content";
+import { LIBRARY, AREAS } from "../src/drills/content";
 test("drill library: big, leveled, no duplicate ids, every drill complete", () => {
   assert.ok(LIBRARY.length >= 140, String(LIBRARY.length));
   assert.equal(new Set(LIBRARY.map((x) => x.id)).size, LIBRARY.length);
@@ -103,33 +103,33 @@ test("notes: a picked set of players is named for its position group", () => {
   assert.equal(groupOf(P, ["a", "c"]), null);
 });
 
-import { ALL_QUESTIONS, MENTAL, quizFor } from "../src/academy/mentalData";
-test("academy mental game: every situation has a valid best answer and an explanation; the mixed test draws 10 different ones", () => {
+import { ALL_QUESTIONS, MENTAL, quizFor } from "../src/drills/mentalData";
+test("drill library, mental game: every situation has a valid best answer and an explanation; the mixed test draws 10 different ones", () => {
   assert.ok(MENTAL.length >= 8 && ALL_QUESTIONS.length >= 40, String(ALL_QUESTIONS.length));
   for (const x of ALL_QUESTIONS) { assert.ok(x.answer >= 0 && x.answer < x.options.length, x.q); assert.ok(x.why.length > 30, x.q); assert.equal(new Set(x.options).size, x.options.length, x.q); }
   const t = quizFor("all", 10, 42); assert.equal(t.length, 10); assert.equal(new Set(t.map((x) => x.q)).size, 10);
   assert.deepEqual(quizFor("all", 10, 42).map((x) => x.q), t.map((x) => x.q), "same seed, same test");
   assert.equal(quizFor("pressure").length, MENTAL.find((m) => m.id === "pressure")!.questions.length);
 });
-import { shuffled } from "../src/academy/mentalData";
-test("academy quiz: options are shuffled but the best answer follows", () => {
+import { shuffled } from "../src/drills/mentalData";
+test("drill library quiz: options are shuffled but the best answer follows", () => {
   const places = new Set<number>();
   for (const [i, x] of ALL_QUESTIONS.entries()) { const s = shuffled(x, 7 + i); assert.equal(s.options[s.answer], x.options[x.answer]); places.add(s.answer); }
   assert.ok(places.size >= 3, "the answer isn't always in one spot");
 });
 
-test("academy library: every drill has a unique id, steps and coaching points", () => {
+test("drill library: every drill has a unique id, steps and coaching points", () => {
   const ids = LIBRARY.map((x) => x.id); assert.equal(new Set(ids).size, ids.length, ids.filter((x, i) => ids.indexOf(x) !== i).join(", "));
   for (const x of LIBRARY) { assert.ok(x.how.length >= 1 && x.points.length >= 1, x.id); assert.ok(x.minutes > 0, x.id); }
   assert.ok(LIBRARY.length >= 300, String(LIBRARY.length));
 });
-test("academy quiz: a difficulty picks only that level, with enough hard situations for a full test", () => {
+test("drill library quiz: a difficulty picks only that level, with enough hard situations for a full test", () => {
   const hard = quizFor("all", 10, 3, "Advanced"); assert.equal(hard.length, 10); assert.ok(hard.every((x) => x.level === "Advanced"));
   assert.ok(ALL_QUESTIONS.filter((x) => x.level === "Advanced").length >= 40);
   for (const t of MENTAL) { const q = quizFor(t.id, 10, 1, "Advanced"); assert.ok(q.length >= 1, t.id); }
 });
 
-import { WORK_TOPICS } from "../src/academy/workData";
+import { WORK_TOPICS } from "../src/drills/workData";
 test("work team school: each job has ideas, a drill and situations at more than one level, and isn't in the Game IQ test", () => {
   assert.deepEqual(WORK_TOPICS.map((t) => t.id), ["work-basics", "line-judge", "scorekeeper", "libero-tracker", "down-ref"]);
   for (const t of WORK_TOPICS) { assert.ok(t.ideas.length >= 4 && t.drills.length >= 1 && t.questions.length >= 5, t.id); assert.ok(new Set(t.questions.map((x) => x.level)).size >= 2, t.id); }

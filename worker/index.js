@@ -4,7 +4,7 @@
  *   live.getfloorcall.com     FloorCall Live   (files under /live/)
  *   recruit.getfloorcall.com  FloorCall Recruit (files under /recruit/)
  *   beach.getfloorcall.com    FloorCall Beach   (files under /beach/)
- *   academy.getfloorcall.com  FloorCall Academy (files under /academy/)
+ *   academy.getfloorcall.com  (retired: forwards to the drill library in the coaching app)
  *   lessons.getfloorcall.com  FloorCall Lessons (files under /lessons/)
  * workers.dev and other test addresses work as before: /, /live/, /recruit/ side by side. */
 const PAGE = /(\.html|\/)$/;
@@ -19,9 +19,11 @@ export default {
     const asset = (path) => env.ASSETS.fetch(new Request(new URL(path, url), req));
     let p = url.pathname;
     if (kind === "www") return go("", p);
+    // FloorCall Academy is now the drill library inside the coaching app
+    if (kind === "academy" || p === "/academy" || p.startsWith("/academy/")) return Response.redirect(`https://app.${apex}/#/practice/library`, 301);
     // old links: getfloorcall.com/live/… and /recruit/… now live on their own addresses
-    for (const s of ["live", "recruit", "beach", "academy", "lessons"]) if (kind !== s && (p === "/" + s || p.startsWith("/" + s + "/"))) return go(s, p.slice(s.length + 1) || "/");
-    if (kind === "live" || kind === "recruit" || kind === "beach" || kind === "academy" || kind === "lessons") {
+    for (const s of ["live", "recruit", "beach", "lessons"]) if (kind !== s && (p === "/" + s || p.startsWith("/" + s + "/"))) return go(s, p.slice(s.length + 1) || "/");
+    if (kind === "live" || kind === "recruit" || kind === "beach" || kind === "lessons") {
       if (p.startsWith("/" + kind + "/")) p = p.slice(kind.length + 1);
       const r = await asset("/" + kind + p);
       if (r.status !== 404) return r;

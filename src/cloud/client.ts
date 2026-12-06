@@ -27,7 +27,7 @@ export function config(): { url: string; key: string } | null {
 export function setConfig(c: { url: string; key: string } | null) { write(CONFIG_KEY, c); }
 export const cloudAvailable = () => !!config();
 
-/* Each FloorCall site (app., live., academy., lessons. …) is its own origin with its own storage, so each keeps its own
+/* Each FloorCall site (app., live., lessons. …) is its own origin with its own storage, so each keeps its own
  * sign-in: being signed in to the coach app doesn't sign you in to Lessons. A site you don't have access to says so
  * (see AccessNote). Earlier builds shared the session in a *.getfloorcall.com cookie; clear any left behind. */
 try { if (/(^|\.)getfloorcall\.com$/.test(location.hostname)) for (const k of ["fc_s", "fc_out"]) document.cookie = `${k}=; Domain=.getfloorcall.com; Path=/; Max-Age=0; SameSite=Lax; Secure`; } catch { /* not a browser */ }

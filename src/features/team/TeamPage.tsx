@@ -30,6 +30,7 @@ import { deleteTeamEverywhere, isLinked, leaveTeam, roleOn } from "../../cloud/s
 import { isViewer } from "../../app/viewAs";
 import { FeesCard } from "../club/FeesCard";
 import { SeasonOptions } from "../../ui/SeasonOptions";
+import { FromCoach } from "../practice/FloorCallLibrary";
 
 export function TeamPage({ sub }: { sub?: string }) {
   if (sub === "new") return <div className="page"><Card title="Add a team"><NewTeamForm /></Card></div>;
@@ -140,6 +141,7 @@ function ViewerTeam() {
               <span className="row" style={{ flexWrap: "nowrap" }}>{played && <b className="num">{R!.wonUs}–{R!.wonThem}</b>}<button className="btn sm" onClick={() => { setUi({ statsScope: "m:" + m.id }); go("stats"); }}>Stats</button></span></li>; })}</ul>}
         </Card>
         <Announcements />
+        <FromCoach teamId={t.id} />
         {!ui.previewPlayer && <CloudCard />}
         {!ui.previewPlayer && <TeamFate />}
       </div>

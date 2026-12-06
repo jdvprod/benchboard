@@ -9,6 +9,7 @@ import { Drill, DRILL_CATEGORIES, PlanBlock, PracticePlan } from "../../data/mod
 import { aggregate } from "../../sports/volleyball/engine";
 import { fmtAvg, fmtHit, fmtPct, fmtSigned, inSystem, outOfSystem, teamMetrics, transition } from "../../sports/volleyball/metrics";
 import { placeUrl } from "../../cloud/links";
+import { FloorCallLibrary } from "./FloorCallLibrary";
 import { Card, ConfirmButton, copyText, download, fmtDate, Seg } from "../../ui/kit";
 import { Tracker } from "../track/Tracker";
 import { balancedSplit, SplitEditor, SplitState } from "./SplitEditor";
@@ -26,7 +27,7 @@ const CAT_COLOR: Record<string, string> = {
 };
 const catColor = (c: string) => CAT_COLOR[c] || "#A4AAB2";
 
-/** A drill sent from FloorCall Academy (#/practice/drill:<base64url JSON {n,c,m,d}>), added to this team's drill library. */
+/** A drill sent by link (#/practice/drill:<base64url JSON {n,c,m,d}>), added to this team's drill library. */
 export function importDrill(code: string, teamId: string): Drill | null {
   try {
     const b = code.replace(/-/g, "+").replace(/_/g, "/"), bin = atob(b + "=".repeat((4 - (b.length % 4)) % 4));
@@ -42,7 +43,8 @@ export function importDrill(code: string, teamId: string): Drill | null {
 
 export function PracticePage({ id }: { id?: string } = {}) {
   const m = currentMatch();
-  const [tab, setTab] = useState<"plan" | "scrim" | "history" | "drills">(id?.startsWith("drill:") ? "drills" : "plan");
+  const [tab, setTab] = useState<"plan" | "scrim" | "history" | "drills" | "library">(id?.startsWith("drill:") ? "drills" : id === "library" ? "library" : "plan");
+  useEffect(() => { if (id === "library") setTab("library"); }, [id]);
   useEffect(() => {
     if (!id?.startsWith("drill:")) return;
     const t = team(), before = drillsOf().length, d = t && importDrill(id.slice(6), t.id);
@@ -56,13 +58,14 @@ export function PracticePage({ id }: { id?: string } = {}) {
   </div>;
   return <div className="page">
     <div className="pagehead"><h1>Practice</h1>
-      <Seg value={tab} onChange={setTab} options={[["plan", "Plans"], ["scrim", "Scrimmage"], ["drills", "Drill library"], ["history", "History"]]} label="Practice section" />
+      <Seg value={tab} onChange={setTab} options={[["plan", "Plans"], ["scrim", "Scrimmage"], ["drills", "Your drills"], ["library", "FloorCall drills"], ["history", "History"]]} label="Practice section" />
     </div>
     {m && <div className="banner"><p>A match is in progress. Starting practice tracking will finish it.</p></div>}
     {tab === "plan" && <Plans />}
     {tab === "plan" && !isViewer() && <WorkloadCard />}
     {tab === "scrim" && <ScrimSetup />}
     {tab === "drills" && <DrillLibrary />}
+    {tab === "library" && <FloorCallLibrary />}
     {tab === "history" && <History />}
   </div>;
 }
@@ -217,7 +220,7 @@ function DrillLibrary() {
   const blank = (): Drill => ({ id: uid("dr"), teamId: team()!.id, name: "", category: "Game play", minutes: 10, description: "", focus: [] });
   return <div className="grid2" style={{ alignItems: "start" }}>
     <Card title={`Drills (${drills.length})`} actions={<button className="btn sm primary" onClick={() => setEdit(blank())}>New drill</button>}>
-      <p className="small" style={{ marginBottom: 10 }}><a href={placeUrl("academy", "coaches/drills")} target="_blank" rel="noopener"><b>Browse the FloorCall drill library</b></a>: about 150 drills for every skill, beginner to advanced. Add any of them here in one tap, or send them to your players.</p>
+      <p className="small" style={{ marginBottom: 10 }}>Your team's drills, for any practice plan. <button className="linkbtn" onClick={() => { location.hash = "#/practice/library"; }}><b>Browse FloorCall drills</b></button>: more than 350 for every skill, ready to add or send to your players.</p>
       {hidden > 0 && <p className="small muted" style={{ marginBottom: 8 }}>{every ? "Showing every drill." : `${hidden} ${hidden === 1 ? "drill is" : "drills are"} for ${t.gender === "girls" ? "boys'" : "girls'"} teams.`} <button className="linkbtn" onClick={() => setEvery(!every)}>{every ? `Only ${t.gender}'s drills` : "Show them"}</button></p>}
       {DRILL_CATEGORIES.map((c) => { const ds = drills.filter((d) => d.category === c); return ds.length ? <div key={c} style={{ marginBottom: 10 }}>
         <div className="label" style={{ color: catColor(c) }}>{c}</div>

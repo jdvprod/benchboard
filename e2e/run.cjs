@@ -684,7 +684,7 @@ const scenarios = {
     ok("the guide explains a tournament day, work duty and what to bring", (await P.locator(".lv-guide h1").innerText()) === "Club volleyball: a guide for families" && (await P.locator(".lv-guide .lv-card").count()) === 7 && /Libero tracker/.test(await P.locator(".lv-guide").innerText()));
     ok("the guide shows the team's rule", /TN Club has a 24-hour rule/.test(await P.locator(".lv-guide-rule").innerText()));
     ok("the guide fits a phone", (await overflow(P)) <= 1);
-    ok("the guide links to the work team school", (await P.locator(".lv-guide a[href*='mental']").count()) === 1 && (await P.locator(".lv-tn-guide a[href*='mental']").count()) === 0);
+    ok("the guide covers working a match, with no link to the retired Academy", (await P.locator(".lv-guide a[href*='academy'], .lv-guide a[href*='mental']").count()) === 0);
     { const cx = await contrast(P); ok("the guide has enough contrast", !cx.length, cx.slice(0, 3).join(" | ")); }
     if (process.env.SHOTS) await P.screenshot({ path: path.join(process.env.SHOTS, "guide.png"), fullPage: true });
     await P.getByRole("link", { name: /TN Club/ }).first().click(); await P.waitForTimeout(400);
@@ -1490,7 +1490,7 @@ const scenarios = {
     const p = await newPage(browser, { phone: true });
     await p.goto(U + "beach/"); await p.waitForTimeout(500);
     await siteSignUp(p, "beach-player@e2e.test", "athlete", "Ava Beach");
-    ok("beach site opens with a start form and links to the other sites", (await p.getByRole("button", { name: "Start match" }).count()) === 1 && (await p.locator(".site-switch a").count()) === 6);
+    ok("beach site opens with a start form and links to the other sites", (await p.getByRole("button", { name: "Start match" }).count()) === 1 && (await p.locator(".site-switch a").count()) === 5);
     await p.getByLabel("Your player 1").fill("Ava"); await p.getByLabel("Your player 2").fill("Maya");
     await p.getByLabel("Opponent 1").fill("Kim"); await p.getByLabel("Opponent 2").fill("Lee");
     await p.getByRole("button", { name: "Start match" }).click(); await p.waitForTimeout(300);
@@ -1587,7 +1587,7 @@ const scenarios = {
     ok("Labs is gone from the sidebar; Formations sit under Lineup", (await p.locator(".nav a.tab[href='#/labs']").count()) === 0);
     await go(p, "formations"); ok("formations has the lineup tabs", (await p.getByRole("group", { name: "Lineup section" }).count()) === 1);
     // the sidebar's FloorCall sites menu
-    await go(p, "home"); await p.locator(".sm-btn").click(); ok("the sidebar lists the other FloorCall sites", (await p.locator(".sm-menu a", { hasText: "FloorCall Academy" }).count()) === 1);
+    await go(p, "home"); await p.locator(".sm-btn").click(); ok("the sidebar lists the other FloorCall sites", (await p.locator(".sm-menu a", { hasText: "FloorCall Lessons" }).count()) === 1 && (await p.locator(".sm-menu a", { hasText: "Academy" }).count()) === 0);
     await p.keyboard.press("Escape");
     // scout an opponent from their film
     await go(p, "film"); await p.waitForTimeout(300);
@@ -1689,12 +1689,12 @@ const scenarios = {
     await A.context().close();
   },
   async sites() {
-    // Each site has its own sign-in (app., academy., lessons. … are separate origins). A site the account isn't set up
+    // Each site has its own sign-in (app., beach., lessons. … are separate origins). A site the account isn't set up
     // for says so: "You don't have access". Here *.getfloorcall.com points at a local server that routes like worker/index.js.
     const http = require("http"), fs = require("fs"), PORT = 5213;
     const types = { ".js": "text/javascript", ".css": "text/css", ".html": "text/html", ".png": "image/png", ".webp": "image/webp", ".json": "application/json", ".svg": "image/svg+xml" };
     const srv = http.createServer((q, r) => {
-      const sub = (q.headers.host || "").split(".")[0], dir = ["live", "recruit", "beach", "academy", "lessons"].includes(sub) ? sub + "/" : "";
+      const sub = (q.headers.host || "").split(".")[0], dir = ["live", "recruit", "beach", "lessons"].includes(sub) ? sub + "/" : "";
       let p0 = decodeURIComponent(q.url.split("?")[0]); if (p0.endsWith("/")) p0 += "index.html";
       let f = path.join(DIST, dir, p0); if (!fs.existsSync(f)) f = path.join(DIST, p0.replace(/^\/(\.\.\/)*/, "/"));
       if (!fs.existsSync(f) || fs.statSync(f).isDirectory()) { r.writeHead(404); return r.end(); }
@@ -1714,8 +1714,8 @@ const scenarios = {
     { const ax = await a11y(L); ok("sites: access note controls all have names", !ax.length, ax.join(" | ")); }
     await note.getByRole("button", { name: /Enter the code/ }).click();
     ok("sites: 'Enter the code' closes the note onto the code form", (await L.getByRole("alertdialog").count()) === 0 && (await L.locator(".ls-page input").count()) >= 1);
-    const A = await ctx.newPage(); await A.goto(at("academy")); await A.waitForTimeout(800);
-    ok("sites: Academy has its own sign-in", (await A.locator(".sg .ma").count()) === 1);
+    const A = await ctx.newPage(); await A.goto(at("beach")); await A.waitForTimeout(800);
+    ok("sites: Beach has its own sign-in", (await A.locator(".sg .ma").count()) === 1);
     const P = await ctx.newPage(); await P.goto(at("app")); await P.waitForTimeout(800);
     { const si = P.getByRole("button", { name: /^Sign in$/ }); if (await si.count()) await si.first().click(); }
     await P.getByLabel("Email").fill("sites-kid@e2e.test"); await P.locator("#auth-pw").fill("secret-pass-1");
@@ -1866,50 +1866,37 @@ const scenarios = {
     await C.getByRole("button", { name: "Invite view-only" }).click(); await C.waitForTimeout(400);
     const vcode = (await C.locator(".hint b").first().innerText()).trim();
     ok("drills: the coach has a view-only code for players", /^[A-Z0-9]{4,}$/.test(vcode), vcode);
-    await C.goto(U + "academy/#/coaches/drills"); await C.waitForTimeout(800);
-    const total = +(await C.locator(".ac-count").innerText()).match(/\d+/)[0];
-    ok("drills: the library has well over a hundred drills", total >= 110, String(total));
-    ok("drills: every level is there", (await C.locator(".ac-lvlsec").count()) === 3);
-    await C.getByRole("group", { name: "Skill", exact: true }).getByRole("button", { name: "Blocking" }).click();
-    await C.getByRole("group", { name: "Level" }).getByRole("button", { name: "Beginner" }).click(); await C.waitForTimeout(200);
-    const names = await C.locator(".ac-drill-name b").allInnerTexts();
+    await go(C, "practice/library"); await C.waitForTimeout(600);
+    const lead = await C.locator(".fl-lead").first().innerText();
+    ok("drills: FloorCall drills is a tab in Practice, with well over a hundred drills", +((lead.match(/^(\d+) drills/) || [])[1] || 0) >= 110, lead.slice(0, 60));
+    await C.getByLabel("Skill or area").selectOption({ label: "Blocking" }); await C.getByRole("group", { name: "Level" }).getByRole("button", { name: "Beginner" }).click(); await C.waitForTimeout(200);
+    const names = await C.locator(".fl-name b").allInnerTexts();
     ok("drills: filters by skill and level", names.length >= 2 && names.includes("Block footwork") && !names.includes("Swing blocking"), names.join(", "));
-    await C.getByLabel("Search drills").fill("seam"); await C.getByRole("group", { name: "Skill", exact: true }).getByRole("button", { name: "All skills" }).click(); await C.getByRole("group", { name: "Level" }).getByRole("button", { name: "All levels" }).click(); await C.waitForTimeout(200);
-    ok("drills: search finds drills by what's in them", (await C.locator(".ac-drill").count()) >= 2);
-    await C.getByLabel("Search drills").fill("");
-    // send a drill to the players
-    await C.locator(".ac-drill", { hasText: "Platform and freeze" }).locator(".ac-drill-hd").click();
-    await C.getByRole("button", { name: "Send to your players" }).click(); await C.waitForTimeout(600);
-    ok("drills: the coach sends a drill to their players", (await C.locator(".ac-drill", { hasText: "Platform and freeze" }).locator(".ac-sentchip").count()) === 1);
-    // favorites and the coach's own drill
-    await C.getByRole("button", { name: "Add to favorites: Platform and freeze" }).click(); await C.waitForTimeout(400);
-    await C.getByRole("button", { name: /★ Favorites/ }).click(); await C.waitForTimeout(200);
-    ok("drills: a starred drill shows under Favorites", (await C.locator(".ac-drill").count()) === 1 && /Platform and freeze/.test(await C.locator(".ac-drill").innerText()));
-    await C.getByRole("button", { name: /★ Favorites/ }).click();
-    await C.getByRole("button", { name: "+ Add your own drill" }).click();
-    const fm = C.locator(".ac-form");
-    await fm.getByLabel("Name").fill("Seam serve battle"); await fm.getByLabel("Section").selectOption("serving"); await fm.getByLabel("Steps (one per line)").fill("Servers aim at the seams.\nPassers call every ball.");
-    await fm.getByRole("button", { name: "Save drill" }).click(); await C.waitForTimeout(700);
-    ok("drills: the coach adds their own drill to a section", (await C.locator(".ac-drill", { hasText: "Seam serve battle" }).locator(".ac-ownchip").count()) === 1);
-    await C.locator(".ac-drill", { hasText: "Seam serve battle" }).locator(".ac-drill-hd").click();
-    await C.locator(".ac-drill", { hasText: "Seam serve battle" }).getByRole("button", { name: "Send to your players" }).click(); await C.waitForTimeout(600);
-    await C.goto(U + "academy/#/coaches/serving"); await C.waitForTimeout(600);
-    ok("drills: it shows on that skill's page too", (await C.locator(".ac-own .ac-drill", { hasText: "Seam serve battle" }).count()) === 1);
-    { const ax = await a11y(C); ok("drills: favorites and own-drill controls all have names", !ax.length, ax.join(" | ")); }
-    await C.goto(U + "academy/#/coaches"); await C.waitForTimeout(500);
-    ok("drills: favorites show on the Academy home", (await C.locator(".ac-favs .ac-drill", { hasText: "Platform and freeze" }).count()) === 1);
+    const areas = await C.getByLabel("Skill or area").locator("option").allInnerTexts();
+    ok("drills: strength and jumping and the mental game are in the library too", areas.includes("Strength and jumping") && areas.includes("The mental game"), areas.join(", "));
+    await C.getByLabel("Skill or area").selectOption({ label: "Every skill and area" }); await C.getByRole("group", { name: "Level" }).getByRole("button", { name: "All levels" }).click();
+    await C.getByLabel("Search drills").fill("seam"); await C.waitForTimeout(150);
+    ok("drills: search finds drills by what's in them", (await C.locator(".fl-list > li").count()) >= 2);
+    await C.getByLabel("Search drills").fill("Platform and freeze"); await C.waitForTimeout(150);
+    await C.locator(".fl-row", { hasText: "Platform and freeze" }).click();
+    ok("drills: a drill opens in place, with how to run it", (await C.locator(".fl-body ol li").count()) >= 2);
+    await C.getByRole("button", { name: "Send to players" }).click(); await C.waitForTimeout(700);
+    ok("drills: the coach sends a drill to their players", (await C.locator(".fl-row", { hasText: "Platform and freeze" }).locator(".tagchip", { hasText: "Sent" }).count()) === 1);
+    await C.getByRole("button", { name: "Add to my drills" }).click(); await C.waitForTimeout(200);
+    ok("drills: one tap adds it to the team's own drills", (await C.getByRole("button", { name: "In your drills" }).count()) === 1);
+    await C.getByRole("group", { name: "Practice section" }).getByRole("button", { name: "Your drills" }).click(); await C.waitForTimeout(200);
+    ok("drills: it's in Your drills, ready for a plan", (await C.locator(".log li", { hasText: "Platform and freeze" }).count()) === 1);
+    { const ax = await a11y(C); ok("drills: every control has a name", !ax.length, ax.join(" | ")); }
     if (process.env.SHOTS) await C.screenshot({ path: path.join(process.env.SHOTS, "library-coach.png"), fullPage: false });
-    // a player joins the team with the code in Academy, and sees it
+    // a player joins the team with the code, and sees it on the team page
     const P = await newPage(browser, { phone: true });
-    await P.goto(U + "academy/"); await P.waitForTimeout(500); await siteSignUp(P, "drill-player@e2e.test", "athlete", "Pia Player");
-    await P.getByRole("button", { name: "Have a code from your coach or trainer?" }).click();
-    await P.getByLabel("Code from your coach or trainer").fill(vcode); await P.getByRole("button", { name: "Join", exact: true }).click(); await P.waitForTimeout(800);
-    ok("drills: a team code in Academy joins the team", (await P.locator(".cb-cov").innerText()).includes("Drill Prep"));
-    await P.reload(); await P.waitForTimeout(900);
-    ok("drills: the player sees what their coach sent on Academy's home page", (await P.locator(".ac-home-fc .ac-drill", { hasText: "Platform and freeze" }).count()) === 1);
-    ok("drills: including the coach's own drill", (await P.locator(".ac-home-fc .ac-drill", { hasText: "Seam serve battle" }).count()) === 1);
-    await P.goto(U + "academy/#/players/drills"); await P.waitForTimeout(700);
-    ok("drills: and at the top of the library", (await P.locator(".ac-fromcoach .ac-drill", { hasText: "Platform and freeze" }).count()) === 1 && (await overflow(P)) <= 0);
+    await go(P, "join/" + vcode); await P.getByLabel("Email").fill("drill-player@e2e.test"); await P.locator("#auth-pw").fill("secret123"); await P.locator("#auth-name").fill("Pia Player"); await P.locator(".auth-agree input").first().check(); await P.getByRole("button", { name: "Create account" }).click(); await P.waitForTimeout(500);
+    await P.getByRole("button", { name: "Join team" }).click(); await P.waitForTimeout(1500);
+    await go(P, "team"); await P.waitForTimeout(1000);
+    const fc = P.locator(".card", { hasText: "From your coach" });
+    ok("drills: the player sees what their coach sent, on the team page", (await fc.locator(".fl-row", { hasText: "Platform and freeze" }).count()) === 1 && (await overflow(P)) <= 0);
+    await fc.locator(".fl-row", { hasText: "Platform and freeze" }).click();
+    ok("drills: and how to do it", (await fc.locator(".fl-body ol li").count()) >= 2 && (await fc.getByRole("button", { name: "Send to players" }).count()) === 0);
     if (process.env.SHOTS) await P.screenshot({ path: path.join(process.env.SHOTS, "library-player.png"), fullPage: true });
     ok("no errors in the drill library", !C.errors.length && !P.errors.length, [...C.errors, ...P.errors].slice(0, 3).join("; "));
     for (const x of [C, P]) await x.context().close();
@@ -2296,7 +2283,7 @@ Match 4  11:00 AM  Legacy 16 Red (SC)  vs  SCVC 16 Black (SC)  W: Mavericks 16-1
     await C.getByRole("button", { name: "Invite view-only" }).click(); await C.waitForTimeout(400);
     const vcode = (await C.locator(".hint b").first().innerText()).trim();
     // two families join
-    const join = async (email, name) => { const x = await newPage(browser, { phone: true }); await x.goto(U + "academy/"); await x.waitForTimeout(500); await siteSignUp(x, email, "athlete", name);
+    const join = async (email, name) => { const x = await newPage(browser, { phone: true }); await x.goto(U + "beach/"); await x.waitForTimeout(500); await siteSignUp(x, email, "athlete", name);
       await x.getByRole("button", { name: "Have a code from your coach or trainer?" }).click(); await x.getByLabel("Code from your coach or trainer").fill(vcode); await x.getByRole("button", { name: "Join", exact: true }).click(); await x.waitForTimeout(800); return x; };
     const M = await join("maya-note@e2e.test", "Maya Chen"), S = await join("sofia-note@e2e.test", "Sofia Nguyen");
     await go(C, "notes"); await C.waitForTimeout(800);
@@ -2349,7 +2336,7 @@ Match 4  11:00 AM  Legacy 16 Red (SC)  vs  SCVC 16 Black (SC)  W: Mavericks 16-1
   async account(browser) {
     // Account settings on every site: name, sign-in email, password, email news, sign out, delete
     const A = await newPage(browser, { phone: true });
-    await A.goto(U + "academy/"); await A.waitForTimeout(500); await siteSignUp(A, "acct-kid@e2e.test", "athlete", "Ari Account");
+    await A.goto(U + "beach/"); await A.waitForTimeout(500); await siteSignUp(A, "acct-kid@e2e.test", "athlete", "Ari Account");
     await A.getByRole("button", { name: "Account settings" }).click(); await A.waitForTimeout(200);
     const d = A.getByRole("dialog", { name: "Account" });
     ok("account: the header's account button opens Account settings", (await d.count()) === 1 && /acct-kid@e2e\.test/.test(await d.innerText()) && /Athlete account/.test(await d.innerText()));
@@ -2381,70 +2368,12 @@ Match 4  11:00 AM  Legacy 16 Red (SC)  vs  SCVC 16 Black (SC)  W: Mavericks 16-1
     ok("no errors in account settings", !A.errors.length && !C.errors.length, [...A.errors, ...C.errors].slice(0, 3).join("; "));
     for (const x of [A, C]) await x.context().close();
   },
-  async strength(browser) {
-    // Academy → Strength and jumping: safety first, sample weeks, and lifts, jumps and prevention routines by level
-    const p = await newPage(browser, { phone: true });
-    await p.goto(U + "academy/#/players"); await p.waitForTimeout(500);
-    if (await p.locator(".sg .ma").count()) await siteSignUp(p, "strength-kid@e2e.test", "athlete", "Sam Strong");
-    await p.locator(".ac-strcard:not(.ac-mindcard)").click(); await p.waitForTimeout(400);
-    ok("strength: Academy has a strength and jumping section", (await p.getByRole("heading", { name: "Strength and jumping", level: 1 }).count()) === 1);
-    ok("strength: it opens with how to train safely", /doctor/.test(await p.locator(".ac-str-safe").innerText()));
-    const n = await p.locator(".ac-str .ac-drill").count();
-    ok("strength: dozens of exercises", n >= 40, String(n));
-    await p.getByRole("group", { name: "What it's for" }).getByRole("button", { name: /Plyometrics/ }).click(); await p.waitForTimeout(200);
-    const names = await p.locator(".ac-str .ac-drill-name b").allInnerTexts();
-    ok("strength: filters to plyometrics", names.some((x) => /Box jump/.test(x)) && !names.some((x) => /Goblet squat/.test(x)), names.join(", "));
-    await p.getByRole("group", { name: "Level" }).getByRole("button", { name: "Advanced" }).click(); await p.waitForTimeout(200);
-    ok("strength: advanced jumps say to use a coach", /qualified coach|strength base/.test(await p.locator(".ac-str").innerText()));
-    await p.getByRole("group", { name: "Plan" }).getByRole("button", { name: "Off-season" }).click();
-    ok("strength: sample weeks by level", /Day 1/.test(await p.locator(".ac-str-week").innerText()));
-    ok("strength fits a phone", (await overflow(p)) <= 0);
-    { const ax = await a11y(p); ok("strength controls all have names", !ax.length, ax.join(" | ")); }
-    if (process.env.SHOTS) await p.screenshot({ path: path.join(process.env.SHOTS, "strength.png"), fullPage: true });
-    ok("no errors on strength", !p.errors.length, p.errors.slice(0, 3).join("; "));
-    await p.context().close();
-  },
-  async mental(browser) {
-    // Academy → The mental game: topics, drills, and situation quizzes with explanations and a best score
-    const p = await newPage(browser, { phone: true });
-    await p.goto(U + "academy/#/players"); await p.waitForTimeout(500);
-    if (await p.locator(".sg .ma").count()) await siteSignUp(p, "mind-kid@e2e.test", "athlete", "Mo Mind");
-    await p.locator(".ac-mindcard").click(); await p.waitForTimeout(300);
-    ok("mental: Academy has a mental game section with topics", (await p.locator(".ac-mind-topics li").count()) >= 8);
-    await p.getByRole("link", { name: /Reading the block/ }).click(); await p.waitForTimeout(300);
-    ok("mental: a topic has ideas, drills and a quiz", (await p.locator(".ac-str-pr li").count()) >= 4 && (await p.locator(".ac-drill").count()) >= 2 && (await p.locator(".ac-quiz").count()) === 1);
-    const opts = p.getByRole("group", { name: "Your answer" }).getByRole("button");
-    await opts.nth(1).click(); await p.waitForTimeout(100);
-    ok("mental: answering shows the best choice and why", /Right\.|Not quite\./.test(await p.locator(".ac-quiz-why").innerText()) && (await p.locator(".ac-quiz-opts button.right").count()) === 1);
-    { const ax = await a11y(p); ok("mental: quiz controls all have names", !ax.length, ax.join(" | ")); }
-    ok("mental fits a phone", (await overflow(p)) <= 0);
-    { // work team school: line judge, scorekeeper, libero tracker and down ref, each with a quiz
-      const W = await newPage(browser, { phone: true }); await W.goto(U + "academy/#/players/mental"); await W.waitForTimeout(500);
-      if (await W.locator(".sg .ma").count()) await siteSignUp(W, "work-kid@e2e.test", "athlete", "Wes Work");
-      const sec = W.locator(".ac-sec", { has: W.getByRole("heading", { name: "Work team" }) });
-      ok("work team school: its own group with five jobs", (await sec.locator(".ac-mind-topics li").count()) === 5 && /referee each other/.test(await sec.innerText()));
-      await sec.getByRole("link", { name: /Line judge/ }).click(); await W.waitForTimeout(300);
-      ok("work team school: line judge signals, a drill and a quiz", /Ball out/.test(await W.locator(".ac-str-pr").innerText()) && (await W.locator(".ac-drill").count()) >= 1 && (await W.locator(".ac-quiz").count()) === 1);
-      await W.getByRole("group", { name: "Your answer" }).getByRole("button").first().click(); await W.waitForTimeout(100);
-      ok("work team school: answers explain the call", (await W.locator(".ac-quiz-why").innerText()).length > 40);
-      ok("work team school fits a phone", (await overflow(W)) <= 0);
-      await W.context().close(); }
-    let guard = 0; while (!(await p.locator(".ac-quiz-done").count()) && guard++ < 20) { const g = p.getByRole("group", { name: "Your answer" }).getByRole("button"); if (!(await p.locator(".ac-quiz-why").count())) await g.first().click(); await p.getByRole("button", { name: /Next situation|See your score/ }).click(); await p.waitForTimeout(60); }
-    ok("mental: finishing shows a score", /of \d+/.test(await p.locator(".ac-quiz-score").innerText()));
-    await p.goto(U + "academy/#/players/mental/test"); await p.waitForTimeout(300);
-    ok("mental: the Game IQ test has 10 mixed situations", /of 10/.test(await p.locator(".ac-quiz-hd").innerText()));
-    await p.getByRole("group", { name: "Difficulty" }).getByRole("button", { name: "Advanced (hard)" }).click(); await p.waitForTimeout(300);
-    ok("mental: Advanced turns on the timer and asks only hard situations", (await p.locator(".ac-timed input").isChecked()) && /\d+s/.test(await p.locator(".ac-quiz-time").innerText()) && /Advanced/.test(await p.locator(".ac-quiz-hd .ac-lvl").innerText()));
-    if (process.env.SHOTS) await p.screenshot({ path: path.join(process.env.SHOTS, "mental.png"), fullPage: true });
-    ok("no errors in the mental game", !p.errors.length, p.errors.slice(0, 3).join("; "));
-    await p.context().close();
-  },
   async age(browser) {
     // Sign-up asks for birth month and year without hinting at a cutoff; under 13 can't make an account (and can't just
     // change the answer); 13 to 17 need a parent or guardian to agree; only the age band is kept
     const y = new Date().getFullYear();
     const K = await newPage(browser, { phone: true, birth: "" });
-    await K.goto(U + "academy/"); await K.waitForTimeout(500);
+    await K.goto(U + "beach/"); await K.waitForTimeout(500);
     const box = K.locator(".sg .ma");
     ok("age: sign-up asks for birth month and year", (await box.getByLabel("Birth month").count()) === 1 && (await box.getByLabel("Birth year").count()) === 1);
     ok("age: the year list doesn't hint at a cutoff", (await box.getByLabel("Birth year").locator("option").count()) > 90);
@@ -2456,7 +2385,7 @@ Match 4  11:00 AM  Legacy 16 Red (SC)  vs  SCVC 16 Black (SC)  W: Mavericks 16-1
     await box.getByLabel("Birth year").selectOption(String(y - 30)); await box.getByRole("button", { name: "Create free account" }).last().click(); await K.waitForTimeout(500);
     ok("age: changing the answer right after doesn't get around it", /can't create a FloorCall account/.test(await box.innerText()));
     const T = await newPage(browser, { phone: true, birth: "" });
-    await T.goto(U + "academy/"); await T.waitForTimeout(500);
+    await T.goto(U + "beach/"); await T.waitForTimeout(500);
     const tb = T.locator(".sg .ma");
     await tb.getByLabel("Your name").fill("Teen Player"); await tb.getByLabel("Email", { exact: true }).fill("teen15@e2e.test"); await tb.getByLabel("Password", { exact: true }).fill("secret-pass-1");
     await tb.getByLabel("Birth month").selectOption("1"); await tb.getByLabel("Birth year").selectOption(String(y - 15));
@@ -2498,7 +2427,7 @@ Match 4  11:00 AM  Legacy 16 Red (SC)  vs  SCVC 16 Black (SC)  W: Mavericks 16-1
   async contact(browser) {
     // the Contact page: FAQ, a form that reaches the admin inbox, the email address, and links from every site
     const p = await newPage(browser, { phone: true, cloud: true });
-    await p.goto(U + "contact.html?from=academy&topic=bug"); await p.waitForTimeout(500);
+    await p.goto(U + "contact.html?from=beach&topic=bug"); await p.waitForTimeout(500);
     ok("contact page: the form, the email and answers", (await p.locator("#contact").count()) === 1 && (await p.locator('.ct-side a[href^="mailto:support@getfloorcall.com"]').count()) === 1 && (await p.locator(".faq details").count()) >= 6);
     ok("contact page: a Help link picks the topic", (await p.locator("select[name=topic]").inputValue()) === "bug");
     await p.getByRole("button", { name: "Send message" }).click(); await p.waitForTimeout(200);
@@ -2509,7 +2438,7 @@ Match 4  11:00 AM  Legacy 16 Red (SC)  vs  SCVC 16 Black (SC)  W: Mavericks 16-1
     ok("contact page fits a phone", (await overflow(p)) <= 0);
     if (process.env.SHOTS) await p.screenshot({ path: path.join(process.env.SHOTS, "contact.png"), fullPage: true });
     // every site links to it
-    for (const [site, sel] of [["live/", ".lv-foot"], ["beach/", ".bv-foot"], ["academy/", ".ac-foot"], ["lessons/", ".ls-foot"], ["recruit/", ".rc-foot"], ["pricing.html", "footer"], ["about.html", "footer"]]) {
+    for (const [site, sel] of [["live/", ".lv-foot"], ["beach/", ".bv-foot"], ["lessons/", ".ls-foot"], ["recruit/", ".rc-foot"], ["pricing.html", "footer"], ["about.html", "footer"]]) {
       await p.goto(U + site); await p.waitForTimeout(300);
       ok(`${site} links to Contact`, (await p.locator(`${sel} a[href*="contact.html"]`).count()) >= 1);
     }
@@ -2521,7 +2450,7 @@ Match 4  11:00 AM  Legacy 16 Red (SC)  vs  SCVC 16 Black (SC)  W: Mavericks 16-1
     await fetch(`http://localhost:${MOCK_PORT}/__mock/make-admin?email=inbox%40e2e.test`, { headers: { apikey: "anon" } });
     await A.reload(); await go(A, "admin"); await A.waitForTimeout(900);
     const box = A.locator(".admin-msgs li", { hasText: "The score froze" });
-    ok("the admin console shows the message, where it came from, and a reply link", (await box.count()) === 1 && (await box.innerText()).includes("from academy") && (await box.locator('a[href^="mailto:dana@e2e.test"]').count()) === 1);
+    ok("the admin console shows the message, where it came from, and a reply link", (await box.count()) === 1 && (await box.innerText()).includes("from beach") && (await box.locator('a[href^="mailto:dana@e2e.test"]').count()) === 1);
     await box.getByRole("button", { name: "Mark done" }).click(); await A.waitForTimeout(400);
     ok("and marks it done", (await A.locator(".admin-msgs li").count()) === 0);
     // Settings → Help opens the contact page with a problem report
@@ -2533,7 +2462,7 @@ Match 4  11:00 AM  Legacy 16 Red (SC)  vs  SCVC 16 Black (SC)  W: Mavericks 16-1
     const T = await newPage(browser, { size: { width: 1280, height: 900 } });
     await T.goto(U + "lessons/"); await T.waitForTimeout(500);
     await siteSignUp(T, "trainer@e2e.test", "coach", "Tess Trainer");
-    ok("lessons opens on an empty schedule that starts with athletes", (await T.locator(".ls-start").count()) === 1 && (await T.locator(".site-switch a").count()) === 6);
+    ok("lessons opens on an empty schedule that starts with athletes", (await T.locator(".ls-start").count()) === 1 && (await T.locator(".site-switch a").count()) === 5);
     await T.getByRole("link", { name: "Add athletes" }).click(); await T.waitForTimeout(300);
     const addAthlete = async (name, grad) => { await T.getByLabel("Name", { exact: true }).fill(name); await T.getByLabel("Grad year").fill(grad); await T.getByRole("button", { name: "Add athlete" }).click(); await T.waitForTimeout(400); };
     await addAthlete("Mia Torres", "2028"); await addAthlete("Ava Kim", "2029");
@@ -2641,7 +2570,7 @@ Match 4  11:00 AM  Legacy 16 Red (SC)  vs  SCVC 16 Black (SC)  W: Mavericks 16-1
     await X.getByLabel("Code from your trainer").fill("ZZZZZZ"); await X.getByRole("button", { name: "Join", exact: true }).click(); await X.waitForTimeout(500);
     ok("a wrong code says so", (await X.locator(".ls-err").innerText()).includes("doesn't match"));
     // the one code box on the player sites takes a Lessons code (or a team code)
-    await X.goto(U + "academy/"); await X.waitForTimeout(600);
+    await X.goto(U + "beach/"); await X.waitForTimeout(600);
     await X.getByRole("button", { name: "Have a code from your coach or trainer?" }).click();
     await X.getByLabel("Code from your coach or trainer").fill("NOPE99"); await X.getByRole("button", { name: "Join", exact: true }).click(); await X.waitForTimeout(400);
     ok("the code box says when a code is wrong", (await X.locator(".cb-err").innerText()).includes("doesn't match"));
@@ -2653,48 +2582,6 @@ Match 4  11:00 AM  Legacy 16 Red (SC)  vs  SCVC 16 Black (SC)  W: Mavericks 16-1
     ok("an unverified trainer is asked to verify first", (await V.locator(".ls-verify .cv").count()) === 1);
     ok("no errors on the lessons site", ![T, P, S, Tp, X, V].some((x) => x.errors.length), [T, P, S, Tp, X, V].flatMap((x) => x.errors).slice(0, 3).join("; "));
     for (const x of [T, P, S, Tp, X, V]) await x.context().close();
-  },
-  async academy(browser) {
-    const p = await newPage(browser, { phone: true });
-    await p.goto(U + "academy/"); await p.waitForTimeout(500);
-    await siteSignUp(p, "academy-coach@e2e.test", "coach", "Coach Kim");
-    ok("academy opens on the five skills, for players first", (await p.locator(".ac-skills li").count()) === 5 && (await p.getByRole("button", { name: "For players" }).getAttribute("aria-pressed")) === "true" && (await p.locator(".site-switch a").count()) === 6);
-    ok("academy fits a phone", (await overflow(p)) <= 0);
-    if (process.env.SHOTS) await p.screenshot({ path: path.join(process.env.SHOTS, "ac-home.png"), fullPage: true });
-    await p.getByRole("link", { name: /^Serving/ }).click(); await p.waitForTimeout(300);
-    ok("a skill opens at a link a team can share", p.url().endsWith("#/players/serving") && (await p.locator(".ac-band h1").innerText()) === "Serving" && (await p.locator(".ad svg").count()) === 1);
-    ok("the player's version has steps and a checklist, not team concepts", (await p.locator("#ac-steps li").count()) > 2 && (await p.locator("#ac-check input[type=checkbox]").count()) > 5 && (await p.locator("#ac-concepts").count()) === 0);
-    ok("a skill page fits a phone", (await overflow(p)) <= 0);
-    if (process.env.SHOTS) await p.screenshot({ path: path.join(process.env.SHOTS, "ac-player.png"), fullPage: true });
-    await p.locator("#ac-check input[type=checkbox]").first().check(); await p.locator("#ac-check input[type=checkbox]").nth(1).check();
-    await p.reload(); await p.waitForTimeout(400);
-    ok("checked-off skills stay checked after a reload", (await p.locator("#ac-check input:checked").count()) === 2);
-    await p.getByRole("link", { name: "All skills" }).click(); await p.waitForTimeout(200);
-    ok("progress shows on the skill list", (await p.locator(".ac-skills li").first().innerText()).includes("2 of "));
-    await p.getByRole("button", { name: "For coaches" }).click(); await p.waitForTimeout(200);
-    await p.getByRole("link", { name: /^Defense/ }).click(); await p.waitForTimeout(300);
-    ok("the coach's version has what to watch, team concepts and progression", p.url().endsWith("#/coaches/defense") && (await p.locator("#ac-watch li").count()) > 2 && (await p.locator("#ac-concepts .ac-concept").count()) > 0 && (await p.locator("#ac-levels").count()) === 1 && (await p.locator("#ac-check").count()) === 0);
-    await p.locator(".ac-drill-hd").first().click(); await p.waitForTimeout(150);
-    const add = await p.locator(".ac-add").first().getAttribute("href"), drillName = await p.locator(".ac-drill-name b").first().innerText();
-    ok("a coach drill links into the practice planner", /#\/practice\/drill:[\w-]+$/.test(add || ""), String(add));
-    if (process.env.SHOTS) await p.screenshot({ path: path.join(process.env.SHOTS, "ac-coach.png"), fullPage: true });
-    await p.reload(); await p.waitForTimeout(300);
-    ok("the coach/player choice is remembered", (await p.getByRole("button", { name: "For coaches" }).getAttribute("aria-pressed")) === "true");
-    await p.goto(U + "academy/#/players/nope"); await p.waitForTimeout(200);
-    ok("an unknown skill shows a way back", (await p.getByRole("link", { name: "See every skill" }).count()) === 1);
-    // the drill lands in the coach's library
-    const A = await newPage(browser, { cloud: false });
-    await go(A, "track"); await A.getByRole("button", { name: "Use without an account" }).click(); await A.getByLabel("Team name").fill("Academy Test"); await A.getByRole("button", { name: "Create team" }).click(); await A.waitForTimeout(400);
-    const hash = add.slice(add.indexOf("#"));
-    await A.goto(U + hash); await A.waitForTimeout(500);
-    const libText = await A.locator(".page").innerText();
-    ok("opening the link adds the drill to the drill library", A.url().endsWith("#/practice") && (await A.locator(".toast").innerText()).includes("Added") && libText.includes(drillName));
-    await A.goto(U + hash.replace("#/practice", "#/home")); await A.goto(U + hash); await A.waitForTimeout(700);
-    ok("opening it again doesn't add it twice", await A.locator(".toast", { hasText: "already" }).first().waitFor({ timeout: 4000 }).then(() => true, () => false));
-    if (process.env.SHOTS) { const d = await newPage(browser, { size: { width: 1280, height: 900 } }); await d.goto(U + "academy/#/coaches"); await d.waitForTimeout(400); await d.screenshot({ path: path.join(process.env.SHOTS, "ac-home-desk.png"), fullPage: true });
-      await d.goto(U + "academy/#/players/hitting"); await d.waitForTimeout(400); await d.screenshot({ path: path.join(process.env.SHOTS, "ac-skill-desk.png"), fullPage: true }); await d.context().close(); }
-    ok("no errors on the academy site", !p.errors.length && !A.errors.length, [...p.errors, ...A.errors].slice(0, 3).join("; "));
-    await p.context().close(); await A.context().close();
   },
   async club(browser) {
     const A = await newPage(browser, { cloud: false });
@@ -2720,6 +2607,8 @@ Match 4  11:00 AM  Legacy 16 Red (SC)  vs  SCVC 16 Black (SC)  W: Mavericks 16-1
       await A.reload(); await A.waitForTimeout(400); ok("…and opens folded next time", await A.evaluate(() => document.body.classList.contains("nav-mini")));
       await A.getByRole("button", { name: "Expand the sidebar" }).click(); await A.waitForTimeout(250); }
     await go(A, "club"); await A.waitForTimeout(500);
+    // (on a day one of the teams plays, the club page opens on Today)
+    await A.getByRole("group", { name: "Club section" }).getByRole("button", { name: "Teams", exact: true }).click(); await A.waitForTimeout(150);
     ok("club shows every team", (await A.locator(".club-card").count()) === 2 && /2 teams/.test(await A.locator(".pagehead").innerText()));
     await A.getByRole("button", { name: "Calendar", exact: true }).click(); await A.waitForTimeout(200);
     ok("the club calendar puts every team's matches together", (await A.locator(".club-ev").count()) === 4 && /Clovis 16 Black/.test(await A.locator(".club-cal").innerText()) && /Clovis 15 Blue/.test(await A.locator(".club-cal").innerText()));
@@ -3179,7 +3068,7 @@ Match 4  11:00 AM  Legacy 16 Red (SC)  vs  SCVC 16 Black (SC)  W: Mavericks 16-1
     const SIZES = [["android-small", 360, 740], ["iphone-se", 375, 667], ["iphone", 390, 844], ["phone-sideways", 844, 390], ["ipad", 768, 1024], ["ipad-sideways", 1024, 768], ["laptop", 1280, 800], ["monitor", 1920, 1080]];
     const only = process.env.MATRIX ? process.env.MATRIX.split(",") : null;
     const APP = ["home", "track", "stats", "team", "lineup", "calendar", "practice", "film", "matchup", "club", "settings", "help"];
-    const SITES = [["live", "live/#/demo"], ["recruit", "recruit/"], ["beach", "beach/"], ["academy", "academy/#/players"], ["academy-coach", "academy/#/coaches"], ["family-guide", "live/#/guide"], ["work-school", "academy/#/players/mental/line-judge"], ["helper-link-ended", "live/#/h/HZZZZZZZZZ"], ["flyer", "flyer.html"], ["drills", "academy/#/coaches/drills"], ["strength", "academy/#/players/strength"], ["mental", "academy/#/players/mental"], ["iq-test", "academy/#/players/mental/test"], ["serving", "academy/#/players/serving"], ["lessons", "lessons/"], ["product", "about.html"], ["pricing", "pricing.html"], ["contact", "contact.html"], ["privacy", "legal/privacy.html"]];
+    const SITES = [["live", "live/#/demo"], ["recruit", "recruit/"], ["beach", "beach/"], ["family-guide", "live/#/guide"], ["helper-link-ended", "live/#/h/HZZZZZZZZZ"], ["flyer", "flyer.html"], ["lessons", "lessons/"], ["product", "about.html"], ["pricing", "pricing.html"], ["contact", "contact.html"], ["privacy", "legal/privacy.html"]];
     const problems = [];
     for (const [name, w, h] of SIZES) {
       if (only && !only.includes(name)) continue;
@@ -3252,8 +3141,7 @@ Match 4  11:00 AM  Legacy 16 Red (SC)  vs  SCVC 16 Black (SC)  W: Mavericks 16-1
     await go(C, "live"); await look(C, "coach", "live-control");
     await go(C, "team"); await look(C, "coach", "team-full");
     await go(C, "settings"); await look(C, "coach", "settings");
-    await C.goto(U + "academy/"); await look(C, "coach", "academy");
-    await C.goto(U + "academy/#/coaches/passing"); await look(C, "coach", "academy-skill");
+    await go(C, "practice/library"); await look(C, "coach", "floorcall-drills");
     await C.goto(U + "beach/"); await look(C, "coach", "beach");
     await C.goto(U + "recruit/"); await look(C, "coach", "recruit");
     await C.goto(U + "live/"); await look(C, "coach", "live-site");
@@ -3268,8 +3156,6 @@ Match 4  11:00 AM  Legacy 16 Red (SC)  vs  SCVC 16 Black (SC)  W: Mavericks 16-1
     await P.goto(U + "recruit/"); await look(P, "player", "recruit-gate");
     await siteSignUp(P, "walk-player@e2e.test", "athlete", "Maya Chen"); await look(P, "player", "recruit-in");
     await P.goto(U + "recruit/#/guide"); await look(P, "player", "recruit-guide");
-    await P.goto(U + "academy/"); await look(P, "player", "academy");
-    await P.goto(U + "academy/#/coaches/hitting"); await look(P, "player", "academy-coach-link");
     await P.goto(U + "beach/"); await look(P, "player", "beach");
     if (vcode) { await go(P, "join/" + vcode); await look(P, "player", "join-code"); const j = P.getByRole("button", { name: "Join team" }); if (await j.count()) { await j.click(); await P.waitForTimeout(1500); } }
     await go(P, "home"); await look(P, "player", "app-home");
@@ -3281,8 +3167,8 @@ Match 4  11:00 AM  Legacy 16 Red (SC)  vs  SCVC 16 Black (SC)  W: Mavericks 16-1
     // ---------- 3. a new parent ----------
     const F = await newPage(browser, { phone: true });
     await F.goto(U + "live/"); await look(F, "parent", "live-first");
-    await F.goto(U + "academy/"); await look(F, "parent", "academy-gate");
-    await siteSignUp(F, "walk-parent@e2e.test", "parent", "Dana Chen"); await look(F, "parent", "academy-in");
+    await F.goto(U + "beach/"); await look(F, "parent", "beach-gate");
+    await siteSignUp(F, "walk-parent@e2e.test", "parent", "Dana Chen"); await look(F, "parent", "beach-in");
     if (vcode) { await go(F, "join/" + vcode); const j = F.getByRole("button", { name: "Join team" }); if (await j.count()) { await j.click(); await F.waitForTimeout(1500); } }
     await go(F, "home"); await look(F, "parent", "app-home");
     await go(F, "team"); await look(F, "parent", "app-team");
@@ -3344,7 +3230,7 @@ Match 4  11:00 AM  Legacy 16 Red (SC)  vs  SCVC 16 Black (SC)  W: Mavericks 16-1
     await go(R, "practice"); await look(R, "pro", "practice");
     await go(R, "track"); { const opp = R.getByPlaceholder("e.g. Buchanan"); if (await opp.count()) { await opp.fill("Harbor City"); await R.getByRole("button", { name: /Start · we serve first/ }).click(); await R.waitForTimeout(400); } } await look(R, "pro", "track");
     await go(R, "stats"); await look(R, "pro", "stats");
-    await R.goto(U + "academy/"); await look(R, "pro", "academy");
+    await go(R, "practice/library"); await look(R, "pro", "floorcall-drills");
     console.log("\n  FOUND:\n" + (found.length ? found.map((x) => "   - " + x).join("\n") : "   nothing automatic"));
     for (const pg of [C, P, F, D, K, R]) await pg.context().close();
   },
