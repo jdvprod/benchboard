@@ -18,16 +18,25 @@ export function setWin(us: number, them: number, serve: Side, r: Rates, to = 25,
   // Tu = A(A + (1-A)Tt) + (1-A)B·Tu ;  Tt = B(A + (1-A)Tt) + (1-B)B·Tu
   const a11 = 1 - (1 - A) * B, a12 = -A * (1 - A), b1 = A * A, a21 = -(1 - B) * B, a22 = 1 - B * (1 - A), b2 = B * A;
   const det = a11 * a22 - a12 * a21, Tu = (b1 * a22 - a12 * b2) / det, Tt = (a11 * b2 - a21 * b1) / det;
-  const memo = new Map<string, number>();
+  // scores past a tie at deuce are the tie again (or an advantage), so the table never needs to go past to + 1, or the cap
+  const top = (cap || to) + 2, memo = new Float64Array(top * top * 2).fill(-1);
   const f = (a: number, b: number, s: Side): number => {
     if (cap && a >= cap) return 1; if (cap && b >= cap) return 0;
     if (a >= to && a - b >= 2) return 1; if (b >= to && b - a >= 2) return 0;
     if (!cap && a === b && a >= to - 1) return s === "us" ? Tu : Tt;
-    const key = a + ":" + b + s; const hit = memo.get(key); if (hit != null) return hit;
+    const key = a < top && b < top ? (a * top + b) * 2 + (s === "us" ? 0 : 1) : -1; if (key >= 0 && memo[key] >= 0) return memo[key];
     const p = s === "us" ? A : B, v = p * f(a + 1, b, "us") + (1 - p) * f(a, b + 1, "them");
-    memo.set(key, v); return v;
+    if (key >= 0) memo[key] = v; return v;
   };
   return f(us, them, serve);
+}
+/** A fresh set's chance from 0-0 (who serves first not known: the average of both), cached: it's asked for on every
+ * rally of every match, and the rates barely move from one rally to the next. */
+const freshCache = new Map<string, number>();
+function freshSet(r: Rates, to: number, cap: number | null): number {
+  const k = `${r.usServe.toFixed(4)}|${r.usRecv.toFixed(4)}|${to}|${cap ?? ""}`; const hit = freshCache.get(k); if (hit != null) return hit;
+  const v = (setWin(0, 0, "us", r, to, cap) + setWin(0, 0, "them", r, to, cap)) / 2;
+  if (freshCache.size > 20000) freshCache.clear(); freshCache.set(k, v); return v;
 }
 const clamp = (p: number) => Math.min(0.97, Math.max(0.03, p));
 
@@ -35,7 +44,7 @@ const clamp = (p: number) => Math.min(0.97, Math.max(0.03, p));
  * (who serves first in those isn't known yet, so the average of both). Best of 3 or 5; the last set to `decider`. */
 export function matchWin(wonUs: number, wonThem: number, curSet: number | null, need: number, r: Rates, to = 25, decider = 15, cap: number | null = null): number {
   const total = need * 2 - 1;
-  const fresh = (n: number) => { const last = n === total, t = last ? decider : to, cp = last ? null : cap; return (setWin(0, 0, "us", r, t, cp) + setWin(0, 0, "them", r, t, cp)) / 2; };
+  const fresh = (n: number) => { const last = n === total; return freshSet(r, last ? decider : to, last ? null : cap); };
   const memo = new Map<string, number>();
   const g = (a: number, b: number): number => {
     if (a >= need) return 1; if (b >= need) return 0;

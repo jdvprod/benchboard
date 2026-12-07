@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { aiOn } from "../../ai/on";
 import { patch, player, playerName, replayOf, seasonsOf, team, teamPlayers, toast, todayISO } from "../../data/store";
 import { aggregate, Agg, recordOf, Stat } from "../../sports/volleyball/engine";
@@ -48,11 +48,12 @@ export function StatsPage() {
   const t = team()!;
   if (!ui.statsSeason) ui.statsSeason = activeSeason();
   if (!ui.statsScope || ui.statsScope === "match") ui.statsScope = defaultScope();
-  const [view, setView] = useState<View>("overview"), [recap, setRecap] = useState(false), [seasonRecap, setSeasonRecap] = useState(false);
+  const [view, setView] = useState<View>(() => (ui.statsView as View) || "overview"), [recap, setRecap] = useState(false), [seasonRecap, setSeasonRecap] = useState(false);
   const S = resolveScope(ui.statsScope, ui.statsSeason);
   const A = aggregate(S.sets);
   const games = seasonMatches(ui.statsSeason, "games"), practices = seasonMatches(ui.statsSeason, "practice");
   const single = S.single, events = seasonEvents(ui.statsSeason);
+  useEffect(() => { if (ui.statsView) setUi({ statsView: "" }); }, []);
   const vw: View = (view === "film" && !(single && single.m.kind === "match")) || (view === "fix" && !single) ? "overview" : view;
   const isScrim = !!single?.m.scrim;
 

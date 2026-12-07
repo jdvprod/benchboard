@@ -264,6 +264,11 @@ const scenarios = {
     { await p.getByRole("button", { name: "Clutch", exact: true }).click(); await p.waitForTimeout(200);
       const rows = await p.locator(".clutch-table tbody tr").allInnerTexts(), sum = rows.length;
       ok("clutch: win chance added for each player, her plays and on court, beside the plain +/-", sum >= 3 && rows.every((r) => /\t([+−]\d+\.\d|0\.0)\t/.test(r)) && (await p.locator(".clutch-plays li").count()) >= 3, rows.join(" | "));
+      await p.locator(".clutch-table tbody tr").first().click(); await p.waitForTimeout(500);
+      const pc = p.locator(".card", { hasText: "Her plays" }).first();
+      ok("clutch: her player page has her clutch line", (await pc.count()) === 1 && /[+−]\d+\.\d|0\.0/.test(await pc.innerText()));
+      await pc.getByRole("button", { name: "The whole team" }).click(); await p.waitForTimeout(700);
+      ok("clutch: and opens the team's Clutch tab", (await p.getByRole("button", { name: "Clutch", exact: true }).getAttribute("aria-pressed")) === "true");
       await p.getByRole("button", { name: "Overview", exact: true }).click(); }
     await p.getByRole("button", { name: "Players", exact: true }).click();
     const bea = (await p.locator("tr", { hasText: "Bea" }).first().innerText()).split(/\s+/);
@@ -2590,13 +2595,16 @@ Match 4  11:00 AM  Legacy 16 Red (SC)  vs  SCVC 16 Black (SC)  W: Mavericks 16-1
   },
   async club(browser) {
     const A = await newPage(browser, { cloud: false });
+    // match days a week out from whenever this runs (the schedule import keeps upcoming matches only)
+    const day = (k) => { const d = new Date(); d.setDate(d.getDate() + k); return d; }, D1 = day(7), D2 = day(8);
+    const ymd = (d) => `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, "0")}${String(d.getDate()).padStart(2, "0")}`, md = (d) => `${d.getMonth() + 1}/${d.getDate()}`;
     await go(A, "track"); await A.getByRole("button", { name: "Use without an account" }).click(); await A.getByLabel("Team name").fill("Clovis 16 Black"); await A.getByRole("button", { name: "Create team" }).click(); await A.waitForTimeout(400);
     await go(A, "matchup"); await A.getByRole("button", { name: "Paste a whole schedule" }).click();
-    await A.locator(".mu-ics input").setInputFiles({ name: "team.ics", mimeType: "text/calendar", buffer: Buffer.from("BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nDTSTART;TZID=America/Los_Angeles:20261205T100000\r\nSUMMARY:vs Central\r\nEND:VEVENT\r\nBEGIN:VEVENT\r\nDTSTART;TZID=America/Los_Angeles:20261206T180000\r\nSUMMARY:@ Buchanan\r\nEND:VEVENT\r\nBEGIN:VEVENT\r\nDTSTART;TZID=America/Los_Angeles:20261204T160000\r\nSUMMARY:Practice\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n") }); await A.waitForTimeout(200);
+    await A.locator(".mu-ics input").setInputFiles({ name: "team.ics", mimeType: "text/calendar", buffer: Buffer.from(("BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nDTSTART;TZID=America/Los_Angeles:20261205T100000\r\nSUMMARY:vs Central\r\nEND:VEVENT\r\nBEGIN:VEVENT\r\nDTSTART;TZID=America/Los_Angeles:20261206T180000\r\nSUMMARY:@ Buchanan\r\nEND:VEVENT\r\nBEGIN:VEVENT\r\nDTSTART;TZID=America/Los_Angeles:20261204T160000\r\nSUMMARY:Practice\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n").replaceAll("20261205", ymd(D1)).replaceAll("20261206", ymd(D2))) }); await A.waitForTimeout(200);
     ok("a calendar file fills the schedule, practices left out", /Found 2 matches/.test(await A.locator(".card", { hasText: "Schedule" }).first().innerText()));
     await A.getByRole("button", { name: /^Add 2 to schedule/ }).click(); await A.waitForTimeout(200);
     await go(A, "team/new"); await A.getByLabel("Team name").fill("Clovis 15 Blue"); await A.getByRole("button", { name: "Create team" }).click(); await A.waitForTimeout(400);
-    await go(A, "matchup"); await A.getByRole("button", { name: "Paste a whole schedule" }).click(); await A.locator("textarea").first().fill("12/5 vs Fresno 11:00 AM\n12/5 vs Clovis West 3:00 PM"); await A.getByRole("button", { name: /^Add 2 to schedule/ }).click(); await A.waitForTimeout(200);
+    await go(A, "matchup"); await A.getByRole("button", { name: "Paste a whole schedule" }).click(); await A.locator("textarea").first().fill(`${md(D1)} vs Fresno 11:00 AM\n${md(D1)} vs Clovis West 3:00 PM`); await A.getByRole("button", { name: /^Add 2 to schedule/ }).click(); await A.waitForTimeout(200);
     ok("the sidebar starts folded", await A.evaluate(() => document.body.classList.contains("nav-mini")));
     await A.getByRole("button", { name: "Expand the sidebar" }).click(); await A.waitForTimeout(250);
     { const btn = A.locator(".tm-btn:visible"), before = await btn.innerText();

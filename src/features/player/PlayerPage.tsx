@@ -1,7 +1,7 @@
 /** Player portal: season numbers, trends, match log, goals, AI report card and a shareable report. */
 import { aiOn } from "../../ai/on";
 import { madeWith } from "../../lib/brandMark";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { matchesOf, patch, plansOf, player, replayOf, seasonsOf, teamPlayers, team, toast, uid } from "../../data/store";
 import { Goal, GoalMetric, isAdultLevel, Match, Player, RecruitProfile } from "../../data/model";
 import { matchHead, playerTiles, sharePlayerGraphic } from "./playerGraphic";
@@ -30,6 +30,30 @@ import { QrButton } from "../../ui/QrButton";
 import { CourtSvg, HeatKey } from "../../ui/court";
 import { tendencies } from "../../sports/volleyball/tendencies";
 import { TrendStat, TrendTiles } from "../../ui/TrendTiles";
+import { winAdded } from "../../sports/volleyball/winprob";
+import { oppPlay, playName } from "../../lib/i18n";
+
+/** Clutch, for one player: the win chance her own points added over these matches, her big points, the team's swing
+ * while she played, and her biggest point. Tracked matches only (not practices, scrimmages or imported stats). */
+function PlayerClutch({ pid, rows }: { pid: string; rows: Row[] }) {
+  const games = rows.filter((r) => r.m.kind === "match" && !r.m.scrim && !r.m.imported).map((r) => ({ m: r.m, R: replayOf(r.m) })).filter((x): x is { m: Match; R: NonNullable<ReturnType<typeof replayOf>> } => !!x.R);
+  const W = useMemo(() => (games.length ? winAdded(games.map(({ m, R }) => ({ R, bestOf: m.bestOf || 5, setTo: m.setTo, cap: m.cap })), 0.03) : null), [pid, games.length]);
+  // matches she played in (ended a point or was on the court), for per-match numbers
+  const played = useMemo(() => games.filter(({ R }) => R.sets.some((st) => st.rallies.some((r) => r.p === pid || (r.onCourt || []).includes(pid)))).length, [pid, games.length]);
+  const x = W?.by.get(pid); if (!x || (!x.nPlays && !x.nCourt) || !played) return null;
+  const per = played > 1, avg = (v: number) => (per ? v / played : v);
+  const pts = (v: number) => { const r = Math.round(v * 1000) / 10; return r === 0 ? "0.0" : `${r > 0 ? "+" : "−"}${Math.abs(r).toFixed(1)}`; };
+  const b = x.best && x.best.swing >= 0.01 ? x.best : null, bm = b ? games[b.match]?.m : null;
+  return <Card title="Clutch" actions={<button className="btn sm ghost" onClick={() => { setUi({ statsView: "clutch" }); go("stats"); }}>The whole team</button>}>
+    <div className="kpis">
+      <Kpi label={per ? "Her plays, per match" : "Her plays"} value={pts(avg(x.plays))} sub={per ? `${pts(x.plays)} over ${played} matches` : "win chance her points added"} />
+      <Kpi label="Big points" value={x.big ? `${x.bigWon} of ${x.big}` : "—"} sub="won, of those she ended" />
+      {x.nCourt > 0 && <Kpi label={per ? "On court, per match" : "On court"} value={pts(avg(x.court))} sub={per ? `team's swing while she played; ${pts(x.court)} in all` : "team's swing while she played"} />}
+    </div>
+    {b && bm && <p className="small" style={{ marginTop: 8 }}>Her biggest point: {b.w === "them" ? oppPlay(b.end, bm.opp || "Opponent") || playName(b.end) : playName(b.end)}, set {b.set} at {b.us}–{b.them} vs {bm.opp}, {fmtDate(bm.date)} <b>{pts(b.swing)}</b></p>}
+    <p className="small muted" style={{ marginTop: 6 }}>Each point counts by how much it moved the chance to win the match: a kill at 23–23 is worth far more than one at 3–1. In percentage points; a whole match won from even is +50.</p>
+  </Card>;
+}
 
 export const GOALS: Record<GoalMetric, { label: string; key: keyof PlayerMetrics; fmt: (v: number | null) => string; step: number; lowerBetter?: boolean }> = {
   hitting: { label: "Hitting %", key: "hitting", fmt: fmtHit, step: 0.01 },
@@ -143,6 +167,7 @@ export function PlayerPage({ id }: { id: string }) {
       <Goals id={id} A={A} />
       <PlayerCourt id={id} A={A} />
       {!isViewer(t.id) && <MotionCard p={p} />}
+      <PlayerClutch pid={id} rows={rows} />
       <Card title="Match by match"><div className="tbl"><table>
         <thead><tr><th className="l">Date</th><th className="l">Opponent</th><th>Sets</th><th>K</th><th>E</th><th>TA</th><th>Hit %</th><th>Ace</th><th>SE</th><th>Pass</th><th>Dig</th><th>Blk</th><th>Ast</th><th>+/−</th></tr></thead>
         <tbody>{rows.slice().reverse().map((r) => { const x = r.s || ({} as Stat); return <tr key={r.m.id}><td className="l">{fmtDate(r.m.date)}</td><td className="l">{r.m.opp}</td><td>{r.pm.sets}</td><td>{x.K ?? 0}</td><td>{x.AE ?? 0}</td><td>{x.TA ?? 0}</td><td>{r.s ? fmtHit(hitting(x)) : "—"}</td><td>{x.SA ?? 0}</td><td>{r.s ? serveErrors(x) : 0}</td><td>{r.s ? fmtAvg(passAvg(x)) : "—"}</td><td>{x.D ?? 0}</td><td>{r.s ? fmtNum(blocks(x)) : 0}</td><td>{x.AST ?? 0}</td><td>{fmtSigned(r.pm.plusMinus)}</td></tr>; })}</tbody>
