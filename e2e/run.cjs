@@ -1880,7 +1880,10 @@ const scenarios = {
     await C.getByLabel("Search drills").fill("Platform and freeze"); await C.waitForTimeout(150);
     await C.locator(".fl-row", { hasText: "Platform and freeze" }).click();
     ok("drills: a drill opens in place, with how to run it", (await C.locator(".fl-body ol li").count()) >= 2);
-    await C.getByRole("button", { name: "Send to players" }).click(); await C.waitForTimeout(700);
+    await C.getByRole("button", { name: "Send to players" }).click();
+    ok("drills: sending asks for an optional note, and posts to the team page by default", (await C.getByLabel("Note to your players (optional)").count()) === 1 && (await C.locator(".fl-check input").isChecked()));
+    await C.getByLabel("Note to your players (optional)").fill("10 a day before Thursday");
+    await C.locator(".fl-send").getByRole("button", { name: "Send", exact: true }).click(); await C.waitForTimeout(900);
     ok("drills: the coach sends a drill to their players", (await C.locator(".fl-row", { hasText: "Platform and freeze" }).locator(".tagchip", { hasText: "Sent" }).count()) === 1);
     await C.getByRole("button", { name: "Add to my drills" }).click(); await C.waitForTimeout(200);
     ok("drills: one tap adds it to the team's own drills", (await C.getByRole("button", { name: "In your drills" }).count()) === 1);
@@ -1896,7 +1899,9 @@ const scenarios = {
     const fc = P.locator(".card", { hasText: "From your coach" });
     ok("drills: the player sees what their coach sent, on the team page", (await fc.locator(".fl-row", { hasText: "Platform and freeze" }).count()) === 1 && (await overflow(P)) <= 0);
     await fc.locator(".fl-row", { hasText: "Platform and freeze" }).click();
-    ok("drills: and how to do it", (await fc.locator(".fl-body ol li").count()) >= 2 && (await fc.getByRole("button", { name: "Send to players" }).count()) === 0);
+    ok("drills: and how to do it, with the coach's note", (await fc.locator(".fl-body ol li").count()) >= 2 && /10 a day before Thursday/.test(await fc.locator(".fl-coachnote").innerText().catch(() => "")) && (await fc.getByRole("button", { name: "Send to players" }).count()) === 0);
+    await go(C, "team"); await C.waitForTimeout(800);
+    ok("drills: it's posted as a team announcement, steps included, for families following on Live", /New drill from .*Platform and freeze/.test(await C.locator(".card", { hasText: "Announcements" }).first().innerText().catch(() => "")));
     if (process.env.SHOTS) await P.screenshot({ path: path.join(process.env.SHOTS, "library-player.png"), fullPage: true });
     ok("no errors in the drill library", !C.errors.length && !P.errors.length, [...C.errors, ...P.errors].slice(0, 3).join("; "));
     for (const x of [C, P]) await x.context().close();

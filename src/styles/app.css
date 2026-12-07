@@ -1649,3 +1649,6 @@ h3{font-stretch:105%}
 .fl-row{display:flex;flex-wrap:wrap;gap:2px 12px;align-items:baseline;width:100%;padding:10px 2px;background:none;border:0;color:inherit;text-align:left;cursor:pointer;font:inherit}
 .fl-row:hover .fl-name b{text-decoration:underline}.fl-name{flex:1;min-width:180px;display:flex;gap:6px;align-items:baseline;flex-wrap:wrap}
 .fl-body{padding:0 2px 12px}.fl-body ol,.fl-body ul{margin:6px 0 10px;padding-left:20px;display:grid;gap:3px}.fl-body p{margin:0 0 6px}
+.fl-send{display:grid;gap:6px;margin-top:10px;padding:10px 12px;border-radius:10px;background:rgba(125,180,255,.06);border:1px solid var(--line)}.fl-send textarea{resize:vertical}
+.fl-check{display:flex;gap:8px;align-items:flex-start;font-size:14px}.fl-check input{margin-top:3px}
+.fl-peek{flex-basis:100%;color:var(--ink);opacity:.85;font-style:italic}.fl-coachnote{padding:8px 10px;border-left:3px solid #7DB4FF;background:rgba(125,180,255,.06);border-radius:0 8px 8px 0}
