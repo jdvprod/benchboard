@@ -3,7 +3,8 @@ import { activePlayers, currentMatch, ensureOpponent, matchesOf, newMatch, oppKe
 import { OppRosterEditor } from "../matchup/OppRoster";
 import { OppRoster } from "../../data/model";
 import { Card, fmtDate, Seg } from "../../ui/kit";
-import { Tracker } from "./Tracker";
+import { Tracker, STAT_GROUP_NAMES, pickedGroups } from "./Tracker";
+import { setPrefs, state, useVersion } from "../../data/store";
 import { go } from "../../app/router";
 import { setUi } from "../../app/ui";
 import { todaysTournament } from "../../tournament/today";
@@ -56,6 +57,7 @@ export function StartMatch({ formOnly }: { formOnly?: boolean } = {}) {
           {showRo && <OppRosterEditor roster={roster} onChange={setRo} team={opp.trim() || "the other team"} />}
         </div>
         <p className="small muted">{t.defLineup ? "Your default lineup starts the first set. Change it on the Lineup tab." : "Tip: set a default lineup on the Lineup tab to track rotations and servers automatically."}</p>
+        <WhatITrack />
         <label className="row" style={{ gap: 8, alignItems: "flex-start" }}><input type="checkbox" style={{ marginTop: 4 }} checked={helper} onChange={(e) => setHelper(e.target.checked)} /> <span>A parent will track this match on their phone <span className="small muted">(you get a link to send them)</span></span></label>
         <div className="row"><button className="btn primary" onClick={() => start("us")}>Start · we serve first</button><button className="btn" onClick={() => start("them")}>Start · they serve first</button></div>
       </div>
@@ -70,5 +72,22 @@ export function StartMatch({ formOnly }: { formOnly?: boolean } = {}) {
         {s.date === todayISO() && <button className="btn sm primary" onClick={() => { setOpp(s.opp); setSite((s.site || "home") as any); setEvent(s.event); }}>Use</button>}</li>)}</ul>
         : <p className="empty">Add your schedule on the Matchups tab to get a scouting page before every game.</p>}</Card>
     </div>
+  </div>;
+}
+
+/** Tracking alone: pick the stats you can keep up with. Score is always kept on this device unless its job says otherwise. */
+function WhatITrack() {
+  useVersion();
+  const [open, setOpen] = useState(false), picked = pickedGroups(), all = picked.length === STAT_GROUP_NAMES.length;
+  const toggle = (g: string) => { const next = picked.includes(g) ? picked.filter((x) => x !== g) : picked.concat(g); setPrefs({ jobGroups: next.length === STAT_GROUP_NAMES.length ? [] : next.length ? next : [g] }); };
+  const job = state.prefs.job || "all";
+  return <div className="wit">
+    <div className="row" style={{ gap: 8 }}><span className="small"><b>Stats I'm tracking:</b> {job === "score" ? "none, score only on this device" : all ? "all of them" : picked.join(", ").toLowerCase()}</span>
+      <button className="btn sm ghost" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? "Done" : "Change"}</button></div>
+    {open && <><div className="pick" role="group" aria-label="Stats I'm tracking">{STAT_GROUP_NAMES.map((g) => <button key={g} aria-pressed={picked.includes(g)} onClick={() => toggle(g)}>{g}</button>)}</div>
+      <div className="row">{!all && <button className="btn sm ghost" onClick={() => setPrefs({ jobGroups: [] })}>All of them</button>}
+        <button className="btn sm ghost" onClick={() => setPrefs({ jobGroups: ["Serve receive", "Serve"] })}>Just serve and receive</button>
+        <button className="btn sm ghost" onClick={() => setPrefs({ jobGroups: ["Hitting", "Serve"] })}>Hitting and serving</button></div>
+      <span className="small muted">You keep score either way. Points you have no button for go on \u201cWho won the point.\u201d Splitting the work with other coaches? Set each device's job under Tracking once the match starts.</span></>}
   </div>;
 }

@@ -1652,3 +1652,5 @@ h3{font-stretch:105%}
 .fl-send{display:grid;gap:6px;margin-top:10px;padding:10px 12px;border-radius:10px;background:rgba(125,180,255,.06);border:1px solid var(--line)}.fl-send textarea{resize:vertical}
 .fl-check{display:flex;gap:8px;align-items:flex-start;font-size:14px}.fl-check input{margin-top:3px}
 .fl-peek{flex-basis:100%;color:var(--ink);opacity:.85;font-style:italic}.fl-coachnote{padding:8px 10px;border-left:3px solid #7DB4FF;background:rgba(125,180,255,.06);border-radius:0 8px 8px 0}
+.wit{display:grid;gap:8px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--surface-2,var(--surface))}
+.job-groups{display:grid;gap:8px}

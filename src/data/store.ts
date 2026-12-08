@@ -163,7 +163,7 @@ export function appendEvents(matchId: string, evs: Partial<MatchEvent>[]): Match
 /** This device's name and job, written on its event log for the match. */
 function stamp(matchId: string): Partial<EventLog> {
   const m = get("matches", matchId), job = m && m.kind === "match" && !m.scrim ? state.prefs.job || "all" : "all";
-  return { by: hooks.who?.() || undefined, job, groups: job === "stats" ? state.prefs.jobGroups : undefined, seen: now() };
+  return { by: hooks.who?.() || undefined, job, groups: job !== "score" && state.prefs.jobGroups?.length ? state.prefs.jobGroups : undefined, seen: now() };
 }
 /** Re-stamp this device's log after the job changes, so other coaches see it right away. */
 export function stampLog(matchId: string) {

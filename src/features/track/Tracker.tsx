@@ -32,7 +32,7 @@ import { can } from "../../app/plan";
 /** This device's job for a real match (scrimmages and drills always track everything). */
 export const jobOf = (m: Match): "all" | "score" | "stats" => (m.kind === "match" && !m.scrim ? state.prefs.job || "all" : "all");
 const SCORE_GROUPS: [string, ActionCode[]][] = [["Score", ["UP", "TP"]], ["How they scored or erred", ["OK", "OA", "OE"]]];
-const STAT_GROUP_NAMES = GROUPS.map((g) => g[0]).filter((g) => g !== "Opponent");
+export const STAT_GROUP_NAMES = GROUPS.map((g) => g[0]).filter((g) => g !== "Opponent");
 /** Full stats is part of the Team plan once billing is on; the free tier tracks basic stats or points. */
 export const trackMode = (m: Match) => { const want = m.scrim ? "full" : team()?.settings.trackMode || "full"; return want === "full" && !can("fullStats") ? "basic" : want; };
 const POINT_GROUPS: [string, ActionCode[]][] = [["Who won the point", ["UP", "TP"]]];
@@ -41,9 +41,15 @@ const jobGroups = (m: Match): [string, ActionCode[]][] => {
   if (mode === "points") return POINT_GROUPS;
   if (j === "score") return SCORE_GROUPS;
   const all = mode === "basic" ? BASIC_GROUPS : GROUPS;
-  if (j === "stats") { const pick = state.prefs.jobGroups?.length ? state.prefs.jobGroups : STAT_GROUP_NAMES; return all.filter((g) => pick.includes(g[0])); }
-  return all;
+  const pick = pickedGroups();
+  if (j === "stats") return all.filter((g) => pick.includes(g[0]));
+  // a solo coach who keeps score but only wants some stats: their picks, how the other team scored, and a plain point button
+  if (STAT_GROUP_NAMES.every((g) => pick.includes(g))) return all;
+  const mine = all.filter((g) => pick.includes(g[0]));
+  return mine.concat([["How they scored or erred", ["OK", "OA", "OE"]], ["Who won the point", ["UP", "TP"]]]);
 };
+/** The stat groups this device tracks (every group unless the coach narrowed it under Tracking). */
+export const pickedGroups = () => { const p = (state.prefs.jobGroups || []).filter((g) => STAT_GROUP_NAMES.includes(g)); return p.length ? p : STAT_GROUP_NAMES; };
 
 const TAGS = ["Great play", "Review this", "Serve receive", "Rotation breakdown", "Defense", "Coachable moment"];
 
@@ -214,7 +220,7 @@ function ControlBar({ m, c, names }: { m: Match; c: SetState; names: { us: strin
       {c.lu && <button className="ctrl" onClick={() => panel("sub")}>Sub<small>{c.subs}{lim ? " of " + lim : ""} used</small></button>}
       <button className="ctrl" onClick={() => panel("lineup")}>{c.lu ? "Fix positions" : "Set lineup"}<small>{c.lu ? "who's where now" : "rotation tracking"}</small></button>
       <button className="ctrl" onClick={() => panel("plan")}>Game plan<small>keys & threats</small></button>
-      <button className={"ctrl" + (jobOf(m) !== "all" || trackMode(m) !== "full" ? " on" : "")} onClick={() => panel("job")}>Tracking<small>{trackMode(m) === "points" ? "points only" : (trackMode(m) === "basic" ? "basic · " : "") + ({ all: "everything", score: "score only", stats: "stats only" } as const)[jobOf(m)]}</small></button>
+      <button className={"ctrl" + (jobOf(m) !== "all" || trackMode(m) !== "full" || pickedGroups().length < STAT_GROUP_NAMES.length ? " on" : "")} onClick={() => panel("job")}>Tracking<small>{trackMode(m) === "points" ? "points only" : (trackMode(m) === "basic" ? "basic · " : "") + (jobOf(m) !== "score" && pickedGroups().length < STAT_GROUP_NAMES.length ? `${jobOf(m) === "all" ? "score + " : ""}${pickedGroups().length} of ${STAT_GROUP_NAMES.length}` : ({ all: "everything", score: "score only", stats: "stats only" } as const)[jobOf(m)])}</small></button>
       <button className="ctrl" onClick={() => panel("tag")}>Film tag<small>bookmark</small></button>
       <button className="ctrl" onClick={undo}>Undo<small>your last entry</small></button>
       <FocusToggle />
@@ -629,7 +635,7 @@ function KeyHelp({ onClose }: { onClose: () => void }) {
 
 /* ---------- my job (several coaches on one match) ---------- */
 function JobPanel({ m }: { m: Match }) {
-  const job = state.prefs.job || "all", picked = state.prefs.jobGroups?.length ? state.prefs.jobGroups : STAT_GROUP_NAMES;
+  const job = state.prefs.job || "all", picked = pickedGroups();
   const set = (p: Parameters<typeof setPrefs>[0]) => { setPrefs(p); stampLog(m.id); };
   const toggle = (g: string) => { const next = picked.includes(g) ? picked.filter((x) => x !== g) : picked.concat(g); set({ jobGroups: next.length ? next : [g] }); };
   const t = team()!, mode = t.settings.trackMode || "full";
@@ -646,9 +652,11 @@ function JobPanel({ m }: { m: Match }) {
     </div>
     <Crew m={m} />
     <StatPartner />
-    {job === "stats" && <><span className="label">What I'm tracking</span>
+    {job !== "score" && mode !== "points" && <div className="job-groups"><span className="label">{job === "stats" ? "What I'm tracking" : "Stats I'm tracking (I keep score too)"}</span>
       <div className="pick">{STAT_GROUP_NAMES.map((g) => <button key={g} aria-pressed={picked.includes(g)} onClick={() => toggle(g)}>{g}</button>)}</div>
-      <span className="small muted">Example: the head coach keeps score and hitting; an assistant tracks serve receive, serving and digs.</span></>}
+      <div className="row">{picked.length < STAT_GROUP_NAMES.length && <button className="btn sm ghost" onClick={() => set({ jobGroups: [] })}>Track all of them</button>}
+        {job === "all" && <button className="btn sm ghost" onClick={() => set({ jobGroups: ["Serve receive", "Serve"] })}>Just serve and receive</button>}</div>
+      <span className="small muted">{job === "stats" ? "Example: the head coach keeps score and hitting; an assistant tracks serve receive, serving and digs." : "Tracking alone? Pick only what you can keep up with. Any point you don't have a button for goes on \u201cWho won the point\u201d."}</span></div>}
     <div className="row"><button className="btn sm" onClick={() => setUi({ panel: null })}>Done</button></div>
   </div>;
 }
@@ -689,7 +697,7 @@ function Crew({ m }: { m: Match }) {
   const crew = crewOf(m);
   if (!crew.length) return <span className="small muted">No other coaches have tracked this match in the last 20 minutes.</span>;
   return <div className="small"><span className="label">Also on this match</span>
-    <ul className="crew">{crew.map((x, i) => <li key={i}><b>{x.by}</b> · {JOB_LABEL[x.job]}{x.job === "stats" && x.groups.length ? ` (${x.groups.join(", ").toLowerCase()})` : ""}</li>)}</ul></div>;
+    <ul className="crew">{crew.map((x, i) => <li key={i}><b>{x.by}</b> · {JOB_LABEL[x.job]}{x.job !== "score" && x.groups.length ? ` (${x.groups.join(", ").toLowerCase()})` : ""}</li>)}</ul></div>;
 }
 function CrewWarning({ m }: { m: Match }) {
   if (m.kind !== "match" || m.scrim) return null;
@@ -697,8 +705,8 @@ function CrewWarning({ m }: { m: Match }) {
   if (!crew.length) return null;
   const scorers = crew.filter((x) => x.job !== "stats");
   const clash = me !== "stats" && scorers.length > 0;
-  const mine = me === "all" ? STAT_GROUP_NAMES : me === "stats" ? (state.prefs.jobGroups?.length ? state.prefs.jobGroups : STAT_GROUP_NAMES) : [];
-  const shared = [...new Set(crew.flatMap((x) => (x.job === "all" ? STAT_GROUP_NAMES : x.job === "stats" ? (x.groups.length ? x.groups : STAT_GROUP_NAMES) : []).filter((g) => mine.includes(g))))];
+  const mine = me === "score" ? [] : pickedGroups();
+  const shared = [...new Set(crew.flatMap((x) => (x.job === "score" ? [] : x.groups.length ? x.groups : STAT_GROUP_NAMES).filter((g) => mine.includes(g))))];
   return <div className={"banner " + (clash ? "warn" : "")}><p>{clash
     ? <><b>Two devices are keeping score.</b> {scorers.map((x) => x.by).join(", ")} is also on {JOB_LABEL[scorers[0].job]}. Points will count twice; one of you should switch to stats only.</>
     : <>Tracking with {crew.map((x) => `${x.by} (${JOB_LABEL[x.job]})`).join(", ")}.{shared.length ? <> You're both on <b>{shared.join(", ").toLowerCase()}</b>: split them under Tracking so plays aren't entered twice.</> : null}</>}</p>

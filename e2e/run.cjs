@@ -1588,6 +1588,16 @@ const scenarios = {
     if (process.env.SHOTS) await p.screenshot({ path: path.join(process.env.SHOTS, "track-points.png") });
     await p.getByRole("button", { name: "Their point", exact: true }).click(); await p.waitForTimeout(150);
     ok("points only keeps score", /MODE HIGH 1 .* 1/.test(await score(p)), await score(p));
+    // tracking alone: keep score but only the stats you can keep up with
+    await p.locator("button.ctrl", { hasText: /^Tracking/ }).click(); await p.getByRole("button", { name: /^Full stats/ }).click();
+    await p.getByRole("button", { name: "Just serve and receive" }).click(); await p.getByRole("button", { name: "Done", exact: true }).click(); await p.waitForTimeout(200);
+    const narrow = await p.locator(".pad .label").allInnerTexts();
+    ok("a solo coach can track just serve and receive and still keep score", narrow.join("|") === "Serve receive|Serve|How they scored or erred|Who won the point", narrow.join("|"));
+    ok("the Tracking button says how much is tracked", /score \+ 2 of/.test(await p.locator("button.ctrl", { hasText: /^Tracking/ }).innerText()));
+    await p.getByRole("button", { name: "Our point", exact: true }).click(); await p.waitForTimeout(150);
+    ok("the plain point button scores while tracking a few stats", /MODE HIGH 2 .* 1/.test(await score(p)), await score(p));
+    await p.locator("button.ctrl", { hasText: /^Tracking/ }).click(); await p.getByRole("button", { name: "Track all of them" }).click(); await p.getByRole("button", { name: "Done", exact: true }).click(); await p.waitForTimeout(200);
+    ok("track all of them brings every button back", (await p.locator(".pad .act", { hasText: "Tool" }).count()) === 1 && (await p.locator(".pad .label", { hasText: "Who won the point" }).count()) === 0);
     await go(p, "settings"); ok("settings has the tracking choice and the old Labs switches", (await p.getByRole("group", { name: "What to track" }).count()) === 1 && (await p.getByLabel("Type-in stat codes").count()) === 1);
     ok("Labs is gone from the sidebar; Formations sit under Lineup", (await p.locator(".nav a.tab[href='#/labs']").count()) === 0);
     await go(p, "formations"); ok("formations has the lineup tabs", (await p.getByRole("group", { name: "Lineup section" }).count()) === 1);
