@@ -417,7 +417,7 @@ const scenarios = {
     await p.context().close();
     // Beach: names travel inside a share link, so a link someone else made is untrusted input
     const pk = Buffer.from(JSON.stringify([1, "bo3", 0, [0, 2], [N1, N2, "Kim", "<script>window.__pwn=1</script>"], N1 + " / " + N2, TEAM, Date.now(), "K0uA2t"])).toString("base64").replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
-    const b = await newPage(browser, { phone: true }); await b.goto(U + "beach/#/v/" + pk); await b.waitForTimeout(500);
+    const b = await newPage(browser, { phone: true }); await b.goto(U + "live/#/beach/v/" + pk); await b.waitForTimeout(500);
     ok("a beach share link with markup in the names opens as text", (await b.locator(".bv-box tbody tr").count()) > 0 && (await clean(b)) && !(await b.evaluate(() => window.__pwn)) && (await b.locator("body").innerText()).includes("<img src=x"));
     ok("beach: no page errors", !b.errors.length, b.errors.slice(0, 3).join(" | "));
     await b.context().close();
@@ -1493,9 +1493,12 @@ const scenarios = {
   },
   async beach(browser) {
     const p = await newPage(browser, { phone: true });
-    await p.goto(U + "beach/"); await p.waitForTimeout(500);
-    await siteSignUp(p, "beach-player@e2e.test", "athlete", "Ava Beach");
-    ok("beach site opens with a start form and links to the other sites", (await p.getByRole("button", { name: "Start match" }).count()) === 1 && (await p.locator(".site-switch a").count()) === 5);
+    // Beach is a tab in the coach app now; it opens even with no indoor team
+    await p.goto(U + "#/beach"); await p.waitForTimeout(500);
+    { const ca = p.getByRole("button", { name: "Create an account" }); if (await ca.count()) await ca.click(); }
+    await p.getByLabel("Email").fill("beach-player@e2e.test"); await p.locator("#auth-pw").fill("secret123"); await p.locator("#auth-name").fill("Ava Beach"); await p.locator(".auth-agree input").first().check(); await p.getByRole("button", { name: "Create account" }).click(); await p.waitForTimeout(900);
+    await p.goto(U + "#/beach"); await p.waitForTimeout(500);
+    ok("Beach opens in the coach app with a start form, no indoor team needed", (await p.getByRole("button", { name: "Start match" }).count()) === 1 && (await p.locator(".solo-back a").count()) === 1);
     await p.getByLabel("Your player 1").fill("Ava"); await p.getByLabel("Your player 2").fill("Maya");
     await p.getByLabel("Opponent 1").fill("Kim"); await p.getByLabel("Opponent 2").fill("Lee");
     await p.getByRole("button", { name: "Start match" }).click(); await p.waitForTimeout(300);
@@ -1525,28 +1528,28 @@ const scenarios = {
     ok("beach fits a phone", (await overflow(p)) <= 0);
     await p.reload(); await p.waitForTimeout(400);
     ok("the match is still there after a reload", (await p.locator(".bv-set").innerText()) === "Final");
-    await p.goto(U + "beach/#/"); await p.waitForTimeout(300);
+    await p.goto(U + "#/beach"); await p.waitForTimeout(300);
     ok("finished matches are listed on the beach home page", (await p.locator(".bv-list li").innerText()).includes("Won 2–0"));
     ok("matches are grouped by day with the day's record", (await p.locator(".bv-day").count()) === 1 && /· 1–0/.test(await p.locator(".bv-day h3").innerText()));
     ok("each pair has a record with side-out and point-scoring", /Ava \/ Maya\s+1\s+1–0\s+2–0/.test(await p.locator(".card", { has: p.getByRole("heading", { name: "Pairs", exact: true }) }).innerText()), await p.locator(".card", { has: p.getByRole("heading", { name: "Pairs", exact: true }) }).innerText().catch(() => "none"));
-    await p.goto(U + "beach/#/m/" + (await p.evaluate(() => JSON.parse(localStorage.getItem("fc-beach"))[0].id))); await p.waitForTimeout(300);
+    await p.goto(U + "#/beach/m/" + (await p.evaluate(() => JSON.parse(localStorage.getItem("fc-beach"))[0].id))); await p.waitForTimeout(300);
     await p.evaluate(() => { navigator.share = undefined; navigator.clipboard.writeText = (t) => { window.__copied = t; return Promise.resolve(); }; });
     await p.getByRole("button", { name: "Share link" }).click(); await p.waitForTimeout(200);
     const shareUrl = await p.evaluate(() => window.__copied);
     const q = await newPage(browser, { phone: true }); await q.goto(shareUrl); await q.waitForTimeout(500);
-    ok("a share link opens the final score and box score on another device, read only", (await q.locator(".bv-set").innerText()) === "Final" && (await q.locator(".bv-box tbody tr").count()) === 6 && (await q.getByRole("button", { name: "Undo" }).count()) === 0 && (await q.getByRole("link", { name: "Score your own match" }).count()) === 1);
-    await q.goto(U + "beach/#/v/garbage"); await q.waitForTimeout(300);
+    ok("a share link opens on Live with the final score and box score, read only", /live\/#\/beach\/v\//.test(shareUrl) && (await q.locator(".bv-set").innerText()) === "Final" && (await q.locator(".bv-box tbody tr").count()) === 6 && (await q.getByRole("button", { name: "Undo" }).count()) === 0 && (await q.getByRole("link", { name: "Score your own match" }).count()) === 1);
+    await q.goto(U + "live/#/beach/v/garbage"); await q.waitForTimeout(300);
     ok("a broken share link says so", (await q.getByText("This link didn't open").count()) === 1);
-    await p.goto(U + "beach/#/"); await p.waitForTimeout(300);
+    await p.goto(U + "#/beach"); await p.waitForTimeout(300);
     ok("player totals add up across matches", /Ava\s+1\s+1\s+0\s+0\s+0\s+–\s+1/.test(await p.locator(".card", { has: p.getByRole("heading", { name: "Player totals" }) }).locator("tbody tr", { hasText: "Ava" }).innerText()));
     // live: the scorer shares a match; a fan follows it on another phone with no account
-    await p.goto(U + "beach/#/"); await p.waitForTimeout(300);
+    await p.goto(U + "#/beach"); await p.waitForTimeout(300);
     await p.getByLabel("Your player 1").fill("Zoe"); await p.getByLabel("Your player 2").fill("Bea"); await p.getByRole("button", { name: "Start match" }).click(); await p.waitForTimeout(300);
     await p.getByRole("button", { name: "Go live" }).click(); await p.waitForTimeout(200);
     await p.waitForTimeout(1200);
     ok("signed in already, going live needs no second sign-up", (await p.locator(".bv-live .ma").count()) === 0);
     const liveLink = await p.locator(".bv-link a").getAttribute("href").catch(() => null);
-    ok("signed in, the match gets a live link", /beach\/#\/live\/[A-Z0-9]{5,8}$/.test(liveLink || ""), String(liveLink));
+    ok("signed in, the match gets a live link", /live\/#\/beach\/live\/[A-Z0-9]{5,8}$/.test(liveLink || ""), String(liveLink));
     { const ax = await a11y(p); ok("live sharing controls all have names", !ax.length, ax.join(" | ")); }
     const fan = await newPage(browser, { phone: true }); await fan.goto(liveLink); await fan.waitForTimeout(900);
     ok("a fan opens the live match with no account", (await fan.locator(".bv-livetag").innerText()) === "Live" && (await fan.locator(".bv-pts").allInnerTexts()).join("-") === "0-0" && (await fan.locator(".bv-pad").count()) === 0);
@@ -1557,16 +1560,18 @@ const scenarios = {
     { const t0 = Date.now(); let gone = false; while (Date.now() - t0 < 12000) { gone = (await fan.getByText("This match isn't being shared").count()) === 1; if (gone) break; await fan.waitForTimeout(400); } ok("stopping takes the live page down", gone && (await p.getByRole("button", { name: "Go live" }).count()) === 1); }
     ok("no errors on the fan's phone", fan.errors.length === 0, fan.errors.join("; "));
     await fan.context().close();
-    // no signal at the beach: the site still opens and scores
-    await p.goto(U + "beach/#/"); await p.reload(); await p.waitForTimeout(1500);
-    await p.context().setOffline(true);
-    await p.reload().catch(() => {}); await p.waitForTimeout(800);
-    ok("beach opens with no connection", (await p.getByRole("button", { name: "Start match" }).count()) === 1);
-    await p.getByRole("button", { name: "Start match" }).click(); await p.waitForTimeout(300);
-    await p.getByRole("button", { name: "+1 Player 1 / Player 2" }).click(); await p.waitForTimeout(100);
-    ok("and scores a match offline", (await p.locator(".bv-pts").allInnerTexts()).join("-") === "1-0");
-    await p.context().setOffline(false);
-    ok("no errors on the beach site", p.errors.length === 0, p.errors.join("; "));
+    // no signal at the beach: once opened, the coach app's offline copy keeps Beach working
+    const off = await newPage(browser, { phone: true }), SWB = `http://127.0.0.1:${APP_PORT}/#/beach`;
+    await off.goto(SWB); await off.waitForTimeout(500); { const u = off.getByRole("button", { name: "Use without an account" }); if (await u.count()) await u.click(); }
+    await off.goto(SWB); await off.waitForTimeout(800); await off.reload(); await off.waitForTimeout(1800);
+    await off.context().setOffline(true); NO_WIFI = true;
+    await off.reload().catch(() => {}); await off.waitForTimeout(1200);
+    ok("Beach opens with no connection", (await off.getByRole("button", { name: "Start match" }).count()) === 1);
+    await off.getByRole("button", { name: "Start match" }).click(); await off.waitForTimeout(300);
+    await off.getByRole("button", { name: "+1 Player 1 / Player 2" }).click(); await off.waitForTimeout(100);
+    ok("and scores a match offline", (await off.locator(".bv-pts").allInnerTexts()).join("-") === "1-0");
+    NO_WIFI = false; await off.context().setOffline(false); await off.context().close();
+    ok("no errors in Beach", p.errors.length === 0, p.errors.join("; "));
   },
   async modes(browser) {
     const p = await newPage(browser, { cloud: false, size: { width: 1280, height: 860 } });
@@ -1702,9 +1707,21 @@ const scenarios = {
     ok("exiting brings the coaching tools back", (await A.locator(".preview-bar").count()) === 0 && (await A.locator(".nav a.tab[href='#/track']").count()) === 1);
     ok("no errors on the site pages or in the players' view", !p.errors.length && !A.errors.length, [...p.errors, ...A.errors].slice(0, 3).join("; "));
     await A.context().close();
+    // Beach and Lessons moved into the coach app and Live: old links land in the right place
+    const R = await newPage(browser, { phone: true });
+    for (const [from, to] of [["beach/#/live/ABC12", /\/live\/#\/beach\/live\/ABC12$/], ["beach/#/m/xyz", /:\d+\/#\/beach\/m\/xyz$/], ["lessons/#/c/QWERTY", /\/live\/#\/lessons\/c\/QWERTY$/], ["lessons/#/athletes", /:\d+\/#\/lessons\/athletes$/], ["lessons/#/join/ABCDEF", /\/live\/#\/lessons\/join\/ABCDEF$/]]) {
+      await R.goto(U + from); await R.waitForTimeout(700);
+      ok(`old link ${from} forwards`, to.test(R.url()), R.url());
+    }
+    await R.context().close();
+    // FloorCall Motion: its own page with the lab, no account needed to analyze
+    const Mo = await newPage(browser, { phone: true }); await Mo.goto(U + "motion/"); await Mo.waitForTimeout(1200);
+    ok("Motion has its own site with the lab", (await Mo.locator(".mo-brand").count()) === 1 && (await Mo.getByRole("heading", { name: "Motion lab" }).count()) === 1 && (await Mo.locator(".site-switch a[aria-current=page]").innerText()) === "Motion");
+    ok("Motion fits a phone with no errors", (await overflow(Mo)) <= 0 && !Mo.errors.length, Mo.errors.slice(0, 2).join("; "));
+    await Mo.context().close();
   },
   async sites() {
-    // Each site has its own sign-in (app., beach., lessons. … are separate origins). A site the account isn't set up
+    // Each site has its own sign-in (app., live., recruit. … are separate origins). A site the account isn't set up
     // for says so: "You don't have access". Here *.getfloorcall.com points at a local server that routes like worker/index.js.
     const http = require("http"), fs = require("fs"), PORT = 5213;
     const types = { ".js": "text/javascript", ".css": "text/css", ".html": "text/html", ".png": "image/png", ".webp": "image/webp", ".json": "application/json", ".svg": "image/svg+xml" };
@@ -1721,7 +1738,7 @@ const scenarios = {
     await ctx.addInitScript(() => { globalThis.__FC_TEST_BIRTH = "1990-5"; });
     const at = (site) => `http://${site}.getfloorcall.com:${PORT}/`;
     const L = await ctx.newPage();
-    await L.goto(at("lessons")); await L.waitForTimeout(800);
+    await L.goto(at("live") + "#/lessons"); await L.waitForTimeout(800); // athletes' Lessons is on Live
     await siteSignUp(L, "sites-kid@e2e.test", "athlete", "Kai Sites");
     const note = L.getByRole("alertdialog");
     ok("sites: an athlete no trainer has added is told they don't have access to Lessons", /don't have access to FloorCall Lessons/.test(await note.innerText().catch(() => "")));
@@ -1729,8 +1746,8 @@ const scenarios = {
     { const ax = await a11y(L); ok("sites: access note controls all have names", !ax.length, ax.join(" | ")); }
     await note.getByRole("button", { name: /Enter the code/ }).click();
     ok("sites: 'Enter the code' closes the note onto the code form", (await L.getByRole("alertdialog").count()) === 0 && (await L.locator(".ls-page input").count()) >= 1);
-    const A = await ctx.newPage(); await A.goto(at("beach")); await A.waitForTimeout(800);
-    ok("sites: Beach has its own sign-in", (await A.locator(".sg .ma").count()) === 1);
+    const A = await ctx.newPage(); await A.goto(at("recruit")); await A.waitForTimeout(800);
+    ok("sites: Recruit has its own sign-in", (await A.locator(".sg .ma").count()) === 1);
     const P = await ctx.newPage(); await P.goto(at("app")); await P.waitForTimeout(800);
     { const si = P.getByRole("button", { name: /^Sign in$/ }); if (await si.count()) await si.first().click(); }
     await P.getByLabel("Email").fill("sites-kid@e2e.test"); await P.locator("#auth-pw").fill("secret-pass-1");
@@ -2303,7 +2320,7 @@ Match 4  11:00 AM  Legacy 16 Red (SC)  vs  SCVC 16 Black (SC)  W: Mavericks 16-1
     await C.getByRole("button", { name: "Invite view-only" }).click(); await C.waitForTimeout(400);
     const vcode = (await C.locator(".hint b").first().innerText()).trim();
     // two families join
-    const join = async (email, name) => { const x = await newPage(browser, { phone: true }); await x.goto(U + "beach/"); await x.waitForTimeout(500); await siteSignUp(x, email, "athlete", name);
+    const join = async (email, name) => { const x = await newPage(browser, { phone: true }); await x.goto(U + "recruit/"); await x.waitForTimeout(500); await siteSignUp(x, email, "athlete", name);
       await x.getByRole("button", { name: "Have a code from your coach or trainer?" }).click(); await x.getByLabel("Code from your coach or trainer").fill(vcode); await x.getByRole("button", { name: "Join", exact: true }).click(); await x.waitForTimeout(800); return x; };
     const M = await join("maya-note@e2e.test", "Maya Chen"), S = await join("sofia-note@e2e.test", "Sofia Nguyen");
     await go(C, "notes"); await C.waitForTimeout(800);
@@ -2356,7 +2373,7 @@ Match 4  11:00 AM  Legacy 16 Red (SC)  vs  SCVC 16 Black (SC)  W: Mavericks 16-1
   async account(browser) {
     // Account settings on every site: name, sign-in email, password, email news, sign out, delete
     const A = await newPage(browser, { phone: true });
-    await A.goto(U + "beach/"); await A.waitForTimeout(500); await siteSignUp(A, "acct-kid@e2e.test", "athlete", "Ari Account");
+    await A.goto(U + "recruit/"); await A.waitForTimeout(500); await siteSignUp(A, "acct-kid@e2e.test", "athlete", "Ari Account");
     await A.getByRole("button", { name: "Account settings" }).click(); await A.waitForTimeout(200);
     const d = A.getByRole("dialog", { name: "Account" });
     ok("account: the header's account button opens Account settings", (await d.count()) === 1 && /acct-kid@e2e\.test/.test(await d.innerText()) && /Athlete account/.test(await d.innerText()));
@@ -2375,7 +2392,7 @@ Match 4  11:00 AM  Legacy 16 Red (SC)  vs  SCVC 16 Black (SC)  W: Mavericks 16-1
     ok("account: sign out returns to the sign-in", (await A.locator(".sg .ma").count()) === 1);
     // the new password works
     await A.locator(".ma").getByRole("button", { name: "Sign in" }).first().click(); await A.getByLabel("Email", { exact: true }).fill("acct-kid@e2e.test"); await A.getByLabel("Password", { exact: true }).fill("brand-new-pass");
-    await A.locator(".ma").getByRole("button", { name: "Sign in" }).last().click(); await A.waitForTimeout(600); if (await A.getByLabel(/code/i).count()) await deviceCode(A, "acct-kid@e2e.test"); await A.waitForTimeout(800);
+    await A.locator(".ma").getByRole("button", { name: "Sign in" }).last().click(); await A.waitForTimeout(600); if (await A.locator(".ma-code, #auth-code").count()) await deviceCode(A, "acct-kid@e2e.test"); await A.waitForTimeout(800);
     ok("account: signs back in with the new password", (await A.locator(".sg .ma").count()) === 0, (await A.locator("body").innerText()).slice(0, 200));
     // the coaching app's Account page uses the same panel
     const C = await newPage(browser, { size: { width: 1280, height: 900 } });
@@ -2393,7 +2410,7 @@ Match 4  11:00 AM  Legacy 16 Red (SC)  vs  SCVC 16 Black (SC)  W: Mavericks 16-1
     // change the answer); 13 to 17 need a parent or guardian to agree; only the age band is kept
     const y = new Date().getFullYear();
     const K = await newPage(browser, { phone: true, birth: "" });
-    await K.goto(U + "beach/"); await K.waitForTimeout(500);
+    await K.goto(U + "recruit/"); await K.waitForTimeout(500);
     const box = K.locator(".sg .ma");
     ok("age: sign-up asks for birth month and year", (await box.getByLabel("Birth month").count()) === 1 && (await box.getByLabel("Birth year").count()) === 1);
     ok("age: the year list doesn't hint at a cutoff", (await box.getByLabel("Birth year").locator("option").count()) > 90);
@@ -2405,7 +2422,7 @@ Match 4  11:00 AM  Legacy 16 Red (SC)  vs  SCVC 16 Black (SC)  W: Mavericks 16-1
     await box.getByLabel("Birth year").selectOption(String(y - 30)); await box.getByRole("button", { name: "Create free account" }).last().click(); await K.waitForTimeout(500);
     ok("age: changing the answer right after doesn't get around it", /can't create a FloorCall account/.test(await box.innerText()));
     const T = await newPage(browser, { phone: true, birth: "" });
-    await T.goto(U + "beach/"); await T.waitForTimeout(500);
+    await T.goto(U + "recruit/"); await T.waitForTimeout(500);
     const tb = T.locator(".sg .ma");
     await tb.getByLabel("Your name").fill("Teen Player"); await tb.getByLabel("Email", { exact: true }).fill("teen15@e2e.test"); await tb.getByLabel("Password", { exact: true }).fill("secret-pass-1");
     await tb.getByLabel("Birth month").selectOption("1"); await tb.getByLabel("Birth year").selectOption(String(y - 15));
@@ -2458,7 +2475,7 @@ Match 4  11:00 AM  Legacy 16 Red (SC)  vs  SCVC 16 Black (SC)  W: Mavericks 16-1
     ok("contact page fits a phone", (await overflow(p)) <= 0);
     if (process.env.SHOTS) await p.screenshot({ path: path.join(process.env.SHOTS, "contact.png"), fullPage: true });
     // every site links to it
-    for (const [site, sel] of [["live/", ".lv-foot"], ["beach/", ".bv-foot"], ["lessons/", ".ls-foot"], ["recruit/", ".rc-foot"], ["pricing.html", "footer"], ["about.html", "footer"]]) {
+    for (const [site, sel] of [["live/", ".lv-foot"], ["motion/", ".mo-foot"], ["recruit/", ".rc-foot"], ["pricing.html", "footer"], ["about.html", "footer"]]) {
       await p.goto(U + site); await p.waitForTimeout(300);
       ok(`${site} links to Contact`, (await p.locator(`${sel} a[href*="contact.html"]`).count()) >= 1);
     }
@@ -2480,9 +2497,12 @@ Match 4  11:00 AM  Legacy 16 Red (SC)  vs  SCVC 16 Black (SC)  W: Mavericks 16-1
   async lessons(browser) {
     // a trainer: athletes, a past private lesson with reps, an open group session, a public clinic
     const T = await newPage(browser, { size: { width: 1280, height: 900 } });
-    await T.goto(U + "lessons/"); await T.waitForTimeout(500);
-    await siteSignUp(T, "trainer@e2e.test", "coach", "Tess Trainer");
-    ok("lessons opens on an empty schedule that starts with athletes", (await T.locator(".ls-start").count()) === 1 && (await T.locator(".site-switch a").count()) === 5);
+    // trainers work in the coach app's Lessons tab (no indoor team needed)
+    await T.goto(U + "#/lessons"); await T.waitForTimeout(500);
+    { const ca = T.getByRole("button", { name: "Create an account" }); if (await ca.count()) await ca.click(); }
+    await T.getByLabel("Email").fill("trainer@e2e.test"); await T.locator("#auth-pw").fill("secret123"); await T.locator("#auth-name").fill("Tess Trainer"); await T.locator(".auth-agree input").first().check(); await T.getByRole("button", { name: "Create account" }).click(); await T.waitForTimeout(900);
+    await T.goto(U + "#/lessons"); await T.waitForTimeout(700);
+    ok("Lessons opens in the coach app on an empty schedule that starts with athletes", (await T.locator(".ls-start").count()) === 1);
     await T.getByRole("link", { name: "Add athletes" }).click(); await T.waitForTimeout(300);
     const addAthlete = async (name, grad) => { await T.getByLabel("Name", { exact: true }).fill(name); await T.getByLabel("Grad year").fill(grad); await T.getByRole("button", { name: "Add athlete" }).click(); await T.waitForTimeout(400); };
     await addAthlete("Mia Torres", "2028"); await addAthlete("Ava Kim", "2029");
@@ -2493,13 +2513,13 @@ Match 4  11:00 AM  Legacy 16 Red (SC)  vs  SCVC 16 Black (SC)  W: Mavericks 16-1
     ok("each athlete gets a six-letter code", /^[A-Z2-9]{6}$/.test(code), code);
     // a lesson last week, with reps
     const d = new Date(Date.now() - 7 * 864e5), ymd = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-    await T.goto(U + "lessons/#/new"); await T.waitForTimeout(300);
+    await T.goto(U + "#/lessons/new"); await T.waitForTimeout(300);
     await T.getByLabel("Date").fill(ymd); await T.getByLabel("Where").fill("Northside gym");
     await T.getByRole("button", { name: "Passing" }).click(); await T.getByRole("button", { name: "Serving" }).click();
     await T.locator(".ls-pick-list label", { hasText: "Mia Torres" }).locator("input").check();
     await T.getByLabel("Note for athletes and parents").fill("Bring kneepads"); await T.getByLabel(/Private notes/).fill("watch her platform angle");
     await T.getByRole("button", { name: "Schedule", exact: true }).click(); await T.waitForTimeout(600);
-    ok("a private lesson is scheduled", /#\/s\/ls_/.test(T.url()) && (await T.locator("h1").innerText()) === "Private lesson");
+    ok("a private lesson is scheduled", /#\/lessons\/s\/ls_/.test(T.url()) && (await T.locator("h1").innerText()) === "Private lesson");
     await T.getByRole("link", { name: "Count reps" }).click(); await T.waitForTimeout(300);
     for (const k of ["3", "3", "3", "2"]) await T.getByRole("button", { name: "Passing: " + k, exact: true }).click();
     await T.getByRole("button", { name: "Serving: Ace" }).click(); await T.getByRole("button", { name: "Serving: Error" }).click();
@@ -2512,22 +2532,22 @@ Match 4  11:00 AM  Legacy 16 Red (SC)  vs  SCVC 16 Black (SC)  W: Mavericks 16-1
     ok("paid is tracked", await T.getByLabel("Mia Torres paid").isChecked());
     if (process.env.SHOTS) await T.screenshot({ path: path.join(process.env.SHOTS, "ls-session.png"), fullPage: true });
     // an open group session athletes can book, and a public clinic
-    await T.goto(U + "lessons/#/new"); await T.waitForTimeout(300);
+    await T.goto(U + "#/lessons/new"); await T.waitForTimeout(300);
     await T.locator(".ls-kinds label", { hasText: "Small group" }).click(); await T.getByLabel("Spots").fill("4"); await T.getByLabel("Name (optional)").fill("Passing group");
     await T.locator(".ls-switches label", { hasText: "Athletes can book this" }).locator("input").check();
     await T.getByLabel("Repeat").selectOption("3"); await T.getByRole("button", { name: "Schedule 3 sessions" }).click(); await T.waitForTimeout(800);
-    await T.goto(U + "lessons/#/new"); await T.waitForTimeout(300);
+    await T.goto(U + "#/lessons/new"); await T.waitForTimeout(300);
     await T.locator(".ls-kinds label", { hasText: "Clinic" }).click(); await T.getByLabel("Spots").fill("2"); await T.getByLabel("Name (optional)").fill("Serve clinic"); await T.getByLabel("Price (optional)").fill("$40");
     await T.locator(".ls-switches label", { hasText: "Public sign-up page" }).locator("input").check();
     if (process.env.SHOTS) await T.screenshot({ path: path.join(process.env.SHOTS, "ls-new.png"), fullPage: true });
     await T.getByRole("button", { name: "Schedule", exact: true }).click(); await T.waitForTimeout(600);
     const clinic = (await T.locator(".ls-link code").innerText()).trim();
-    ok("a public clinic has a link to share", /#\/c\/[A-Z2-9]{6}$/.test(clinic), clinic);
-    await T.goto(U + "lessons/"); await T.waitForTimeout(500);
+    ok("a public clinic has a link to share", /live\/#\/lessons\/c\/[A-Z2-9]{6}$/.test(clinic), clinic);
+    await T.goto(U + "#/lessons"); await T.waitForTimeout(500);
     ok("the schedule lists what's coming and the past lesson", (await T.locator(".ls-day:not(.ls-past) .ls-row").count()) === 4 && (await T.locator(".ls-past .ls-row").count()) === 1);
     if (process.env.SHOTS) await T.screenshot({ path: path.join(process.env.SHOTS, "ls-schedule.png"), fullPage: true });
-    await T.goto(U + "lessons/#/calendar"); await T.waitForTimeout(500);
-    ok("lessons: the trainer's calendar shows sessions and opens them", (await T.locator(".cal-item").count()) >= 1 && /#\/s\//.test(await T.locator(".cal-item").first().getAttribute("href")));
+    await T.goto(U + "#/lessons/calendar"); await T.waitForTimeout(500);
+    ok("lessons: the trainer's calendar shows sessions and opens them", (await T.locator(".cal-item").count()) >= 1 && /#\/lessons\/s\//.test(await T.locator(".cal-item").first().getAttribute("href")));
     await T.getByRole("button", { name: "Week", exact: true }).click(); await T.waitForTimeout(200);
     if (process.env.SHOTS) await T.screenshot({ path: path.join(process.env.SHOTS, "ls-calendar.png"), fullPage: true });
     // the trainer also coaches a team: one tap adds a player from the coaching app
@@ -2537,15 +2557,16 @@ Match 4  11:00 AM  Legacy 16 Red (SC)  vs  SCVC 16 Black (SC)  W: Mavericks 16-1
     await T.getByRole("button", { name: "View", exact: true }).first().click(); await T.waitForTimeout(500);
     await T.getByRole("button", { name: "Add to FloorCall Lessons" }).click(); await T.waitForTimeout(700);
     ok("a coach adds a team player to FloorCall Lessons from the player's page", (await T.locator(".toast").innerText()).includes("Maya is in FloorCall Lessons"));
-    await T.goto(U + "lessons/#/athletes"); await T.waitForTimeout(700);
+    await T.goto(U + "#/lessons/athletes"); await T.waitForTimeout(700);
     ok("and she's in the trainer's athletes, with her position and club", (await T.locator(".ls-athletes li", { hasText: "Maya Chen" }).innerText()).includes("Trainer Club 16s"));
     // a parent joins with Mia's code and sees only Mia's lessons
     const P = await newPage(browser, { phone: true });
-    await P.goto(U + "lessons/#/join/" + code); await P.waitForTimeout(500);
+    await P.goto(U + "live/#/lessons/join/" + code); await P.waitForTimeout(500);
     await siteSignUp(P, "mia.parent@e2e.test", "parent", "Dana Torres");
     ok("the join link fills in the code", (await P.getByLabel("Code from your trainer").inputValue()) === code && await P.getByLabel("I'm a parent").isChecked());
     await P.getByRole("button", { name: "Join", exact: true }).click(); await P.waitForTimeout(900);
     const pt = await P.locator(".ls-page").innerText();
+    ok("athletes and parents use Lessons on Live", /\/live\/#\/lessons/.test(P.url()), P.url());
     ok("the parent sees Mia's lessons", pt.includes("Mia's lessons") && pt.includes("Bring kneepads") && (await P.locator(".ls-prog-card").count()) === 2);
     ok("but not the trainer's private notes or other athletes", !/watch her platform|Ava Kim/.test(pt));
     ok("and can book the open group times", (await P.locator(".ls-open").count()) === 3);
@@ -2556,9 +2577,9 @@ Match 4  11:00 AM  Legacy 16 Red (SC)  vs  SCVC 16 Black (SC)  W: Mavericks 16-1
     if (process.env.SHOTS) await P.screenshot({ path: path.join(process.env.SHOTS, "ls-parent.png"), fullPage: true });
     // anyone with the clinic link signs up, no account
     const S = await newPage(browser, { phone: true, cloud: true });
-    const signup = async (who) => { await S.goto(clinic.replace(/^.*lessons\//, U + "lessons/")); await S.reload(); await S.waitForTimeout(600);
+    const signup = async (who) => { await S.goto(clinic); await S.reload(); await S.waitForTimeout(600);
       await S.getByLabel("Player's name").fill(who); await S.getByLabel("Parent's email or phone").fill(who.split(" ")[0].toLowerCase() + "@e2e.test"); await S.getByRole("button", { name: "Sign up" }).click(); await S.waitForTimeout(500); };
-    await S.goto(clinic.replace(/^.*lessons\//, U + "lessons/")); await S.waitForTimeout(600);
+    await S.goto(clinic); await S.waitForTimeout(600);
     ok("the clinic page opens without an account", (await S.locator(".ls-clinic h1").innerText()) === "Serve clinic" && (await S.locator(".sg .ma").count()) === 0 && (await S.locator(".ls-clinic-facts").innerText()).includes("$40"));
     if (process.env.SHOTS) await S.screenshot({ path: path.join(process.env.SHOTS, "ls-clinic.png"), fullPage: true });
     await signup("Zoe Park"); ok("a player signs up", (await S.locator(".ls-clinic-form h2").innerText()) === "You're signed up");
@@ -2566,31 +2587,28 @@ Match 4  11:00 AM  Legacy 16 Red (SC)  vs  SCVC 16 Black (SC)  W: Mavericks 16-1
     ok("a full clinic says so", (await S.locator(".ls-clinic-form h2").innerText()) === "This clinic is full");
     ok("the clinic page fits a phone", (await overflow(S)) <= 0);
     // the trainer takes a sign-up
-    await T.goto(U + "lessons/#/signups"); await T.waitForTimeout(600);
+    await T.goto(U + "#/lessons/signups"); await T.waitForTimeout(600);
     ok("sign-ups wait for the trainer", (await T.locator(".ls-badge").innerText()) === "2" && (await T.locator(".ls-reqs li").count()) === 2);
     await T.locator(".ls-reqs li", { hasText: "Zoe Park" }).getByRole("button", { name: "Accept" }).click(); await T.waitForTimeout(600);
-    if (process.env.SHOTS) { await T.goto(U + "lessons/#/athletes"); await T.waitForTimeout(500); await T.locator(".ls-athletes a", { hasText: "Mia Torres" }).click(); await T.waitForTimeout(500); await T.screenshot({ path: path.join(process.env.SHOTS, "ls-athlete.png"), fullPage: true }); await T.goto(U + "lessons/#/signups"); await T.waitForTimeout(500); }
+    if (process.env.SHOTS) { await T.goto(U + "#/lessons/athletes"); await T.waitForTimeout(500); await T.locator(".ls-athletes a", { hasText: "Mia Torres" }).click(); await T.waitForTimeout(500); await T.screenshot({ path: path.join(process.env.SHOTS, "ls-athlete.png"), fullPage: true }); await T.goto(U + "#/lessons/signups"); await T.waitForTimeout(500); }
     ok("accepting adds the athlete and books her in", (await T.locator(".ls-reqs li").count()) === 1 && (await T.locator(".ls-tabs a", { hasText: "Athletes" }).innerText()).includes("4"));
     // the trainer's view on a phone, counting reps
     const Tp = await newPage(browser, { phone: true });
-    await Tp.goto(U + "lessons/"); await Tp.waitForTimeout(300); await Tp.locator(".ma-tab, button", { hasText: /^Sign in$/ }).first().click().catch(() => {});
-    await Tp.locator(".sg .ma").getByLabel("Email", { exact: true }).fill("trainer@e2e.test"); await Tp.locator(".sg .ma").getByLabel("Password", { exact: true }).fill("secret-pass-1");
-    await Tp.locator(".sg .ma").getByRole("button", { name: /^Sign in$/ }).last().click(); await deviceCode(Tp, "trainer@e2e.test", { expect: false }) && null; await Tp.waitForTimeout(1500);
-    if (await Tp.locator(".ma-code, #auth-code").count()) await deviceCode(Tp, "trainer@e2e.test");
-    await Tp.goto(U + "lessons/"); await Tp.waitForTimeout(800);
+    await go(Tp, "account"); await Tp.getByLabel("Email").fill("trainer@e2e.test"); await Tp.locator("#auth-pw").fill("secret123"); await Tp.getByRole("button", { name: "Sign in" }).click(); await deviceCode(Tp, "trainer@e2e.test"); await Tp.waitForTimeout(1200);
+    await Tp.goto(U + "#/lessons"); await Tp.waitForTimeout(900);
     ok("the trainer's schedule fits a phone", (await Tp.locator(".ls-row").count()) >= 4 && (await overflow(Tp)) <= 0);
     await Tp.locator(".ls-past .ls-row a").first().click(); await Tp.waitForTimeout(300); await Tp.getByRole("link", { name: "Count reps" }).click(); await Tp.waitForTimeout(400);
     ok("counting reps fits a phone", (await overflow(Tp)) <= 0 && (await Tp.locator(".ls-pad").count()) === 7);
     if (process.env.SHOTS) await Tp.screenshot({ path: path.join(process.env.SHOTS, "ls-stat.png"), fullPage: true });
     // a stranger without a code sees nothing
     const X = await newPage(browser);
-    await X.goto(U + "lessons/"); await X.waitForTimeout(400); await siteSignUp(X, "stranger@e2e.test", "athlete", "Sam Stranger"); await X.waitForTimeout(500);
+    await X.goto(U + "live/#/lessons"); await X.waitForTimeout(400); await siteSignUp(X, "stranger@e2e.test", "athlete", "Sam Stranger"); await X.waitForTimeout(500);
     ok("lessons: an athlete no trainer has added is told so first", (await X.getByRole("alertdialog").count()) === 1); await X.getByRole("alertdialog").getByRole("button", { name: "OK" }).click();
     ok("an athlete without a code is asked for one", (await X.locator(".ls-join-first").count()) === 1 && !(await X.locator(".ls-page").innerText()).includes("Mia"));
     await X.getByLabel("Code from your trainer").fill("ZZZZZZ"); await X.getByRole("button", { name: "Join", exact: true }).click(); await X.waitForTimeout(500);
     ok("a wrong code says so", (await X.locator(".ls-err").innerText()).includes("doesn't match"));
     // the one code box on the player sites takes a Lessons code (or a team code)
-    await X.goto(U + "beach/"); await X.waitForTimeout(600);
+    await X.goto(U + "recruit/"); await X.waitForTimeout(600);
     await X.getByRole("button", { name: "Have a code from your coach or trainer?" }).click();
     await X.getByLabel("Code from your coach or trainer").fill("NOPE99"); await X.getByRole("button", { name: "Join", exact: true }).click(); await X.waitForTimeout(400);
     ok("the code box says when a code is wrong", (await X.locator(".cb-err").innerText()).includes("doesn't match"));
@@ -2598,7 +2616,10 @@ Match 4  11:00 AM  Legacy 16 Red (SC)  vs  SCVC 16 Black (SC)  W: Mavericks 16-1
     ok("the code box joins lessons and says what covers you", (await X.locator(".cb-done").innerText()).includes("Mia Torres") && (await X.locator(".cb-cov").innerText()).includes("lessons with Tess Trainer"));
     // an unverified coach can look but not add athletes
     const V = await newPage(browser);
-    await V.goto(U + "lessons/"); await V.waitForTimeout(400); await siteSignUp(V, "unverified-trainer@e2e.test", "coach", "New Trainer"); await V.waitForTimeout(800);
+    await V.goto(U + "#/lessons"); await V.waitForTimeout(400);
+    { const ca = V.getByRole("button", { name: "Create an account" }); if (await ca.count()) await ca.click(); }
+    await V.getByLabel("Email").fill("unverified-trainer@e2e.test"); await V.locator("#auth-pw").fill("secret123"); await V.locator("#auth-name").fill("New Trainer"); await V.locator(".auth-agree input").first().check(); await V.getByRole("button", { name: "Create account" }).click(); await V.waitForTimeout(900);
+    await V.goto(U + "#/lessons"); await V.waitForTimeout(700);
     ok("an unverified trainer is asked to verify first", (await V.locator(".ls-verify .cv").count()) === 1);
     ok("no errors on the lessons site", ![T, P, S, Tp, X, V].some((x) => x.errors.length), [T, P, S, Tp, X, V].flatMap((x) => x.errors).slice(0, 3).join("; "));
     for (const x of [T, P, S, Tp, X, V]) await x.context().close();
@@ -3091,7 +3112,7 @@ Match 4  11:00 AM  Legacy 16 Red (SC)  vs  SCVC 16 Black (SC)  W: Mavericks 16-1
     const SIZES = [["android-small", 360, 740], ["iphone-se", 375, 667], ["iphone", 390, 844], ["phone-sideways", 844, 390], ["ipad", 768, 1024], ["ipad-sideways", 1024, 768], ["laptop", 1280, 800], ["monitor", 1920, 1080]];
     const only = process.env.MATRIX ? process.env.MATRIX.split(",") : null;
     const APP = ["home", "track", "stats", "team", "lineup", "calendar", "practice", "film", "matchup", "club", "settings", "help"];
-    const SITES = [["live", "live/#/demo"], ["recruit", "recruit/"], ["beach", "beach/"], ["family-guide", "live/#/guide"], ["helper-link-ended", "live/#/h/HZZZZZZZZZ"], ["flyer", "flyer.html"], ["lessons", "lessons/"], ["product", "about.html"], ["pricing", "pricing.html"], ["contact", "contact.html"], ["privacy", "legal/privacy.html"]];
+    const SITES = [["live", "live/#/demo"], ["recruit", "recruit/"], ["motion", "motion/"], ["family-guide", "live/#/guide"], ["helper-link-ended", "live/#/h/HZZZZZZZZZ"], ["flyer", "flyer.html"], ["lessons", "live/#/lessons"], ["product", "about.html"], ["pricing", "pricing.html"], ["contact", "contact.html"], ["privacy", "legal/privacy.html"]];
     const problems = [];
     for (const [name, w, h] of SIZES) {
       if (only && !only.includes(name)) continue;
@@ -3165,7 +3186,7 @@ Match 4  11:00 AM  Legacy 16 Red (SC)  vs  SCVC 16 Black (SC)  W: Mavericks 16-1
     await go(C, "team"); await look(C, "coach", "team-full");
     await go(C, "settings"); await look(C, "coach", "settings");
     await go(C, "practice/library"); await look(C, "coach", "floorcall-drills");
-    await C.goto(U + "beach/"); await look(C, "coach", "beach");
+    await C.goto(U + "#/beach"); await look(C, "coach", "beach");
     await C.goto(U + "recruit/"); await look(C, "coach", "recruit");
     await C.goto(U + "live/"); await look(C, "coach", "live-site");
     // invite codes for the player and the parent
@@ -3179,7 +3200,7 @@ Match 4  11:00 AM  Legacy 16 Red (SC)  vs  SCVC 16 Black (SC)  W: Mavericks 16-1
     await P.goto(U + "recruit/"); await look(P, "player", "recruit-gate");
     await siteSignUp(P, "walk-player@e2e.test", "athlete", "Maya Chen"); await look(P, "player", "recruit-in");
     await P.goto(U + "recruit/#/guide"); await look(P, "player", "recruit-guide");
-    await P.goto(U + "beach/"); await look(P, "player", "beach");
+    await P.goto(U + "#/beach"); await look(P, "player", "beach");
     if (vcode) { await go(P, "join/" + vcode); await look(P, "player", "join-code"); const j = P.getByRole("button", { name: "Join team" }); if (await j.count()) { await j.click(); await P.waitForTimeout(1500); } }
     await go(P, "home"); await look(P, "player", "app-home");
     await go(P, "stats"); await look(P, "player", "app-stats");
@@ -3190,14 +3211,14 @@ Match 4  11:00 AM  Legacy 16 Red (SC)  vs  SCVC 16 Black (SC)  W: Mavericks 16-1
     // ---------- 3. a new parent ----------
     const F = await newPage(browser, { phone: true });
     await F.goto(U + "live/"); await look(F, "parent", "live-first");
-    await F.goto(U + "beach/"); await look(F, "parent", "beach-gate");
-    await siteSignUp(F, "walk-parent@e2e.test", "parent", "Dana Chen"); await look(F, "parent", "beach-in");
+    await F.goto(U + "live/#/lessons"); await look(F, "parent", "lessons-gate");
+    await siteSignUp(F, "walk-parent@e2e.test", "parent", "Dana Chen"); await look(F, "parent", "lessons-in");
     if (vcode) { await go(F, "join/" + vcode); const j = F.getByRole("button", { name: "Join team" }); if (await j.count()) { await j.click(); await F.waitForTimeout(1500); } }
     await go(F, "home"); await look(F, "parent", "app-home");
     await go(F, "team"); await look(F, "parent", "app-team");
-    await F.goto(U + "beach/"); await look(F, "parent", "beach");
+    await F.goto(U + "#/beach"); await look(F, "parent", "beach");
     // ---------- 4. FloorCall Lessons: the coach trains privately, the parent and player join ----------
-    await C.goto(U + "lessons/"); await look(C, "coach", "lessons-empty");
+    await C.goto(U + "#/lessons"); await look(C, "coach", "lessons-empty");
     { const add = C.getByRole("link", { name: "Add athletes" }); if (await add.count()) await add.click(); await C.waitForTimeout(300);
       await C.getByLabel("Name", { exact: true }).fill("Maya Chen"); await C.getByRole("button", { name: "Add athlete" }).click(); await C.waitForTimeout(500); }
     await look(C, "coach", "lessons-athletes");
@@ -3205,15 +3226,15 @@ Match 4  11:00 AM  Legacy 16 Red (SC)  vs  SCVC 16 Black (SC)  W: Mavericks 16-1
     { await C.locator(".ls-athletes a", { hasText: "Maya Chen" }).click(); await C.waitForTimeout(300); const mk = C.getByRole("button", { name: "Make an invite code" }); if (await mk.count()) { await mk.click(); await C.waitForTimeout(500); } lcode = (await C.locator(".ls-code-big").innerText().catch(() => "")).trim(); }
     await look(C, "coach", "lessons-athlete");
     if (!lcode) found.push("coach · lessons: no invite code for an athlete");
-    await C.goto(U + "lessons/#/new"); await C.waitForTimeout(300);
+    await C.goto(U + "#/lessons/new"); await C.waitForTimeout(300);
     await C.getByRole("button", { name: "Passing" }).click(); await C.locator(".ls-pick-list label", { hasText: "Maya Chen" }).locator("input").check().catch(() => {});
     await C.locator(".ls-switches label", { hasText: "Athletes can book" }).locator("input").check().catch(() => {}); await look(C, "coach", "lessons-new");
     await C.getByRole("button", { name: "Schedule", exact: true }).click(); await C.waitForTimeout(600); await look(C, "coach", "lessons-session");
     { const cr = C.getByRole("link", { name: "Count reps" }); if (await cr.count()) { await cr.click(); await C.waitForTimeout(300); await C.getByRole("button", { name: "Passing: 3", exact: true }).click(); await look(C, "coach", "lessons-count"); await C.getByRole("button", { name: "Done" }).click(); await C.waitForTimeout(600); } }
-    await C.goto(U + "lessons/"); await look(C, "coach", "lessons-schedule");
-    await P.goto(U + "lessons/"); await look(P, "player", "lessons-no-code");
+    await C.goto(U + "#/lessons"); await look(C, "coach", "lessons-schedule");
+    await P.goto(U + "live/#/lessons"); await look(P, "player", "lessons-no-code");
     if (lcode) { await P.getByLabel("Code from your trainer").fill(lcode); await P.getByRole("button", { name: "Join", exact: true }).click(); await P.waitForTimeout(800); await look(P, "player", "lessons-joined"); }
-    if (lcode) { await F.goto(U + "lessons/#/join/" + lcode); await F.waitForTimeout(500); await F.getByRole("button", { name: "Join", exact: true }).click(); await F.waitForTimeout(800); await look(F, "parent", "lessons-joined");
+    if (lcode) { await F.goto(U + "live/#/lessons/join/" + lcode); await F.waitForTimeout(500); await F.getByRole("button", { name: "Join", exact: true }).click(); await F.waitForTimeout(800); await look(F, "parent", "lessons-joined");
       if (!(await F.locator(".ls-page").innerText()).includes("Maya's lessons")) found.push("parent · lessons: the joined view doesn't name the athlete"); }
     // ---------- 5. a club director with four teams ----------
     const D = await newPage(browser, { size: { width: 1366, height: 900 } });
@@ -3229,7 +3250,7 @@ Match 4  11:00 AM  Legacy 16 Red (SC)  vs  SCVC 16 Black (SC)  W: Mavericks 16-1
     await go(D, "tryouts"); await look(D, "director", "tryouts");
     await go(D, "home"); await look(D, "director", "home");
     await D.goto(U + "pricing.html"); await look(D, "director", "pricing");
-    await D.goto(U + "lessons/"); await look(D, "director", "lessons");
+    await D.goto(U + "#/lessons"); await look(D, "director", "lessons");
     // ---------- 6. a college coach ----------
     const K = await newPage(browser, { size: { width: 1366, height: 900 } });
     await signUpApp(K, "coach.k@state.edu", "Kim Alvarez"); await K.getByLabel("Team name").fill("State University"); await K.getByLabel("Level").fill("College");
@@ -3241,7 +3262,7 @@ Match 4  11:00 AM  Legacy 16 Red (SC)  vs  SCVC 16 Black (SC)  W: Mavericks 16-1
     await go(K, "matchup"); await look(K, "college", "scouting");
     await go(K, "film"); await look(K, "college", "film");
     await K.goto(U + "recruit/"); await look(K, "college", "recruit");
-    await K.goto(U + "lessons/"); await look(K, "college", "lessons");
+    await K.goto(U + "#/lessons"); await look(K, "college", "lessons");
     // ---------- 7. a professional men's team coach ----------
     const R = await newPage(browser, { size: { width: 1366, height: 900 } });
     await signUpApp(R, "walk-pro@e2e.test", "Luca Bianchi"); await R.getByLabel("Team name").fill("Bay Spikers"); await R.getByLabel("Level").fill("Professional");

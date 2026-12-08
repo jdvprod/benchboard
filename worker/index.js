@@ -3,15 +3,16 @@
  *   app.getfloorcall.com      the coaching app
  *   live.getfloorcall.com     FloorCall Live   (files under /live/)
  *   recruit.getfloorcall.com  FloorCall Recruit (files under /recruit/)
- *   beach.getfloorcall.com    FloorCall Beach   (files under /beach/)
+ *   beach.getfloorcall.com    (moved: forwards to the Beach tab in the coaching app, watch links to Live)
  *   academy.getfloorcall.com  (retired: forwards to the drill library in the coaching app)
- *   lessons.getfloorcall.com  FloorCall Lessons (files under /lessons/)
+ *   lessons.getfloorcall.com  (moved: forwards to the Lessons tab in the coaching app, athletes to Live)
+ *   getfloorcall.com/motion/  FloorCall Motion (also answers at motion.getfloorcall.com once that address is added)
  * workers.dev and other test addresses work as before: /, /live/, /recruit/ side by side. */
 const PAGE = /(\.html|\/)$/;
 export default {
   async fetch(req, env) {
     const url = new URL(req.url), host = url.hostname;
-    const m = /^(app|live|recruit|beach|academy|lessons|www)\.(.+)$/.exec(host);
+    const m = /^(app|live|recruit|beach|academy|lessons|motion|www)\.(.+)$/.exec(host);
     const test = /(^localhost$|^127\.|\.workers\.dev$)/.test(host);
     if (test) return env.ASSETS.fetch(req);
     const apex = m ? m[2] : host, kind = m ? m[1] : "home";
@@ -23,7 +24,7 @@ export default {
     if (kind === "academy" || p === "/academy" || p.startsWith("/academy/")) return Response.redirect(`https://app.${apex}/#/practice/library`, 301);
     // old links: getfloorcall.com/live/… and /recruit/… now live on their own addresses
     for (const s of ["live", "recruit", "beach", "lessons"]) if (kind !== s && (p === "/" + s || p.startsWith("/" + s + "/"))) return go(s, p.slice(s.length + 1) || "/");
-    if (kind === "live" || kind === "recruit" || kind === "beach" || kind === "lessons") {
+    if (kind === "live" || kind === "recruit" || kind === "beach" || kind === "lessons" || kind === "motion") {
       if (p.startsWith("/" + kind + "/")) p = p.slice(kind.length + 1);
       const r = await asset("/" + kind + p);
       if (r.status !== 404) return r;

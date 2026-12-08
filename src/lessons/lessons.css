@@ -1,6 +1,5 @@
 /* FloorCall Lessons. Same palette and type as Academy: black bar, white pages, Columbia blue for actions and progress.
  * The schedule reads like a day planner: a time column on the left, the session on the right. */
-body{padding-left:0;background:var(--surface)}
 .ls{min-height:100vh;display:flex;flex-direction:column}
 .ls-top{display:flex;align-items:center;gap:16px;flex-wrap:wrap;padding:12px 24px;background:var(--bar);color:var(--bar-ink);position:sticky;top:0;z-index:20}
 .ls-brand{display:inline-flex;align-items:center;gap:8px;color:#fff;text-decoration:none;font-family:var(--display);font-size:18px;letter-spacing:.04em}
@@ -206,7 +205,7 @@ body{padding-left:0;background:var(--surface)}
 .ls-clinic-form h2{font:700 28px var(--display)}
 .ls-clinic-form .btn.primary{justify-self:start;min-width:140px}
 
-.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--ink);color:var(--surface);padding:10px 16px;border-radius:8px;font-weight:600;z-index:50;box-shadow:0 4px 18px rgba(0,0,0,.25);max-width:calc(100vw - 32px)}
+.ls .toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--ink);color:var(--surface);padding:10px 16px;border-radius:8px;font-weight:600;z-index:50;box-shadow:0 4px 18px rgba(0,0,0,.25);max-width:calc(100vw - 32px)}
 
 @media (max-width:760px){
   .ls-top{padding:10px 16px}

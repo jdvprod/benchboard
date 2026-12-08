@@ -5,4 +5,4 @@ import { roleOn } from "../cloud/sync";
 
 export const isViewer = (teamId?: string) => ui.previewPlayer || (!!teamId && roleOn(teamId) === "viewer");
 /** Pages for coaches only. */
-export const COACH_ONLY = ["track", "lineup", "formations", "matchup", "tournament", "practice", "court", "film", "live", "labs", "tryouts", "club", "motion"];
+export const COACH_ONLY = ["track", "lineup", "formations", "matchup", "tournament", "practice", "court", "film", "live", "labs", "tryouts", "club", "motion", "lessons"];

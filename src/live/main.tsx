@@ -24,6 +24,8 @@ import { FamilyGuide } from "./Guide";
 import { TeamLogo } from "../ui/Logo";
 import { DemoGame } from "./Demo";
 const FilmSessionView = lazy(() => import("./FilmSession").then((m) => ({ default: m.FilmSessionView })));
+const BeachApp = lazy(() => import("../beach/BeachApp").then((m) => ({ default: m.BeachApp })));
+const LessonsApp = lazy(() => import("../lessons/LessonsApp").then((m) => ({ default: m.LessonsApp })));
 const HelperRoute = lazy(() => import("./Helper").then((m) => ({ default: m.HelperRoute })));
 import { Followed, forgetTeam, myTeams, rememberTeam, syncFollowed } from "./follow";
 import { MiniAuth, SignedIn } from "../cloud/MiniAuth";
@@ -96,6 +98,7 @@ function Landing() {
     </form>
     <p className="lv-demo-link"><a href="#/demo">{tr("No code? Watch a demo game")}</a></p>
     <p className="lv-demo-link"><a href="#/guide">{tr("New to club volleyball? Read the family guide")}</a></p>
+    <p className="lv-demo-link"><a href="#/lessons">{tr("Private lessons or a clinic? See your lessons")}</a></p>
     {cloudAvailable() && (currentUser() ? <SignedIn t={tr} onOut={() => location.reload()} />
       : signin ? <MiniAuth kind="parent" title={tr("Sign in to see your teams on this phone")} sub={tr("Your teams follow your account to every phone.")} t={tr} onIn={() => location.reload()} />
       : <button className="ma-link lv-signin" onClick={() => setSignin(true)}>{tr("Sign in to see your teams on this phone")}</button>)}
@@ -114,6 +117,9 @@ function LiveApp() {
   if (r[0] === "h" && r[1]) return <Suspense fallback={null}><HelperRoute key={r[1]} code={r[1].toUpperCase()} Shell={Shell} /></Suspense>;
   if (r[0] === "guide") return <Shell><FamilyGuide back={{ href: "#/", label: tr("FloorCall Live") }} /></Shell>;
   if (r[0] === "demo") return <DemoGame Shell={Shell} />;
+  // beach matches being scored and shared box scores; athletes' and parents' private lessons and clinic sign-ups
+  if (r[0] === "beach") return <Shell><Suspense fallback={null}><BeachApp publicOnly /></Suspense></Shell>;
+  if (r[0] === "lessons") return <Shell><Suspense fallback={null}><LessonsApp where="live" /></Suspense></Shell>;
   if (r[0] === "film" && r[1]) return <Suspense fallback={null}><FilmSessionView key={r[1]} code={r[1].toUpperCase()} Shell={Shell} /></Suspense>;
   return <Landing />;
 }

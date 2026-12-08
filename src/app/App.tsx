@@ -30,6 +30,8 @@ import { needsTermsAgreement, currentUser } from "../cloud/client";
 // Pages other than Track and Team load on first visit (then stay cached for offline use), so the app opens fast on gym wifi.
 const LineupPage = lazy(() => import("../features/lineup/LineupPage").then((m) => ({ default: m.LineupPage })));
 const FormationsPage = lazy(() => import("../features/formations/FormationsPage").then((m) => ({ default: m.FormationsPage })));
+const BeachApp = lazy(() => import("../beach/BeachApp").then((m) => ({ default: m.BeachApp })));
+const LessonsApp = lazy(() => import("../lessons/LessonsApp").then((m) => ({ default: m.LessonsApp })));
 const MotionPage = lazy(() => import("../features/motion/MotionPage").then((m) => ({ default: m.MotionPage })));
 const FilmRoom = lazy(() => import("../features/film/FilmRoom").then((m) => ({ default: m.FilmRoom })));
 const TournamentPage = lazy(() => import("../features/tournament/TournamentPage").then((m) => ({ default: m.TournamentPage })));
@@ -50,7 +52,7 @@ const ClubPage = lazy(() => import("../features/club/ClubPage").then((m) => ({ d
 const Wait = () => <div className="page"><p className="empty" style={{ padding: 24 }}>Loading…</p></div>;
 
 const HOST_THEME = typeof document !== "undefined" ? document.documentElement.getAttribute("data-theme") : null;
-const NAV: [string, string, string?][] = [["home", "Home"], ["track", "Track"], ["lineup", "Lineup"], ["matchup", "Matchup"], ["practice", "Practice"], ["calendar", "Calendar"], ["notes", "Notes"], ["stats", "Stats"], ["court", "Court"], ["team", "Team"], ["film", "Film", "wide-only"], ["motion", "Motion", "wide-only"], ["live", "Live", "wide-only"]];
+const NAV: [string, string, string?][] = [["home", "Home"], ["track", "Track"], ["lineup", "Lineup"], ["matchup", "Matchup"], ["practice", "Practice"], ["calendar", "Calendar"], ["notes", "Notes"], ["stats", "Stats"], ["court", "Court"], ["team", "Team"], ["film", "Film", "wide-only"], ["motion", "Motion", "wide-only"], ["beach", "Beach", "wide-only small"], ["lessons", "Lessons", "wide-only small"], ["live", "Live", "wide-only"]];
 
 
 export function App() {
@@ -86,6 +88,8 @@ export function App() {
   if (user && needsTermsAgreement()) return <><TermsGate /><Toast /></>;
   // an account is required (the sample season from the product page can be explored first)
   if (!user && wantsAuthGate() && !(t && t.sample)) return <><AuthPage initial={all("teams").some((x) => !x.sample) ? "signin" : "signup"} onSkip={skipAccounts} /><Toast /></>;
+  if (!t && (route.page === "beach" || route.page === "lessons"))
+    return <><div className="content solo"><p className="solo-back"><a href="#/home">FloorCall home</a></p><Suspense fallback={<Wait />}>{route.page === "beach" ? <BeachApp /> : <LessonsApp where="app" />}</Suspense></div><Toast /></>;
   if (!t) {
     if (route.page === "join" && route.id && user) return <><div className="content"><JoinPage code={route.id} /></div><Toast /></>;
     // every team archived: the new-team screen, with the Archive a tap away
@@ -111,6 +115,8 @@ export function App() {
     case "labs": body = <SettingsPage />; break; // Labs moved: formations are under Lineup, the rest is in Settings
     case "film": body = <FilmRoom id={route.id} />; break;
     case "motion": body = <MotionPage />; break;
+    case "beach": body = <div className="page"><BeachApp /></div>; break;
+    case "lessons": body = <div className="page"><LessonsApp where="app" /></div>; break;
     case "matchup": body = <MatchupPage id={route.id} />; break;
     case "tournament": body = <TournamentPage id={route.id} />; break;
     case "join": body = <JoinPage code={route.id || ""} />; break;

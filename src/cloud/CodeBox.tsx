@@ -22,7 +22,7 @@ export function CodeBox({ site, onDone }: { site: string; onDone?: () => void })
   };
   const parts = [...cov.teams.map((t) => t.name).filter(Boolean), ...cov.lessons.map((l) => `lessons with ${l.trainer}`)];
   return <div className="cb" data-site={site}>
-    {done && <p className="cb-done" role="status">{done.kind === "team" ? `You're on ${done.name || "the team"}.` : <>You're in {done.name}'s lessons. <a href={placeUrl("lessons")}>Open FloorCall Lessons</a></>}</p>}
+    {done && <p className="cb-done" role="status">{done.kind === "team" ? `You're on ${done.name || "the team"}.` : <>You're in {done.name}'s lessons. <a href={placeUrl("live", "lessons")}>Open FloorCall Lessons</a></>}</p>}
     {parts.length > 0 && <p className="cb-cov"><span>Included with</span> {parts.join(", ")}</p>}
     {!open ? <button className="cb-open" onClick={() => setOpen(true)}>{parts.length ? "Have another code?" : "Have a code from your coach or trainer?"}</button>
       : <div className="cb-form">

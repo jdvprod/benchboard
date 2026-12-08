@@ -135,7 +135,7 @@ function LessonsButton({ p, club }: { p: Player; club: string }) {
     const id = "la_" + p.id.replace(/[^\w]/g, "").slice(0, 20) + "_" + currentUser()!.id.slice(0, 6);
     try {
       await rpc("lesson_save_athlete", { a: { id, name: `${p.first} ${p.last}`.trim(), grad: p.grad ? String(p.grad) : null, position: p.pos || null, club } });
-      toast(`${p.first} is in FloorCall Lessons`, { label: "Open", fn: () => window.open(placeUrl("lessons", "athletes/" + id), "_blank", "noopener") });
+      toast(`${p.first} is in FloorCall Lessons`, { label: "Open", fn: () => { location.hash = "#/lessons/athletes/" + id; } });
     } catch (e) { toast(e instanceof CloudError ? e.message : "Couldn't reach FloorCall Lessons. Try again."); }
     setBusy(false);
   };

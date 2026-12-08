@@ -1654,3 +1654,12 @@ h3{font-stretch:105%}
 .fl-peek{flex-basis:100%;color:var(--ink);opacity:.85;font-style:italic}.fl-coachnote{padding:8px 10px;border-left:3px solid #7DB4FF;background:rgba(125,180,255,.06);border-radius:0 8px 8px 0}
 .wit{display:grid;gap:8px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--surface-2,var(--surface))}
 .job-groups{display:grid;gap:8px}
+/* Beach and Lessons inside the coach app: no full-page frame, the app's page does the spacing */
+.bv-in,.ls-in{min-height:0}
+.bv-in .bv-main{padding:0 0 24px;max-width:880px;margin:0}
+.bv-in .bv-foot{text-align:left;padding:0}
+.content.solo .bv-in,.content.solo .ls-in{max-width:1000px}
+.solo-back{margin:4px 0 12px;font-size:14px}
+.nav .tab.small{font-size:13px;padding-top:6px;padding-bottom:6px;color:var(--bar-muted)}
+.nav .tab.small svg{width:17px;height:17px}
+.ls-in .ls-page{padding:0 0 32px;margin:0}
