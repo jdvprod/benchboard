@@ -111,25 +111,31 @@ MaxPreps has no API for stat apps; every partner gives the coach a `.txt` file t
 2. Put both in `package.json` under `"maxpreps"`: `supplierId`, and `fields` (the column names joined with `|`, in MaxPreps' order; the default there is the usual volleyball list, check it against what they send).
 3. Release. Stats → one match now shows **MaxPreps import file** next to the MaxPreps sheet.
 
-## Beach site
+## Beach (a tab in the coach app)
 
-FloorCall Beach is built with everything else and lives at `beach.getfloorcall.com`. One step in Cloudflare:
-Workers → floorcall → Settings → Domains & Routes → Add → Custom domain → `beach.getfloorcall.com`.
-Do this before sharing the link: `getfloorcall.com/beach/` redirects to the beach address, so it does not work until the domain is added.
-
-Beach matches are saved on the device. A scorer with a free account can tap Go live to share a match by link; anyone with the link follows the score with no account (needs database version 21). The site keeps working with no signal after its first load, and a finished match can be sent as a share link.
+Beach is the **Beach** tab in the coach app (it opens without an indoor team). Matches are saved on the device and work with no signal once the app has loaded. Watch links and shared box scores open on Live (`live.getfloorcall.com/#/beach/…`), no account needed. `beach.getfloorcall.com` forwards old links (scorer pages to the app, watch links to Live), so keep its custom domain on the Worker.
 
 ## Drill library (was the Academy site)
 
 FloorCall Academy is no longer its own site. Its drills (every skill, blocking, team play, strength and jumping, the mental game) are the **FloorCall drills** tab in Practice: coaches add any drill to their own drills or send it to their players, who see it under "From your coach" on the team page. `academy.getfloorcall.com` forwards there, so keep its custom domain on the Worker for old links.
 
-## Lessons site
+## Lessons (a tab in the coach app, and on Live)
 
-FloorCall Lessons (private lessons, small-group training and clinics) is built with everything else and lives at `lessons.getfloorcall.com`. Two steps:
-1. Cloudflare: Workers → floorcall → Settings → Domains & Routes → Add → Custom domain → `lessons.getfloorcall.com`.
-2. Supabase: run `supabase/schema.sql` again (database version 31 or later). It adds the lesson tables and functions.
+Trainers use the **Lessons** tab in the coach app. Athletes and parents use Lessons on Live (`live.getfloorcall.com/#/lessons`): joining with a code, their sessions, booking open times, and clinic sign-up pages. `lessons.getfloorcall.com` forwards old links to the right place, so keep its custom domain on the Worker. Supabase needs database version 31 or later (run `supabase/schema.sql` again) for the lesson tables.
 
 Trainers must be verified coaches (Admin console → Coach verification) before they add athletes or schedule. Each athlete has a six-letter code; an athlete or parent joins with it and sees only that athlete's sessions, the notes the trainer shares, and their numbers, never other athletes in a group or clinic. A clinic can have a public sign-up page (anyone with the link, no account); each sign-up waits for the trainer to accept it. Payments are tracked only (paid or not); FloorCall doesn't collect lesson money. The plan is in `docs/LESSONS-PLAN.md`.
+
+## FloorCall Motion (its own site)
+
+The motion lab has its own page at `getfloorcall.com/motion/` (works now, nothing to set up). To also give it its own address: Cloudflare → Workers → floorcall → Settings → Domains & Routes → Add → Custom domain → `motion.getfloorcall.com`. The Worker already answers there. The coach app keeps its Motion tab too, because the film room hands clips straight to it.
+
+## Linking phones with no internet
+
+Under Tracking → "No internet? Link phones directly": the main phone shows a QR code; the other phone scans it with its camera app and shows a code back; the main phone scans that. Both phones must be on the same hotspot or Wi-Fi (internet not needed). Linked phones send each other the match, the roster and every play directly (WebRTC, nothing goes through a server); what they enter goes to the cloud when either phone gets internet. Notes:
+- The helper phone must have signed in to FloorCall once before (accounts are required); after that it links with no internet.
+- On an iPhone the camera opens Safari, so use FloorCall in Safari (not the home-screen app) on the main phone when linking.
+- Only the main phone's team, roster and seasons go to helpers; helpers can't change them. Plays and the match go both ways.
+- Not yet tested on real phones: some hotspots block phones from reaching each other ("client isolation"). If linking says "connecting…" and never links, try the other phone's hotspot or gym Wi-Fi.
 
 ## App stores
 

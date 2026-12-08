@@ -27,6 +27,7 @@ import { parseQuick, QUICK_HELP, spokenToCodes } from "../../sports/volleyball/q
 const PlanPanel = lazy(() => import("../matchup/MatchupPage").then((m) => ({ default: m.PlanPanel })));
 import { KEYMAP, useStatKeys } from "./keys";
 import { HelperCard } from "./HelperCard";
+import { LinkPhones } from "./LinkPhones";
 import { can } from "../../app/plan";
 
 /** This device's job for a real match (scrimmages and drills always track everything). */
@@ -652,6 +653,7 @@ function JobPanel({ m }: { m: Match }) {
     </div>
     <Crew m={m} />
     <StatPartner />
+    <LinkPhones />
     {job !== "score" && mode !== "points" && <div className="job-groups"><span className="label">{job === "stats" ? "What I'm tracking" : "Stats I'm tracking (I keep score too)"}</span>
       <div className="pick">{STAT_GROUP_NAMES.map((g) => <button key={g} aria-pressed={picked.includes(g)} onClick={() => toggle(g)}>{g}</button>)}</div>
       <div className="row">{picked.length < STAT_GROUP_NAMES.length && <button className="btn sm ghost" onClick={() => set({ jobGroups: [] })}>Track all of them</button>}

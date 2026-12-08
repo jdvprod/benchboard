@@ -1607,7 +1607,8 @@ const scenarios = {
     ok("Labs is gone from the sidebar; Formations sit under Lineup", (await p.locator(".nav a.tab[href='#/labs']").count()) === 0);
     await go(p, "formations"); ok("formations has the lineup tabs", (await p.getByRole("group", { name: "Lineup section" }).count()) === 1);
     // the sidebar's FloorCall sites menu
-    await go(p, "home"); await p.locator(".sm-btn").click(); ok("the sidebar lists the other FloorCall sites", (await p.locator(".sm-menu a", { hasText: "FloorCall Lessons" }).count()) === 1 && (await p.locator(".sm-menu a", { hasText: "Academy" }).count()) === 0);
+    await go(p, "home"); await p.locator(".sm-btn").click(); ok("the sidebar lists the other FloorCall sites", (await p.locator(".sm-menu a", { hasText: "FloorCall Motion" }).count()) === 1 && (await p.locator(".sm-menu a", { hasText: "Academy" }).count()) === 0);
+    ok("Beach and Lessons are small tabs in the sidebar", (await p.locator(".nav a.tab.small[href='#/beach']").count()) === 1 && (await p.locator(".nav a.tab.small[href='#/lessons']").count()) === 1);
     await p.keyboard.press("Escape");
     // scout an opponent from their film
     await go(p, "film"); await p.waitForTimeout(300);
@@ -1716,7 +1717,7 @@ const scenarios = {
     await R.context().close();
     // FloorCall Motion: its own page with the lab, no account needed to analyze
     const Mo = await newPage(browser, { phone: true }); await Mo.goto(U + "motion/"); await Mo.waitForTimeout(1200);
-    ok("Motion has its own site with the lab", (await Mo.locator(".mo-brand").count()) === 1 && (await Mo.getByRole("heading", { name: "Motion lab" }).count()) === 1 && (await Mo.locator(".site-switch a[aria-current=page]").innerText()) === "Motion");
+    ok("Motion has its own site with the lab", (await Mo.locator(".ms-brand").count()) === 1 && (await Mo.getByRole("heading", { name: "Motion lab" }).count()) === 1 && (await Mo.locator(".site-switch a[aria-current=page]").innerText()) === "Motion");
     ok("Motion fits a phone with no errors", (await overflow(Mo)) <= 0 && !Mo.errors.length, Mo.errors.slice(0, 2).join("; "));
     await Mo.context().close();
   },
@@ -1760,6 +1761,40 @@ const scenarios = {
     await L.reload(); await L.waitForTimeout(800);
     ok("sites: still signed in on Lessons", (await L.locator(".sg .ma").count()) === 0);
     await b.close(); srv.close();
+  },
+  async linkphones(browser) {
+    // two coaches, no internet: link phones by scanning each other's codes, then see each other's plays
+    const A = await newPage(browser, { cloud: false, size: { width: 1200, height: 860 } });
+    await go(A, "track"); await A.getByRole("button", { name: "Use without an account" }).click(); await A.getByLabel("Team name").fill("Link High"); await A.getByRole("button", { name: "Create team" }).click(); await A.waitForTimeout(400);
+    await go(A, "team"); await A.getByRole("button", { name: "Paste list" }).click(); await A.locator("textarea").first().fill("4 Jordan Lee OH\n7 Maya Chen OH\n9 Riley Brooks MB"); await A.getByRole("button", { name: "Add players" }).click(); await A.waitForTimeout(300);
+    await go(A, "track"); await A.getByPlaceholder("e.g. Buchanan").fill("Offline Prep"); await A.getByRole("button", { name: "Start · we serve first" }).click(); await A.waitForTimeout(300);
+    await A.locator("button.ctrl", { hasText: /^Tracking/ }).click(); await A.locator(".lp summary").click(); await A.getByRole("button", { name: "Show my code" }).click();
+    await A.locator(".lp-qr").waitFor({ timeout: 8000 });
+    const offer = await A.locator(".lp-qr").getAttribute("data-url");
+    ok("linking: the main phone shows a code short enough for a QR", /#\/link\/[A-Za-z0-9_-]+$/.test(offer) && offer.length - U.length + "https://app.getfloorcall.com/".length <= 213, String(offer?.length));
+    // the other phone's camera opens the link (a different phone: its own storage, no team yet)
+    const B = await newPage(browser, { cloud: false, tablet: true });
+    await B.goto(U + "#/home"); await B.getByRole("button", { name: "Use without an account" }).click().catch(() => {});
+    await B.goto(offer); await B.locator(".lp-qr").waitFor({ timeout: 8000 });
+    const answer = await B.locator(".lp-qr").getAttribute("data-url");
+    ok("linking: the other phone answers with its own code", /#\/linked\/[A-Za-z0-9_-]+$/.test(answer));
+    // the main phone's camera opens their code in a new tab, which hands it to the tab that's waiting
+    const A2 = await A.context().newPage(); await A2.goto(answer); await A2.waitForTimeout(1200);
+    ok("linking: the new tab finds the waiting tab", /Done\./.test(await A2.locator(".lp-page").innerText()));
+    await A2.close();
+    { const t0 = Date.now(); let on = false; while (Date.now() - t0 < 10000) { on = /linked/.test(await A.locator(".lp-list").innerText().catch(() => "")); if (on) break; await A.waitForTimeout(300); } ok("linking: the main phone says linked", on); }
+    await B.getByRole("button", { name: "Open the match" }).waitFor({ timeout: 8000 });
+    ok("linking: the other phone is linked and gets the match", /Linked/.test(await B.locator(".lp-page").innerText()));
+    await B.getByRole("button", { name: "Open the match" }).click(); await B.waitForTimeout(600);
+    ok("linking: the other phone opens the same match with the roster, on stats only", /OFFLINE PREP/i.test(await B.locator("body").innerText()) && (await B.locator(".pl", { hasText: "Maya" }).count()) >= 1 && /stats only/.test(await B.locator("button.ctrl", { hasText: /^Tracking/ }).innerText()));
+    // the helper's kill shows up on the main phone; the main phone's point shows up on the helper
+    await B.locator(".pl", { hasText: "Maya" }).first().click(); await B.locator(".pad .act", { hasText: /^Kill$/ }).click(); await skipIfAsked(B); await B.waitForTimeout(200);
+    await A.getByRole("button", { name: "Done", exact: true }).click();
+    { const t0 = Date.now(); let seen = false; while (Date.now() - t0 < 8000) { seen = /stats only/.test(await A.locator(".banner").first().innerText().catch(() => "")); if (seen) break; await A.waitForTimeout(300); } ok("linking: the main phone sees the helper tracking", seen); }
+    await A.locator(".pl", { hasText: "Jordan" }).first().click(); await A.locator(".pad .act", { hasText: /^Kill$/ }).click(); await skipIfAsked(A);
+    { const t0 = Date.now(); let sc = ""; while (Date.now() - t0 < 8000) { sc = await score(B); if (/LINK HIGH 1/.test(sc)) break; await B.waitForTimeout(300); } ok("linking: a point on the main phone shows on the helper", /LINK HIGH 1/.test(sc), sc); }
+    ok("linking: no errors on either phone", !A.errors.length && !B.errors.length, [...A.errors, ...B.errors].slice(0, 3).join("; "));
+    await A.context().close(); await B.context().close();
   },
   async calendar(browser) {
     // the Calendar tab: matches, practices and team events by month and by week, on a laptop and a phone
@@ -2475,7 +2510,7 @@ Match 4  11:00 AM  Legacy 16 Red (SC)  vs  SCVC 16 Black (SC)  W: Mavericks 16-1
     ok("contact page fits a phone", (await overflow(p)) <= 0);
     if (process.env.SHOTS) await p.screenshot({ path: path.join(process.env.SHOTS, "contact.png"), fullPage: true });
     // every site links to it
-    for (const [site, sel] of [["live/", ".lv-foot"], ["motion/", ".mo-foot"], ["recruit/", ".rc-foot"], ["pricing.html", "footer"], ["about.html", "footer"]]) {
+    for (const [site, sel] of [["live/", ".lv-foot"], ["motion/", ".ms-foot"], ["recruit/", ".rc-foot"], ["pricing.html", "footer"], ["about.html", "footer"]]) {
       await p.goto(U + site); await p.waitForTimeout(300);
       ok(`${site} links to Contact`, (await p.locator(`${sel} a[href*="contact.html"]`).count()) >= 1);
     }

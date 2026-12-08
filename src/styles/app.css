@@ -1663,3 +1663,20 @@ h3{font-stretch:105%}
 .nav .tab.small{font-size:13px;padding-top:6px;padding-bottom:6px;color:var(--bar-muted)}
 .nav .tab.small svg{width:17px;height:17px}
 .ls-in .ls-page{padding:0 0 32px;margin:0}
+/* linking phones with no internet */
+.lp{border:1px solid var(--line);border-radius:10px;padding:10px 12px;background:var(--surface)}
+.lp summary{cursor:pointer}
+.lp[open]{display:grid;gap:10px}
+.lp-on{color:var(--good,#1E8E5A);font-weight:600}
+.lp-steps{margin:0;padding-left:20px;display:grid;gap:4px;font-size:14px}
+.lp-list{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.lp-list li{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:14px}
+.lp-show{display:grid;gap:8px;justify-items:start}
+.lp-qr{background:#fff;padding:10px;border-radius:8px;width:min(280px,80vw)}
+.lp-qr svg{display:block;width:100%;height:auto}
+.lp-err{color:var(--bad,#C62828)}
+.lp-page{max-width:560px}
+.lp-page .lp-qr{width:min(320px,86vw)}
+/* shorter laptop screens: tighter sidebar tabs so the fold button stays on screen */
+@media (min-width:1024px) and (max-height:960px){.nav .tab{padding-top:7px;padding-bottom:7px}.nav .tab.small{padding-top:4px;padding-bottom:4px}.nav .brand{margin-bottom:6px}}
+@media (min-width:1024px) and (max-height:840px){.nav .tab{padding-top:5px;padding-bottom:5px;font-size:13.5px}.nav .tab svg{width:18px;height:18px}}

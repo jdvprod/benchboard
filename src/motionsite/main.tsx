@@ -19,20 +19,20 @@ import { Toast } from "../ui/kit";
 function MotionSite() {
   useVersion();
   const teams = liveTeams(), t = team();
-  return <div className="mo">
-    <header className="mo-top"><a className="mo-brand" href="#/"><img className="brandmark" src="../brand/mark-black.png" alt="" width="26" height="26" /><b>FloorCall</b><span>Motion</span></a><SiteSwitch here="motion" /><AccountButton from="motion" /></header>
-    <main className="mo-main">
-      <div className="mo-intro">
+  return <div className="msite">
+    <header className="ms-top"><a className="ms-brand" href="#/"><img className="brandmark" src="../brand/mark-black.png" alt="" width="26" height="26" /><b>FloorCall</b><span>Motion</span></a><SiteSwitch here="motion" /><AccountButton from="motion" /></header>
+    <main className="ms-main">
+      <div className="ms-intro">
         <h1>See the swing, not just the stat</h1>
         <p>Film one rep for jump height, arm speed and timing, film a stretch of play for distance and jumps, or count every jump with a sensor. The video stays on your phone.</p>
         {state.ready && (teams.length > 0
-          ? <label className="mo-team"><span>Save reps to</span><select className="input" value={t?.id || ""} onChange={(e) => setPrefs({ teamId: e.target.value || null })}>
+          ? <label className="ms-team"><span>Save reps to</span><select className="input" value={t?.id || ""} onChange={(e) => setPrefs({ teamId: e.target.value || null })}>
               <option value="">Don't save (just analyze)</option>{teams.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select></label>
           : <p className="small muted">{currentUser() ? "No teams on this account yet. Make one in the coach app to save reps to players." : "Analyze without an account. Sign in (top right) to save reps to your players."}</p>)}
       </div>
       {state.ready ? <MotionPage /> : <p className="muted">Loading…</p>}
     </main>
-    <footer className="mo-foot">Pose finding runs on this device; only the numbers are saved. <a href="../legal/privacy.html">Privacy</a> · <a href="../legal/terms.html">Terms</a> · <a href={contactUrl("motion")}>Help</a></footer>
+    <footer className="ms-foot">Pose finding runs on this device; only the numbers are saved. <a href="../legal/privacy.html">Privacy</a> · <a href="../legal/terms.html">Terms</a> · <a href={contactUrl("motion")}>Help</a></footer>
     <Toast />
   </div>;
 }

@@ -32,6 +32,8 @@ const LineupPage = lazy(() => import("../features/lineup/LineupPage").then((m) =
 const FormationsPage = lazy(() => import("../features/formations/FormationsPage").then((m) => ({ default: m.FormationsPage })));
 const BeachApp = lazy(() => import("../beach/BeachApp").then((m) => ({ default: m.BeachApp })));
 const LessonsApp = lazy(() => import("../lessons/LessonsApp").then((m) => ({ default: m.LessonsApp })));
+const LinkJoin = lazy(() => import("../features/track/LinkPhones").then((m) => ({ default: m.LinkJoin })));
+const LinkReturn = lazy(() => import("../features/track/LinkPhones").then((m) => ({ default: m.LinkReturn })));
 const MotionPage = lazy(() => import("../features/motion/MotionPage").then((m) => ({ default: m.MotionPage })));
 const FilmRoom = lazy(() => import("../features/film/FilmRoom").then((m) => ({ default: m.FilmRoom })));
 const TournamentPage = lazy(() => import("../features/tournament/TournamentPage").then((m) => ({ default: m.TournamentPage })));
@@ -67,6 +69,9 @@ export function App() {
   }
   if (!state.ready) return <div className="content"><p className="empty" style={{ padding: 24 }}>Loading…</p></div>;
   const user = currentUser();
+  // linking phones with no internet: these open from a QR code, before any sign-in (there may be no signal to sign in with)
+  if ((route.page === "link" || route.page === "linked") && route.id)
+    return <><div className="content solo"><Suspense fallback={<Wait />}>{route.page === "link" ? <LinkJoin payload={route.id} /> : <LinkReturn payload={route.id} />}</Suspense></div><Toast /></>;
   if (route.page === "sample") {
     // from the product page: open straight into a full sample season
     setTimeout(() => {
