@@ -35,6 +35,12 @@ function StatSheet() {
 
 /** Dark panel on the left (top on phones), content on the right. */
 export function AuthShell({ children, wide }: { children: ReactNode; wide?: boolean }) {
+  // Signing in is the step after the white homepage, so the form side is light too; the app's own theme returns after.
+  useEffect(() => {
+    const r = document.documentElement, was = r.getAttribute("data-theme");
+    r.setAttribute("data-theme", "light");
+    return () => { if (was) r.setAttribute("data-theme", was); else r.removeAttribute("data-theme"); };
+  }, []);
   return <div className="auth">
     <aside className="auth-board">
       <div className="auth-brand"><img className="brandmark" src="brand/mark-white.png" alt="" width="28" height="28" /><b>FloorCall</b></div>

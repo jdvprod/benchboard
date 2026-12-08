@@ -1,0 +1,21 @@
+/* ---------- the sub-sites (Live, Recruit, Beach, Lessons) wear the homepage's look:
+   white frosted bar, navy ink, the brand blue — one header style for all four ---------- */
+:root[data-theme="light"]{--bar:#0B1B33;--bar-2:#15294A;--bar-line:#22385C;--bar-muted:#9AA8BC;--bar-ink:#F4F6FA;--us-bright:#1F6FA8}
+.lv-top,.rc-top,.bv-top,.ls-top{background:rgba(255,255,255,.86);-webkit-backdrop-filter:saturate(180%) blur(20px);backdrop-filter:saturate(180%) blur(20px);color:#1B2A40;border-bottom:1px solid rgba(11,27,51,.09);position:sticky;top:0;z-index:20;min-height:56px}
+.lv-brand,.rc-brand,.bv-brand,.ls-brand{color:#0B1B33;text-transform:none;letter-spacing:0;font-size:19px}
+.lv-brand b,.rc-brand b,.bv-brand b,.ls-brand b{text-transform:none;font-weight:800;font-stretch:110%}
+.lv-brand span,.rc-brand span,.bv-brand span,.ls-brand span{background:#E8F1F8;color:#1F6FA8;border:0;border-radius:999px;padding:2px 9px;font-size:12.5px;font-weight:700;letter-spacing:.01em;text-transform:none}
+.lv-brand i{display:none}
+.lv-top .site-switch,.rc-top .site-switch,.bv-top .site-switch,.ls-top .site-switch{background:#F1F4F8}
+.lv-top .site-switch a,.rc-top .site-switch a,.bv-top .site-switch a,.ls-top .site-switch a{color:#56657A}
+.lv-top .site-switch a:hover,.rc-top .site-switch a:hover,.bv-top .site-switch a:hover,.ls-top .site-switch a:hover{color:#0B1B33}
+.lv-top .site-switch a[aria-current=page],.rc-top .site-switch a[aria-current=page],.bv-top .site-switch a[aria-current=page],.ls-top .site-switch a[aria-current=page]{background:#fff;color:#0B1B33;box-shadow:0 1px 2px rgba(11,27,51,.12)}
+.lv-top-team,.rc-crumb{color:#3D4B60}
+.lv-top .ap-btn,.rc-top .ap-btn,.bv-top .ap-btn,.ls-top .ap-btn{background:#0B1B33;color:#fff;border-color:transparent}
+/* headlines: sentence case, tight and heavy, like the homepage */
+.lv-hero h1,.rc-landing h1,.lv-team h1,.rc-id h1{text-transform:none;letter-spacing:-.015em;font-weight:800;font-stretch:112%}
+.lv-hero h1,.rc-landing h1{color:#0B1B33;font-size:clamp(40px,8vw,64px);line-height:.98}
+/* the scoreboard pieces keep their dark plate, in the brand navy rather than pure black */
+.lv-team,.rc-num{background:#0B1B33}
+.lv-team{border-bottom-color:#9BD3F2}.rc-num{color:#9BD3F2}
+:root[data-theme="light"] .lv,:root[data-theme="light"] .rc{background:#F3F6FA}

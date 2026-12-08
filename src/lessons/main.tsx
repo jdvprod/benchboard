@@ -11,6 +11,7 @@
 import { AccountButton } from "../cloud/AccountPanel";
 import "../styles/app.css";
 import "./lessons.css";
+import "../ui/sitebar.css";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { createRoot } from "react-dom/client";
@@ -68,7 +69,7 @@ function App() {
   const athleteSide = !coach || route[0] === "mine" || route[0] === "join";
   return <div className="ls">
     <header className="ls-top">
-      <a className="ls-brand" href="#/"><img className="brandmark" src="../brand/mark-white.png" alt="" width="26" height="26" /><b>FloorCall</b><span>Lessons</span></a>
+      <a className="ls-brand" href="#/"><img className="brandmark" src="../brand/mark-black.png" alt="" width="26" height="26" /><b>FloorCall</b><span>Lessons</span></a>
       <SiteSwitch here="lessons" /><AccountButton from="lessons" />
     </header>
     {open ? <main className="ls-main"><ClinicPage code={route[1]} /></main>
