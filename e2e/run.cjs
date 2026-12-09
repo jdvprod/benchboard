@@ -1796,6 +1796,28 @@ const scenarios = {
     ok("linking: no errors on either phone", !A.errors.length && !B.errors.length, [...A.errors, ...B.errors].slice(0, 3).join("; "));
     await A.context().close(); await B.context().close();
   },
+  async clipcheck(browser) {
+    // the batch clip tester on the Motion site: clips in, reps found and analyzed, a report out (the sample athlete stands in for the pose model)
+    const p = await newPage(browser, { size: { width: 1280, height: 900 } });
+    await p.addInitScript(() => { window.__FC_TEST_POSE = "attack"; });
+    await p.goto(U + "motion/"); await p.waitForTimeout(800);
+    await p.locator(".cc input[type=file]").setInputFiles([path.join(__dirname, "fixtures/game.webm"), path.join(__dirname, "fixtures/match.webm")]);
+    ok("clip check: each clip gets a row to say what's in it", (await p.locator(".cc-row").count()) === 2);
+    await p.getByLabel("What's in game.webm").selectOption("attack"); await p.getByLabel("How many reps in game.webm").fill("1"); await p.getByLabel("Level in game.webm").selectOption("beginner");
+    await p.getByLabel("How many reps in match.webm").fill("3");
+    await p.getByRole("button", { name: "Check 2 clips" }).click();
+    await p.getByRole("button", { name: "Download the report" }).waitFor({ timeout: 60000 });
+    const rows = await p.locator(".cc tbody tr").allInnerTexts();
+    ok("clip check: the rep in the first clip is found and analyzed", /1 of 1\s+1\/1\s+\d+%\s+looks right/.test(rows[0]), rows[0]);
+    ok("clip check: a clip with fewer reps than expected is flagged", /missed 2/.test(rows[1]), rows[1]);
+    const [dl] = await Promise.all([p.waitForEvent("download"), p.getByRole("button", { name: "Download the report" }).click()]);
+    const rep = JSON.parse(fs.readFileSync(await dl.path(), "utf8"));
+    const c0 = rep.clips[0];
+    ok("clip check: the report has what was expected, what was found, and the points to re-run it", rep.kind === "floorcall-clip-check" && c0.level === "beginner" && c0.expected.reps === 1 && c0.reps[0].ok && c0.reps[0].skill === "attack" && c0.reps[0].frames.length > 20 && c0.reps[0].frames[0].k.length === 99 && c0.reps[0].metrics.length > 5);
+    ok("clip check: no video in the report", !JSON.stringify(rep).includes("data:video") && JSON.stringify(rep).length < 2e6);
+    ok("clip check: no errors", !p.errors.length, p.errors.slice(0, 2).join("; "));
+    await p.context().close();
+  },
   async calendar(browser) {
     // the Calendar tab: matches, practices and team events by month and by week, on a laptop and a phone
     const p = await newPage(browser, { size: { width: 1366, height: 900 } }); await go(p, "sample"); await p.waitForTimeout(900);

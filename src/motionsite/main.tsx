@@ -13,6 +13,7 @@ import { consumeAuthRedirect, currentUser } from "../cloud/client";
 import { SiteSwitch } from "../ui/SiteSwitch";
 import { AccountButton } from "../cloud/AccountPanel";
 import { MotionPage } from "../features/motion/MotionPage";
+import { ClipCheck } from "../features/motion/ClipCheck";
 import { contactUrl } from "../cloud/links";
 import { Toast } from "../ui/kit";
 
@@ -31,6 +32,7 @@ function MotionSite() {
           : <p className="small muted">{currentUser() ? "No teams on this account yet. Make one in the coach app to save reps to players." : "Analyze without an account. Sign in (top right) to save reps to your players."}</p>)}
       </div>
       {state.ready ? <MotionPage /> : <p className="muted">Loading…</p>}
+      {state.ready && <ClipCheck />}
     </main>
     <footer className="ms-foot">Pose finding runs on this device; only the numbers are saved. <a href="../legal/privacy.html">Privacy</a> · <a href="../legal/terms.html">Terms</a> · <a href={contactUrl("motion")}>Help</a></footer>
     <Toast />

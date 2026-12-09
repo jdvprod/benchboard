@@ -34,3 +34,9 @@ body:has(.msite){padding-left:0}
 .ms-team select{width:auto;min-width:220px}
 .ms-foot{padding:18px 24px;font-size:13px;color:#56657A;text-align:center}.ms-foot a{color:inherit}
 @media (max-width:640px){.ms-top{padding:10px 14px;gap:10px}.ms-top .site-switch{order:3;width:100%;margin-left:0}.ms-main{padding:18px 14px 40px}}
+/* the batch clip tester */
+.cc{display:grid;gap:12px;position:relative}
+.cc-list{display:grid;gap:8px}
+.cc-row{display:grid;grid-template-columns:minmax(120px,1.4fr) minmax(120px,1fr) 90px minmax(110px,.9fr) minmax(140px,1.4fr) auto;gap:8px;align-items:center}
+.cc-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:14px}
+@media (max-width:760px){.cc-row{grid-template-columns:1fr 1fr;padding-bottom:8px;border-bottom:1px solid var(--line)}.cc-name{grid-column:1/-1}}
