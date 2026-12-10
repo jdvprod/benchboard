@@ -2493,6 +2493,24 @@ Match 4  11:00 AM  Legacy 16 Red (SC)  vs  SCVC 16 Black (SC)  W: Mavericks 16-1
     const teen = us.find((u) => u.email === "teen15@e2e.test");
     ok("age: a teen signs up; only the age band is kept, not the birth date", teen && teen.meta?.age === "13-17" && !JSON.stringify(teen.meta).includes(String(y - 15)), JSON.stringify(teen?.meta || {}));
     { const ax = await a11y(K); ok("age: sign-up controls all have names", !ax.length, ax.join(" | ")); }
+    // the coach app: under 18 can't open a coach account; picking a teen birth year switches the form to Player
+    const C2 = await newPage(browser, { phone: true, birth: "" });
+    await C2.goto(U + "#/home"); await C2.waitForTimeout(400); { const ca = C2.getByRole("button", { name: "Create an account" }); if (await ca.count()) await ca.click(); }
+    ok("age: the coach app asks who's signing up", (await C2.getByRole("radio", { name: "Coach" }).count()) === 1 && (await C2.getByRole("radio", { name: "Player" }).count()) === 1 && (await C2.getByRole("radio", { name: "Parent" }).count()) === 1);
+    await C2.getByLabel("Birth month").selectOption("1"); await C2.getByLabel("Birth year").selectOption(String(y - 15));
+    ok("age: a teen birth year switches the coach app's form to Player", await C2.getByRole("radio", { name: "Player" }).isChecked());
+    await C2.getByRole("radio", { name: "Coach" }).check(); await C2.getByLabel("Email").fill("teencoach@e2e.test"); await C2.locator("#auth-pw").fill("secret123"); await C2.locator("#auth-name").fill("Teen Coach"); await C2.locator(".auth-agree input").first().check();
+    await C2.getByRole("button", { name: "Create account" }).click(); await C2.waitForTimeout(400);
+    ok("age: and a teen can't sign up as a coach", /Coach and parent accounts are for adults/.test(await C2.locator(".auth").innerText()));
+    await C2.context().close();
+    // on the other sites, a teen can't pick coach or parent either
+    const S2 = await newPage(browser, { phone: true, birth: "" }); await S2.goto(U + "recruit/"); await S2.waitForTimeout(400);
+    const sb = S2.locator(".sg .ma"); await sb.locator("select").first().selectOption("coach");
+    await sb.getByLabel("Your name").fill("Teen C"); await sb.getByLabel("Email", { exact: true }).fill("teenc2@e2e.test"); await sb.getByLabel("Password", { exact: true }).fill("secret-pass-1");
+    await sb.getByLabel("Birth month").selectOption("1"); await sb.getByLabel("Birth year").selectOption(String(y - 16));
+    await sb.locator(".ma-check input").first().check(); await sb.getByRole("button", { name: "Create free account" }).last().click(); await S2.waitForTimeout(400);
+    ok("age: the sites' sign-up won't make a teen a coach", /Coach and parent accounts are for adults/.test(await sb.innerText()) );
+    await S2.context().close();
     ok("no errors on the age screen", !K.errors.length && !T.errors.length, [...K.errors, ...T.errors].slice(0, 3).join("; "));
     for (const x of [K, T]) await x.context().close();
   },

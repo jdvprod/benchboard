@@ -74,6 +74,7 @@ export function AuthPage({ initial = "signin", onSkip }: { initial?: Mode; onSki
   const [email, setEmail] = useState(""), [pw, setPw] = useState(""), [show, setShow] = useState(false);
   const [busy, setBusy] = useState(false), [err, setErr] = useState<{ field?: "email" | "pw" | "agree" | "name" | "age"; text: string } | null>(null);
   const [agree, setAgree] = useState(false), [name, setName] = useState(""), [news, setNews] = useState(true), [code, setCode] = useState("");
+  const [who, setWho] = useState<"coach" | "athlete" | "parent">("coach");
   const [bm, setBm] = useState(testBirth().m), [by, setBy] = useState(testBirth().y), [parentOk, setParentOk] = useState(false), band = ageBand(+bm, +by);
   const emailRef = useRef<HTMLInputElement>(null);
   useEffect(() => { setErr(null); if (mode !== "newpw" && mode !== "device") emailRef.current?.focus(); }, [mode]);
@@ -93,12 +94,13 @@ export function AuthPage({ initial = "signin", onSkip }: { initial?: Mode; onSki
     if (mode === "signup" && ageBlocked()) return setErr({ field: "age", text: UNDER13 });
     if (mode === "signup" && !band) return setErr({ field: "age", text: "Enter your birth month and year." });
     if (mode === "signup" && band === "under13") { blockAge(); return setErr({ field: "age", text: UNDER13 }); }
+    if (mode === "signup" && band === "13-17" && who !== "athlete") return setErr({ field: "age", text: "Under 18? Sign up as a player. Coach and parent accounts are for adults." });
     if (mode === "signup" && band === "13-17" && !parentOk) return setErr({ field: "age", text: "A parent or guardian needs to agree too. Check the box once they have." });
     if (mode === "signup" && !agree) return setErr({ field: "agree", text: "Please agree to the Terms and Privacy Policy." });
     setBusy(true);
     try {
       if (mode === "signin") { if (await signIn(email.trim(), pw) === "check-device") { setPw(""); setCode(""); setMode("device"); } else await afterSignIn(); }
-      else if (mode === "signup") { const r = await signUp(email.trim(), pw, { name: name.trim(), kind: "coach", email_ok: news, age: band as "13-17" | "18+" }); if (r === "confirm-email") setMode("check"); else await afterSignIn(); }
+      else if (mode === "signup") { const r = await signUp(email.trim(), pw, { name: name.trim(), kind: who, email_ok: news, age: band as "13-17" | "18+" }); if (r === "confirm-email") setMode("check"); else await afterSignIn(); }
       else if (mode === "forgot") { await sendPasswordReset(email.trim()); setMode("sent"); }
       else if (mode === "newpw") { await updatePassword(pw); toast("Password updated"); go(team() ? "track" : "team"); }
     } catch (e2) {
@@ -151,6 +153,10 @@ export function AuthPage({ initial = "signin", onSkip }: { initial?: Mode; onSki
     <p className="auth-sub">{sub}</p>
     {(() => { try { return sessionStorage.getItem("bs-deleted"); } catch { return null; } })() && <p className="auth-err box" role="status">Your account and the teams you owned are deleted, and this device is cleared.</p>}
     <form className="auth-form" onSubmit={submit} noValidate>
+      {mode === "signup" && <fieldset className="auth-field auth-who"><legend>Who's signing up?</legend>
+        <div className="auth-who-opts">{([["coach", "Coach"], ["athlete", "Player"], ["parent", "Parent"]] as const).map(([k, l]) => <label key={k} className={who === k ? "on" : ""}><input type="radio" name="auth-who" value={k} checked={who === k} onChange={() => setWho(k)} />{l}</label>)}</div>
+        {who !== "coach" && <p className="auth-note small">Players and parents follow their team with the view-only code from the coach: stats, the schedule and the live gamecast, never the coaches' scouting or plans. Most families use <a href={placeUrl("live")} target="_blank" rel="noopener">FloorCall Live</a>.</p>}
+      </fieldset>}
       {mode === "signup" && <div className={"auth-field" + (err?.field === "name" ? " bad" : "")}>
         <label htmlFor="auth-name">Your name</label>
         <input id="auth-name" autoComplete="name" value={name} onChange={(e) => setName(e.target.value)} placeholder="Coach Rivera" aria-invalid={err?.field === "name"} />
@@ -171,7 +177,7 @@ export function AuthPage({ initial = "signin", onSkip }: { initial?: Mode; onSki
         {err?.field === "pw" && <p className="auth-err" role="alert">{err.text}</p>}
       </div>}
       {mode === "signup" && <div className={"auth-field" + (err?.field === "age" ? " bad" : "")}>
-        <BirthFields m={bm} y={by} onChange={(m, y) => { setBm(m); setBy(y); }} cls="auth-age" />
+        <BirthFields m={bm} y={by} onChange={(m, y) => { setBm(m); setBy(y); if (ageBand(+m, +y) === "13-17") setWho("athlete"); }} cls="auth-age" />
         {band === "13-17" && <label className="auth-agree-inline"><input type="checkbox" checked={parentOk} onChange={(e) => setParentOk(e.target.checked)} /> <span>My parent or guardian has read the Terms and Privacy Policy and agrees to me using FloorCall.</span></label>}
         {err?.field === "age" && <p className="auth-err" role="alert">{err.text}</p>}
       </div>}

@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { all, archiveTeam, liveTeams, currentMatch, matchesOf, setPrefs, state, team, useVersion } from "../data/store";
 import { go, useRoute } from "./router";
 import { siteUrl } from "../cloud/links";
@@ -54,7 +54,16 @@ const ClubPage = lazy(() => import("../features/club/ClubPage").then((m) => ({ d
 const Wait = () => <div className="page"><p className="empty" style={{ padding: 24 }}>Loading…</p></div>;
 
 const HOST_THEME = typeof document !== "undefined" ? document.documentElement.getAttribute("data-theme") : null;
-const NAV: [string, string, string?][] = [["home", "Home"], ["track", "Track"], ["lineup", "Lineup"], ["matchup", "Matchup"], ["practice", "Practice"], ["calendar", "Calendar"], ["notes", "Notes"], ["stats", "Stats"], ["court", "Court"], ["team", "Team"], ["film", "Film", "wide-only"], ["motion", "Motion", "wide-only"], ["beach", "Beach", "wide-only small"], ["lessons", "Lessons", "wide-only small"], ["live", "Live", "wide-only"]];
+/** The sections, grouped. The sidebar shows the groups with a heading each (the last group folds away under More);
+ * the phone's bottom bar shows only PHONE_TABS and puts everything else on a More sheet. */
+const NAV_GROUPS: { h: string; items: [string, string][]; more?: boolean }[] = [
+  { h: "", items: [["home", "Home"], ["track", "Track"], ["stats", "Stats"], ["calendar", "Calendar"]] },
+  { h: "Plan", items: [["lineup", "Lineup"], ["matchup", "Matchup"], ["practice", "Practice"], ["court", "Court"], ["notes", "Notes"]] },
+  { h: "Team and video", items: [["team", "Team"], ["film", "Film"], ["motion", "Motion"]] },
+  { h: "More", more: true, items: [["live", "Live"], ["beach", "Beach"], ["lessons", "Lessons"]] },
+];
+const NAV: [string, string][] = NAV_GROUPS.flatMap((g) => g.items);
+const PHONE_TABS = ["home", "track", "stats", "practice"];
 
 
 export function App() {
@@ -142,8 +151,7 @@ export function App() {
     <nav className="nav" aria-label="Sections">
       <div className="brand"><img className="brandmark" src="brand/mark-white.png" alt="" width="28" height="28" /><b>FloorCall</b></div>
       <div className="teamswitch"><TeamMenu compact={!!state.prefs.navMini} /></div>
-      {NAV.filter(([k]) => !viewer || !COACH_ONLY.includes(k)).map(([k, l, cls]) => <a key={k} className={"tab " + (cls || "")} href={"#/" + k} title={state.prefs.navMini ? l : undefined} aria-current={page === k || (k === "stats" && page === "player") || (k === "lineup" && page === "formations") || (k === "matchup" && page === "tournament") ? "page" : undefined}><Icon name={k} /><span>{l}</span></a>)}
-      <SitesMenu mini={!!state.prefs.navMini} />
+      <NavGroups page={page} viewer={viewer} />
       <AccountChip />
       <a className="tab wide-only" href="#/settings" aria-current={page === "settings" ? "page" : undefined} title={state.prefs.navMini ? "Settings" : undefined}><Icon name="settings" /><span>Settings</span></a>
       <button className="tab wide-only nav-fold" onClick={() => { document.body.classList.add("nav-anim"); setTimeout(() => document.body.classList.remove("nav-anim"), 300); setPrefs({ navMini: !state.prefs.navMini }); }} aria-label={state.prefs.navMini ? "Expand the sidebar" : "Collapse the sidebar"} title={state.prefs.navMini ? "Expand the sidebar" : "Collapse the sidebar"}><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M9 4v16" />{state.prefs.navMini ? <path d="m13 10 2 2-2 2" /> : <path d="m16 10-2 2 2 2" />}</svg><span>Collapse</span></button>
@@ -158,4 +166,54 @@ export function App() {
     </div>
     <Toast />
   </>;
+}
+
+const isHere = (page: string, k: string) => page === k || (k === "stats" && page === "player") || (k === "lineup" && page === "formations") || (k === "matchup" && page === "tournament");
+
+/** The sidebar's sections in groups (wide screens), and the phone's short bottom bar with a More sheet. */
+function NavGroups({ page, viewer }: { page: string; viewer: boolean }) {
+  const allowed = ([k]: [string, string]) => !viewer || !COACH_ONLY.includes(k);
+  const mini = !!state.prefs.navMini, [sheet, setSheet] = useState(false);
+  const inMore = NAV_GROUPS.find((g) => g.more)!.items.some(([k]) => isHere(page, k));
+  const moreOpen = !!state.prefs.navMore || inMore;
+  const tab = ([k, l]: [string, string], cls: string) => <a key={cls + k} className={"tab " + cls} href={"#/" + k} title={mini ? l : undefined} aria-current={isHere(page, k) ? "page" : undefined}><Icon name={k} /><span>{l}</span></a>;
+  const phoneMore = !PHONE_TABS.includes(page) && page !== "home";
+  return <>
+    {NAV_GROUPS.map((g) => { const items = g.items.filter(allowed); if (!items.length) return null;
+      return <div key={g.h || "main"} className={"nav-group wide-only" + (g.more ? " nav-more" : "")}>
+        {g.more ? <button className="nav-gh nav-gh-btn" aria-expanded={moreOpen} onClick={() => setPrefs({ navMore: !state.prefs.navMore })} title={mini ? "More" : undefined}>
+            <span>{g.h}</span><svg viewBox="0 0 16 16" aria-hidden="true"><path d={moreOpen ? "m4 10 4-4 4 4" : "m4 6 4 4 4-4"} /></svg></button>
+          : g.h ? <div className="nav-gh" aria-hidden="true"><span>{g.h}</span></div> : null}
+        {(!g.more || moreOpen) && items.map((it) => tab(it, ""))}
+        {g.more && moreOpen && <SitesMenu mini={mini} />}
+      </div>; })}
+    {PHONE_TABS.map((k) => tab([k, NAV.find((x) => x[0] === k)![1]], "phone-only"))}
+    <button className={"tab phone-only"} aria-haspopup="dialog" aria-expanded={sheet} aria-current={phoneMore ? "page" : undefined} onClick={() => setSheet(true)}>
+      <svg className="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.6" /><circle cx="12" cy="12" r="1.6" /><circle cx="19" cy="12" r="1.6" /></svg><span>More</span></button>
+    {sheet && <MoreSheet page={page} allowed={allowed} close={() => setSheet(false)} />}
+  </>;
+}
+
+/** Everything that isn't on the phone's bottom bar, in the same groups as the sidebar. */
+function MoreSheet({ page, allowed, close }: { page: string; allowed: (x: [string, string]) => boolean; close: () => void }) {
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    box.current?.querySelector<HTMLElement>("a,button")?.focus();
+    const key = (e: KeyboardEvent) => { if (e.key === "Escape") close(); };
+    const nav = () => close();
+    addEventListener("keydown", key); addEventListener("hashchange", nav);
+    return () => { removeEventListener("keydown", key); removeEventListener("hashchange", nav); };
+  }, []);
+  return <div className="more-scrim" onClick={(e) => { if (e.target === e.currentTarget) close(); }}>
+    <div className="more-sheet" role="dialog" aria-modal="true" aria-label="More sections" ref={box}>
+      <div className="more-head"><b>More</b><button className="btn sm ghost" onClick={close}>Close</button></div>
+      {NAV_GROUPS.map((g) => { const items = g.items.filter(([k]) => !PHONE_TABS.includes(k)).filter(allowed); if (!items.length) return null;
+        return <div key={g.h || "main"} className="more-group">{g.h && <div className="more-gh">{g.h}</div>}
+          <div className="more-grid">{items.map(([k, l]) => <a key={k} href={"#/" + k} aria-current={isHere(page, k) ? "page" : undefined}><Icon name={k} /><span>{l}</span></a>)}</div></div>; })}
+      <div className="more-group"><div className="more-gh">You</div><div className="more-grid">
+        <a href="#/account" aria-current={page === "account" ? "page" : undefined}><Icon name="account" /><span>Account</span></a>
+        <a href="#/settings" aria-current={page === "settings" ? "page" : undefined}><Icon name="settings" /><span>Settings</span></a>
+      </div></div>
+    </div>
+  </div>;
 }

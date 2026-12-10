@@ -226,6 +226,8 @@ export interface Prefs { theme: "light" | "dark"; size: "normal" | "large"; team
   job?: "all" | "score" | "stats"; jobGroups?: string[];
   /** The sidebar folded to icons (wide screens). */
   navMini?: boolean;
+  /** the sidebar's More group (Live, Beach, Lessons, other sites) is open */
+  navMore?: boolean;
   /** hide the AI buttons (reports, suggestions) on this device */
   noAi?: boolean }
 

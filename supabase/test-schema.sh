@@ -60,7 +60,7 @@ check "select recruit_board('b1b1b1')->'players'->0->>'clips';" "1" "recruiting 
 expect "$(q -c "set role anon; select count(*) from recruit_boards;" 2>&1 | grep -c 'permission denied')" "1" "anon can't read boards directly"
 expect "$(q -c "set role anon; select count(*) from push_subs;" 2>&1 | grep -c 'permission denied')" "1" "anon can't read notification subscriptions"
 expect "$(q -c "set role anon; select count(*) from records;" 2>&1 | grep -c 'permission denied')" "1" "anon can't read records directly"
-check "select schema_version();" "41" "schema version is reported"
+check "select schema_version();" "42" "schema version is reported"
 check "select abs(server_time() - (extract(epoch from now()) * 1000)::bigint) < 5000;" "t" "server time is in milliseconds"
 # row level security as signed-in coaches: A owns a team, B is a stranger until invited as a viewer
 A=aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa; B=bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb
@@ -473,4 +473,33 @@ expect "$(q -c "select count(*) from code_misses where code ~ 'NOPE';")" "0" "on
 expect "$(q -c "set role anon; select count(*) from code_misses;" 2>&1 | grep -c 'permission denied')" "1" "nobody reads the miss list"
 expect "$(as $E "select code_miss('x');" 2>&1 | grep -c 'permission denied')" "1" "and nobody adds to it by hand"
 q -c "delete from code_misses;"
+# version 42: coach roles are for adults; blocking an account
+KID=12345678-1234-1234-1234-123456789abc; ADM=cccccccc-cccc-cccc-cccc-cccccccccccc; TC=12121212-1212-1212-1212-121212121212
+q -c "insert into auth.users (id, email, raw_user_meta_data) values ('$KID', 'kid@example.com', '{\"age\": \"13-17\", \"kind\": \"coach\"}');" >/dev/null
+q -c "insert into teams_cloud (id, name, owner) values ('tk', 'Kid test', '$TM') on conflict do nothing;
+  insert into members (team_id, user_id, role, status) values ('tk', '$TM', 'owner', 'active'), ('tk', '$TC', 'coach', 'active') on conflict (team_id, user_id) do update set role = excluded.role, status = 'active';
+  insert into records (store, id, team_id, data, u) values ('players', 'kp1', 'tk', '{}', 5), ('opponents', 'ko1', 'tk', '{}', 5);
+  insert into invites (code, team_id, role) values ('KIDC01', 'tk', 'coach'), ('KIDV01', 'tk', 'viewer') on conflict do nothing;" >/dev/null
+expect "$(q -c "select band from account_age where user_id = '$KID';")" "13-17" "the age band given at sign-up is kept"
+expect "$(asall $KID "select coach_request('Kid Coach', 'Some Club');" | grep -c 'adults')" "1" "an account opened under 18 can't ask to be a verified coach"
+expect "$(asall $KID "select join_team('kidc01');" | grep -c 'adults')" "1" "or join a team with a coach code"
+expect "$(as $KID "select join_team('kidv01');")" "tk" "but joins with a view-only code like any player"
+q -c "update auth.users set raw_user_meta_data = '{\"age\": \"18+\"}' where id = '$KID';" >/dev/null
+expect "$(as $KID "select is_minor('$KID');")" "t" "changing their own account details doesn't change the age band"
+q -c "update members set role = 'coach' where team_id = 'tk' and user_id = '$KID';" >/dev/null
+expect "$(as $KID "select can_edit('tk');")" "f" "even put on a team as a coach, an under-18 account can't edit it"
+q -c "update members set status = 'pending' where team_id = 'tk' and user_id = '$KID';" >/dev/null
+expect "$(asall $TM "select team_decide_member('tk', '$KID', true);" | grep -c 'under 18')" "1" "an owner can't approve an under-18 account as a coach"
+as $ADM "select admin_set_adult('kid@example.com');" >/dev/null
+as $TM "select team_decide_member('tk', '$KID', true);" >/dev/null
+expect "$(as $KID "select can_edit('tk');")" "t" "an admin can mark the account an adult once checked"
+expect "$(as $TC "select count(*) from records where team_id = 'tk';")" "2" "a tester coach sees the team"
+expect "$(asall $B "select admin_block('c@example.com');" | grep -c 'Admins only')" "1" "only admins can block an account"
+expect "$(as $ADM "select admin_block('c@example.com', 'testing ended')->>'blocked';")" "true" "an admin blocks the tester by email"
+expect "$(as $TC "select count(*) from records where team_id = 'tk';")" "0" "and the team is closed to them at once"
+expect "$(as $TC "select coach_ok();")" "f" "they can't put a new team in the cloud"
+expect "$(asall $TC "select join_team('kidv01');" | grep -c "can't join")" "1" "or join another team"
+expect "$(as $ADM "select admin_block('c@example.com', null, false)->>'blocked';")" "false" "unblocking"
+expect "$(as $TC "select count(*) from records where team_id = 'tk';")" "2" "gives back the teams they were on"
+expect "$(asall $ADM "select admin_block('admin@example.com');" | grep -c "own account")" "1" "an admin can't block themselves"
 echo "schema OK"

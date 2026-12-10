@@ -6,7 +6,7 @@ import { addStarterDrills, createSampleTeam } from "../../data/seed";
 import { importBackup } from "../../data/backup";
 import { go } from "../../app/router";
 import { AuthShell } from "../../cloud/AuthPage";
-import { cloudAvailable, currentUser } from "../../cloud/client";
+import { cloudAvailable, currentUser , userMeta } from "../../cloud/client";
 import { joinWithCode, joinedMsg, linkTeam, pendingTeams } from "../../cloud/sync";
 
 const LEVELS = ["Varsity", "JV", "Frosh/Soph", "Middle school", "14U Club", "15U Club", "16U Club", "17U Club", "18U Club", "College", "Professional", "Adult / rec"];
@@ -27,7 +27,7 @@ export function Welcome() {
   const onFile = (f?: File | null) => { if (!f) return; const r = new FileReader(); r.onload = () => { const res = importBackup(String(r.result || "")); setMsg(res.message); if (res.ok) go("team"); }; r.readAsText(f); };
   return <AuthShell>
     <h1 className="auth-title">Set up your team</h1>
-    <p className="auth-sub">{user ? <>Signed in as <b>{user.email}</b>. Add your team, or join one a coach invited you to.</> : "Add your team to start tracking. You can change any of this later."}</p>
+    <p className="auth-sub">{user && (userMeta().kind === "athlete" || userMeta().kind === "parent") ? <>Signed in as <b>{user.email}</b>. Enter the view-only code from your coach to follow your team.</> : user ? <>Signed in as <b>{user.email}</b>. Add your team, or join one a coach invited you to.</> : "Add your team to start tracking. You can change any of this later."}</p>
     {user && pendingTeams().length > 0 && <p className="auth-note" role="status"><b>Waiting for approval.</b> You asked to join a team with a coach code. It appears here once the head coach approves you.</p>}
     <NewTeamForm />
     <div className="auth-or"><span>or</span></div>

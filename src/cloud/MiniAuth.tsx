@@ -23,6 +23,7 @@ export function MiniAuth({ kind = "fan", title, sub, onIn, legalBase = "../legal
     if (mode === "up" && blocked) { setMsg(t(UNDER13)); return; }
     if (mode === "up" && !band) { setMsg(t("Enter your birth month and year.")); return; }
     if (mode === "up" && band === "under13") { blockAge(); setBlocked(true); setMsg(t(UNDER13)); return; }
+    if (mode === "up" && band === "13-17" && (who === "coach" || who === "parent")) { setMsg(t("Under 18? Pick player or fan. Coach and parent accounts are for adults.")); return; }
     if (mode === "up" && band === "13-17" && !parentOk) { setMsg(t("A parent or guardian needs to agree too. Check the box once they have.")); return; }
     if (mode === "up" && !agree) { setMsg(t("Agree to the Terms and Privacy Policy to create your account.")); return; }
     setBusy(true);

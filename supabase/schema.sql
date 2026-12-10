@@ -1028,7 +1028,7 @@ revoke all on function public.tryout_publish(text, jsonb), public.tryout_open(te
 grant execute on function public.tryout_publish(text, jsonb), public.tryout_open(text), public.tryout_rate(text, text, jsonb), public.tryout_all(text), public.tryout_unshare(text) to authenticated;
 
 -- 25: the team page also lists upcoming practices (see season_view). 26: tryouts shared with evaluators. 27: a practice plan the coach chose to show.
-create or replace function public.schema_version() returns int language sql immutable as $$ select 41 $$;
+create or replace function public.schema_version() returns int language sql immutable as $$ select 42 $$;
 grant execute on function public.schema_version() to anon, authenticated;
 
 -- ---------- server clock: devices correct their clocks so plays from several phones merge in order ----------
@@ -1767,6 +1767,7 @@ begin
     'name', j->'raw_user_meta_data'->>'name', 'kind', j->'raw_user_meta_data'->>'kind', 'terms', j->'raw_user_meta_data'->>'terms_version',
     'admin', exists (select 1 from admins a where a.user_id = u.id),
     'verify', (select status from coach_verify v where v.user_id = u.id),
+    'age', (select band from account_age x where x.user_id = u.id), 'blocked', exists (select 1 from blocked b where b.user_id = u.id),
     'teams', coalesce((select jsonb_agg(jsonb_build_object('id', tc.id, 'name', tc.name, 'role', m.role, 'status', m.status, 'owner', (select email from auth.users o where o.id = tc.owner),
         'members', (select count(*) from members x where x.team_id = tc.id)) order by tc.name)
       from members m join teams_cloud tc on tc.id = m.team_id where m.user_id = u.id), '[]'::jsonb),
@@ -2003,6 +2004,124 @@ begin
     ) order by w.wk), '[]'::jsonb), 'followersTotal', (select count(*) from push_subs), 'teamsTotal', (select count(*) from teams_cloud), 'at', now()) from wks w);
 end $$;
 grant execute on function public.admin_growth(int) to authenticated;
+
+-- ---------- version 42: coach roles are for adults; blocking an account ----------
+-- The age band a person gave at sign-up, kept where they can't change it (their own account details are theirs to edit).
+create table if not exists public.account_age (user_id uuid primary key references auth.users(id) on delete cascade, band text not null, at timestamptz not null default now());
+alter table public.account_age enable row level security;
+create or replace function public.account_age_keep() returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  if new.raw_user_meta_data->>'age' in ('13-17', '18+') then
+    insert into account_age (user_id, band) values (new.id, new.raw_user_meta_data->>'age') on conflict (user_id) do nothing;
+  end if;
+  return new;
+end $$;
+drop trigger if exists account_age_keep on auth.users;
+create trigger account_age_keep after insert on auth.users for each row execute function public.account_age_keep();
+insert into public.account_age (user_id, band)
+  select id, raw_user_meta_data->>'age' from auth.users where raw_user_meta_data->>'age' in ('13-17', '18+') on conflict (user_id) do nothing;
+create or replace function public.is_minor(uid uuid) returns boolean language sql stable security definer set search_path = public as $$
+  select exists (select 1 from account_age where user_id = uid and band = '13-17')
+$$;
+
+-- Blocked accounts (testers whose access ended, anyone misusing FloorCall): no team in the cloud opens for them.
+create table if not exists public.blocked (user_id uuid primary key references auth.users(id) on delete cascade, why text, at timestamptz not null default now());
+alter table public.blocked enable row level security;
+create or replace function public.is_blocked(uid uuid) returns boolean language sql stable security definer set search_path = public as $$
+  select exists (select 1 from blocked where user_id = uid)
+$$;
+create or replace function public.coach_ok() returns boolean
+language sql stable security definer set search_path = public as $$
+  select not is_blocked(auth.uid()) and not is_minor(auth.uid())
+    and (is_admin() or exists (select 1 from coach_verify where user_id = auth.uid() and status = 'approved'))
+$$;
+create or replace function public.is_member(t text) returns boolean
+language sql stable security definer set search_path = public as $$
+  select not is_blocked(auth.uid()) and exists (select 1 from members where team_id = t and user_id = auth.uid() and status = 'active');
+$$;
+create or replace function public.can_edit(t text) returns boolean
+language sql stable security definer set search_path = public as $$
+  select not is_blocked(auth.uid()) and not is_minor(auth.uid())
+    and exists (select 1 from members where team_id = t and user_id = auth.uid() and status = 'active' and role in ('owner', 'coach'));
+$$;
+
+-- Coach codes and verification: adults only. Players and families join with a view-only code.
+create or replace function public.join_team(invite text) returns text
+language plpgsql security definer set search_path = public as $$
+declare t text; r text;
+begin
+  if auth.uid() is null then raise exception 'Sign in first'; end if;
+  if is_blocked(auth.uid()) then raise exception 'This account can''t join teams. Contact FloorCall if you think that''s a mistake.'; end if;
+  perform code_gate();
+  select team_id, role into t, r from invites where code = upper(trim(invite));
+  if t is null then perform code_miss(invite); return null; end if;  -- the app says the code doesn't match
+  if r <> 'viewer' and is_minor(auth.uid()) then
+    raise exception 'Coach accounts are for adults. Ask your coach for the team''s view-only code (players and families).'; end if;
+  insert into members (team_id, user_id, role, email, status)
+  values (t, auth.uid(), r, (select email from auth.users where id = auth.uid()), case when r = 'viewer' then 'active' else 'pending' end)
+  on conflict (team_id, user_id) do nothing;
+  return t;
+end $$;
+create or replace function public.team_decide_member(t text, uid uuid, approve boolean) returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  if not exists (select 1 from members where team_id = t and user_id = auth.uid() and role = 'owner' and status = 'active') then
+    raise exception 'Only the team''s owner can approve coaches'; end if;
+  if approve and is_minor(uid) then raise exception 'That account was opened by someone under 18, so it can''t coach. Give them the view-only code instead.'; end if;
+  if approve then update members set status = 'active' where team_id = t and user_id = uid and status = 'pending';
+  else delete from members where team_id = t and user_id = uid and status = 'pending'; end if;
+end $$;
+create or replace function public.coach_request(name text, org text, title text default null, phone text default null) returns text
+language plpgsql security definer set search_path = public, auth as $$
+declare em text;
+begin
+  select email into em from auth.users where id = auth.uid();
+  if em is null then raise exception 'Sign in first.'; end if;
+  if is_minor(auth.uid()) then raise exception 'Coach accounts are for adults. Players and families follow their team with the view-only code from their coach.'; end if;
+  if is_blocked(auth.uid()) then raise exception 'This account can''t be verified. Contact FloorCall if you think that''s a mistake.'; end if;
+  if length(trim(coalesce(name, ''))) < 2 or length(trim(coalesce(org, ''))) < 2 then raise exception 'Add your name and your school or club.'; end if;
+  insert into coach_verify (user_id, email, name, org, title, phone) values (auth.uid(), em, left(trim(name), 80), left(trim(org), 120), left(trim(coalesce(title, '')), 80), left(trim(coalesce(phone, '')), 30))
+    on conflict (user_id) do update set name = excluded.name, org = excluded.org, title = excluded.title, phone = excluded.phone, requested_at = now(),
+      status = case when coach_verify.status = 'denied' then 'pending' else coach_verify.status end
+    where coach_verify.status <> 'approved';
+  return (select status from coach_verify where user_id = auth.uid());
+end $$;
+-- the review list shows how old the account is and the age band it was opened with
+create or replace function public.admin_coach_requests() returns jsonb
+language plpgsql stable security definer set search_path = public, auth as $$
+begin
+  if not is_admin() then raise exception 'Admins only'; end if;
+  return coalesce((select jsonb_agg(jsonb_build_object('user_id', v.user_id, 'email', v.email, 'name', v.name, 'org', v.org, 'title', v.title, 'phone', v.phone, 'status', v.status, 'at', v.requested_at,
+      'age', (select band from account_age a where a.user_id = v.user_id), 'joined', (select created_at from auth.users u where u.id = v.user_id), 'blocked', is_blocked(v.user_id))
+    order by (v.status = 'pending') desc, v.requested_at desc) from coach_verify v), '[]'::jsonb);
+end $$;
+
+-- Admins: block or unblock an account by email. Blocking also takes back coach verification; the account and what's on
+-- its own devices stay, and unblocking gives back team access (verification has to be granted again).
+create or replace function public.admin_block(em text, why text default null, block boolean default true) returns jsonb
+language plpgsql security definer set search_path = public, auth as $$
+declare uid uuid;
+begin
+  if not is_admin() then raise exception 'Admins only.'; end if;
+  select id into uid from auth.users where lower(email) = lower(trim(em));
+  if uid is null then raise exception 'No account with that email.'; end if;
+  if uid = auth.uid() then raise exception 'You can''t block your own account.'; end if;
+  if block then
+    insert into blocked (user_id, why) values (uid, left(coalesce(why, ''), 200)) on conflict (user_id) do update set why = excluded.why, at = now();
+    update coach_verify set status = 'denied', decided_at = now() where user_id = uid;
+  else delete from blocked where user_id = uid; end if;
+  return jsonb_build_object('blocked', is_blocked(uid));
+end $$;
+-- Admins: an account opened as 13-17 that's now an adult (checked by the admin) can coach.
+create or replace function public.admin_set_adult(em text) returns void
+language plpgsql security definer set search_path = public, auth as $$
+declare uid uuid;
+begin
+  if not is_admin() then raise exception 'Admins only.'; end if;
+  select id into uid from auth.users where lower(email) = lower(trim(em));
+  if uid is null then raise exception 'No account with that email.'; end if;
+  insert into account_age (user_id, band) values (uid, '18+') on conflict (user_id) do update set band = '18+', at = now();
+end $$;
 
 -- ---------- hardening (version 28): least privilege, re-applied every time this file runs ----------
 -- Postgres lets everyone run every function, and Supabase hands anon and authenticated every table, by default.

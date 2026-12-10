@@ -19,7 +19,7 @@ const ago = (iso?: string | null) => { if (!iso) return "never"; const m = Math.
 let adminCache: Promise<boolean> | null = null;
 export const amAdmin = () => (adminCache ||= rpc("is_admin", {}).then((x) => x === true).catch(() => false));
 
-type CoachReq = { user_id: string; email: string; name: string; org: string; title: string | null; phone: string | null; status: "pending" | "approved" | "denied"; at: string };
+type CoachReq = { age?: string | null; joined?: string | null; blocked?: boolean; user_id: string; email: string; name: string; org: string; title: string | null; phone: string | null; status: "pending" | "approved" | "denied"; at: string };
 /** Team admins: coaches who asked to put teams in the cloud. Check the school's or club's staff page before approving. */
 function CoachRequests({ list, onDecide }: { list: CoachReq[]; onDecide: (c: CoachReq, approve: boolean) => void }) {
   const [all, setAll] = useState(false);
@@ -27,9 +27,9 @@ function CoachRequests({ list, onDecide }: { list: CoachReq[]; onDecide: (c: Coa
   return <Card title={`Coach verification${waiting.length ? ` (${waiting.length} waiting)` : ""}`} actions={<button className="btn sm ghost" onClick={() => setAll(!all)}>{all ? "Only waiting" : `Show all ${list.length}`}</button>}>
     <p className="small muted" style={{ marginBottom: 8 }}>Head coaches and club directors who want to sync a team. Check the school's or club's staff page (or call the number) before approving. Assistants are approved by their own head coach, not here.</p>
     {!shown.length ? <p className="empty">{all ? "No requests yet." : "Nobody is waiting."}</p> : <div className="tbl"><table><thead><tr><th className="l">Coach</th><th className="l">School or club</th><th className="l">Contact</th><th>Status</th><th></th></tr></thead>
-      <tbody>{shown.map((c) => <tr key={c.user_id}><td className="l">{c.name || "(no name)"}{c.title ? <div className="small muted">{c.title}</div> : null}</td><td className="l">{c.org || "–"}</td><td className="l small">{c.email}{c.phone ? <div className="muted">{c.phone}</div> : null}</td>
+      <tbody>{shown.map((c) => <tr key={c.user_id}><td className="l">{c.name || "(no name)"}{c.title ? <div className="small muted">{c.title}</div> : null}</td><td className="l">{c.org || "–"}</td><td className="l small">{c.email}{c.phone ? <div className="muted">{c.phone}</div> : null}{c.joined ? <div className="muted">account opened {ago(c.joined)}</div> : null}{c.age === "13-17" ? <div><b>Under 18 at sign-up</b></div> : null}{c.blocked ? <div><b>Blocked</b></div> : null}</td>
         <td>{c.status === "pending" ? <b>Waiting · {ago(c.at)}</b> : c.status === "approved" ? "Verified" : "Turned down"}</td>
-        <td><div className="row" style={{ flexWrap: "nowrap", justifyContent: "flex-end" }}>{c.status !== "approved" && <button className="btn sm primary" onClick={() => onDecide(c, true)}>Verify</button>}
+        <td><div className="row" style={{ flexWrap: "nowrap", justifyContent: "flex-end" }}>{c.status !== "approved" && c.age !== "13-17" && <button className="btn sm primary" onClick={() => onDecide(c, true)}>Verify</button>}
           {c.status !== "denied" && <button className="btn sm ghost" onClick={() => onDecide(c, false)}>{c.status === "approved" ? "Remove" : "Turn down"}</button>}</div></td></tr>)}</tbody></table></div>}
   </Card>;
 }
@@ -51,7 +51,7 @@ function Messages({ list, onDone }: { list: Msg[]; onDone: (m: Msg, done: boolea
 }
 
 /** Support: find an account by email, see its teams and status, resend its emails, and move a team to another coach. */
-interface Acct { id: string; email: string; created: string | null; confirmed: string | null; last_sign_in: string | null; name: string | null; kind: string | null; terms: string | null; admin: boolean; verify: string | null;
+interface Acct { id: string; email: string; created: string | null; confirmed: string | null; last_sign_in: string | null; name: string | null; kind: string | null; terms: string | null; admin: boolean; verify: string | null; age?: string | null; blocked?: boolean;
   teams: { id: string; name: string; role: string; status: string; owner: string; members: number }[]; lessons: number; ai: { limit: number | null; own_key: boolean } | null; ai_today: number }
 function FindAccount() {
   const [email, setEmail] = useState(""), [a, setA] = useState<Acct | null | undefined>(undefined), [err, setErr] = useState(""), [to, setTo] = useState<Record<string, string>>({});
@@ -65,11 +65,17 @@ function FindAccount() {
     {err && <p className="hint warn" role="alert">{err}</p>}
     {a === null && <p className="empty">No account with that email. They may have used another address, or never finished signing up.</p>}
     {a && <div className="stack" style={{ marginTop: 10 }}>
-      <div className="admin-acct"><b>{a.name || a.email}</b> <span className="muted small">{a.email} · {a.kind || "coach"}{a.admin ? " · admin" : ""}{a.verify ? ` · verification ${a.verify}` : ""}</span>
+      <div className="admin-acct"><b>{a.name || a.email}</b> <span className="muted small">{a.email} · {a.kind || "coach"}{a.admin ? " · admin" : ""}{a.verify ? ` · verification ${a.verify}` : ""}{a.age === "13-17" ? " · under 18 at sign-up" : ""}</span>
+        {a.blocked && <p className="hint warn"><b>Blocked.</b> No team in the cloud opens for this account.</p>}
         <p className="small">Joined {day(a.created)} · email {a.confirmed ? "confirmed" : <b>not confirmed</b>} · last sign-in {day(a.last_sign_in)} · terms v{a.terms || "?"} · {a.lessons} Lessons athletes · AI today {a.ai_today}{a.ai ? ` (limit ${a.ai.limit ?? "default"}${a.ai.own_key ? ", own key" : ""})` : ""}</p></div>
       <div className="row">{!a.confirmed && <button className="btn sm" onClick={() => send(() => resendConfirmation(a.email), "Confirmation email sent again")}>Resend confirmation</button>}
         <button className="btn sm" onClick={() => send(() => sendPasswordReset(a.email), "Password reset link sent")}>Send password reset</button>
-        <a className="btn sm ghost" href={`mailto:${a.email}`}>Email them</a></div>
+        <a className="btn sm ghost" href={`mailto:${a.email}`}>Email them</a>
+        {a.age === "13-17" && <ConfirmButton className="btn sm ghost" confirmText="Checked they're 18 or older?" onConfirm={() => send(async () => { await rpc("admin_set_adult", { em: a.email }); await look(a.email); }, "Marked as an adult")}>Mark as an adult</ConfirmButton>}
+        {!a.admin && (a.blocked
+          ? <button className="btn sm" onClick={() => send(async () => { await rpc("admin_block", { em: a.email, why: null, block: false }); await look(a.email); }, "Unblocked")}>Unblock</button>
+          : <ConfirmButton className="btn sm danger" confirmText="Block? Their teams close to them now" onConfirm={() => send(async () => { await rpc("admin_block", { em: a.email, why: "blocked from the admin console", block: true }); await look(a.email); }, "Blocked")}>Block account</ConfirmButton>)}</div>
+      <p className="small muted">Blocking ends a tester's or anyone's access at once: every synced team closes to them and their coach verification is taken back. Their account and what's on their own devices stay. Unblock to give team access back.</p>
       {a.teams.length ? <div className="tbl"><table><thead><tr><th className="l">Team</th><th>Role</th><th>People</th><th className="l">Owner</th><th className="l">Move to</th></tr></thead>
         <tbody>{a.teams.map((t) => <tr key={t.id}><td className="l">{t.name || t.id}</td><td>{t.role}{t.status === "pending" ? " (waiting)" : ""}</td><td>{t.members}</td><td className="l small">{t.owner}</td>
           <td className="l"><div className="row" style={{ flexWrap: "nowrap", gap: 6 }}><input className="input" style={{ minWidth: 150 }} type="email" placeholder="new owner's email" aria-label={"New owner for " + (t.name || t.id)} value={to[t.id] || ""} onChange={(e) => setTo({ ...to, [t.id]: e.target.value })} />
