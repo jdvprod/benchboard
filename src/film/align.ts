@@ -95,7 +95,7 @@ export function rallyOfPlays(rallies: Rally[], log: LogEntry[], ts: Map<string, 
 
 /* ---------- names for the film reader's touches ---------- */
 type Sk = "serve" | "receive" | "set" | "attack" | "block" | "dig" | "over";
-export interface NamedTouch { t: number; s: Sk; h: "us" | "them" | null; r: number; p?: string; w?: true }
+export interface NamedTouch { t: number; s: Sk; h: "us" | "them" | null; r: number; p?: string; w?: true; c?: [number, number]; n?: number }
 const SKILL_OF: Record<string, Sk> = { K: "attack", KT: "attack", TA: "attack", AE: "attack", AB: "attack", SATT: "set", AST: "set", BHE: "set", P3: "receive", P2: "receive", P1: "receive", P0: "receive", D: "dig", DE: "dig", FBR: "dig", SA: "serve", SI: "serve", SEN: "serve", SEO: "serve", SE: "serve", BS: "block", BA: "block", BT: "block" };
 export const skillOfCode = (t: string): Sk | null => SKILL_OF[t] || null;
 

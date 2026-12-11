@@ -6,7 +6,7 @@ import { activePlayers, get, logsOf, patch, save, toast, useVersion } from "../.
 import { Seg } from "../../ui/kit";
 import { ACTIONS, ActionCode } from "../../sports/volleyball/actions";
 import { readFilm, FilmRead } from "../../film/auto/run";
-import { draftPlays, scoringTouch, setsOf, toEvents } from "../../film/auto/toEvents";
+import { draftPlays, scoringTouch, setsOf, toAppCourt, toEvents } from "../../film/auto/toEvents";
 import type { Half } from "../../film/auto/rally";
 import { PER_SHEET, SHEETS_PER_ASK, readJerseys, shotsFor, voteNumbers } from "../../film/auto/jerseys";
 import { seekVideo } from "../../motion/pose";
@@ -64,7 +64,7 @@ export function AutoStat({ m, vid, onSeek }: { m: Match; vid: { current: HTMLVid
       if (how === "whole" && !rallies.length && r.rallies.length) patch("matches", m.id, { rallies: r.rallies.map((x) => ({ start: Math.max(0, +(x.start - 1).toFixed(1)), end: +(x.end + 1).toFixed(1) })) });
       // keep every touch on the match: the clip maker works from these (no sound needed)
       const S = setsOf(r.rallies, court.us), keep = fromHere ? (m.touches || []).filter((x) => x.t < r.rallies[0]?.start - 1 || x.t > (r.rallies[r.rallies.length - 1]?.end ?? 0) + 1) : [];
-      const touches = keep.concat(r.rallies.flatMap((ra, ri) => { const w = scoringTouch(ra); return ra.touches.map((t, ti) => ({ t, ti })).filter(({ t }) => t.skill).map(({ t, ti }) => ({ t: Math.round(t.t * 100) / 100, s: t.skill!, h: t.half ? (t.half === S[ri].us ? "us" as const : "them" as const) : null, r: ri, ...(ti === w ? { w: true as const } : {}) })); })).sort((a, b) => a.t - b.t);
+      const touches = keep.concat(r.rallies.flatMap((ra, ri) => { const w = scoringTouch(ra); return ra.touches.map((t, ti) => ({ t, ti })).filter(({ t }) => t.skill).map(({ t, ti }) => ({ t: Math.round(t.t * 100) / 100, s: t.skill!, h: t.half ? (t.half === S[ri].us ? "us" as const : "them" as const) : null, r: ri, n: S[ri].set, ...(t.at ? { c: toAppCourt(t.at, S[ri].us) } : {}), ...(ti === w ? { w: true as const } : {}) })); })).sort((a, b) => a.t - b.t);
       patch("matches", m.id, { touches });
     }
     catch (e: any) { setErr(e?.message || "Couldn't read the film on this device."); }

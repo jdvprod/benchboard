@@ -8,10 +8,13 @@ export const ZONE_POS: Record<"us" | "them", Record<number, [number, number]>> =
 };
 
 export interface CourtDot { x: number; y: number; color: string; r?: number; opacity?: number; title?: string }
+/** A ball's path: from where it was played to where it went (attack and serve lines), with a small arrowhead. */
+export interface CourtArrow { x1: number; y1: number; x2: number; y2: number; color: string; dashed?: boolean; title?: string }
 
 export function CourtSvg(props: {
   half?: "us" | "them" | "both";
   dots?: CourtDot[];
+  arrows?: CourtArrow[];
   /** Zone counts to print, keyed by zone, for one half. */
   counts?: { half: "us" | "them"; byZone: Record<string, number>; total: number; heat?: boolean; /** exact ball spots for the heat map; defaults to the dots */ spots?: [number, number][] };
   mark?: [number, number] | null;
@@ -60,6 +63,10 @@ export function CourtSvg(props: {
       {top <= 0 && line(0, 0, 9, 0)}{bot >= 18 && line(0, 18, 9, 18)}
       {[6, 12].filter((y) => y > top && y < bot).map((y) => line(0, y, 9, y))}
       {top <= 9 && bot >= 9 && line(-0.6, 9, 9.6, 9, 0.16)}
+      {(props.arrows || []).map((a, i) => { const dx = a.x2 - a.x1, dy = a.y2 - a.y1, L = Math.hypot(dx, dy) || 1, ux = dx / L, uy = dy / L, hx = a.x2 - ux * 0.55, hy = a.y2 - uy * 0.55;
+        return <g key={"a" + i} opacity={0.85}><line x1={a.x1} y1={a.y1} x2={hx} y2={hy} stroke={a.color} strokeWidth={0.12} strokeLinecap="round" strokeDasharray={a.dashed ? ".3 .22" : undefined} />
+          <polygon points={`${a.x2},${a.y2} ${hx - uy * 0.28},${hy + ux * 0.28} ${hx + uy * 0.28},${hy - ux * 0.28}`} fill={a.color} />
+          <circle cx={a.x1} cy={a.y1} r={0.16} fill={a.color} />{a.title && <title>{a.title}</title>}</g>; })}
       {(props.dots || []).map((d, i) => <circle key={i} cx={d.x} cy={d.y} r={d.r || 0.3} fill={d.color} opacity={d.opacity ?? 0.85} stroke="var(--surface)" strokeWidth={0.05}>{d.title && <title>{d.title}</title>}</circle>)}
       {c && Object.entries(ZONE_POS[c.half]).filter(() => (c.half === "them" && top < 9) || (c.half === "us" && bot > 9)).map(([z, [zx, zy]]) => {
         const n = c.byZone[z] || 0, yy = c.half === "them" ? (zy > 5 ? 6 : 0) : zy < 12 ? 9 : 12, h = (c.half === "them" ? (zy > 5 ? 3 : 6) : zy < 12 ? 3 : 6);

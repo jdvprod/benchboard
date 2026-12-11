@@ -138,3 +138,17 @@ test("film plays carry where the ball went, on the app's court, so the court cha
   assert.equal(landing({ touches: [T("near", "serve", [7, -0.5])] }, { code: "SA", touch: 0 }, "near"), null, "an ace nobody touched");
   assert.deepEqual(landing(r, { code: "OK", touch: 3 }, "near"), [6, 15], "their swing: past our block, to our digger");
 });
+
+test("attack and serve lines go from where the ball was played to where the other side played it; set tempo per hitter", async () => {
+  const { linesOf, setTempo } = await import("../src/film/lines");
+  const T = (t: number, s: any, h: "us" | "them", c: [number, number], extra: object = {}) => ({ t, s, h, r: 0, c, n: 1, ...extra });
+  const touches = [T(1, "serve", "them", [7, -0.5]), T(2, "receive", "us", [2, 15]), T(3, "set", "us", [6, 9.6]), T(3.8, "attack", "us", [1, 10], { p: "maya" }), T(4, "block", "them", [1, 8.6]), T(4.6, "dig", "them", [5, 4]), T(5.5, "set", "them", [4, 8.5]), T(6.4, "attack", "them", [8, 8], { w: true }),
+    { t: 20, s: "serve" as const, h: "us" as const, r: 1, c: [2, 18.5] as [number, number], n: 2 }];
+  const a = linesOf(touches, "attack", { side: "both" });
+  assert.deepEqual(a.map((l) => [l.h, l.to]), [["us", [5, 4]]], "past their block to their digger; their kill went untouched: no line");
+  assert.deepEqual(linesOf(touches, "serve", { side: "them" }).map((l) => l.to), [[2, 15]]);
+  assert.equal(linesOf(touches, "serve", { side: "us" }).length, 0, "our serve in set 2: nobody played it");
+  assert.equal(linesOf(touches, "attack", { who: "zoe" }).length, 0);
+  assert.deepEqual(setTempo(touches, "us"), [{ p: "maya", swings: 1, avg: 0.8, kills: 0 }]);
+  assert.deepEqual(setTempo(touches, "them"), [{ p: "", swings: 1, avg: 0.9, kills: 1 }]);
+});

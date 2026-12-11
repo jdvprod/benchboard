@@ -1870,6 +1870,13 @@ const scenarios = {
     await sk.getByLabel(/Only plays that won the point/).check();
     { const t = (await sk.innerText()).replace(/\s+/g, " "); ok("clips by skill: just the plays that won the point: the kill and the ace", /Attacks 1/.test(t) && /Serves 1/.test(t) && /Digs 0/.test(t), t.slice(0, 200)); }
     await sk.getByLabel(/Only plays that won the point/).uncheck();
+    await sk.getByRole("button", { name: "Both", exact: true }).click();
+    { const n = await sk.locator(".sk-court polygon").count(); ok("film lines: attack lines from where each swing was played to where it went", n >= 1, String(n)); }
+    await sk.locator(".sk-lines").getByRole("button", { name: "Serves", exact: true }).click();
+    { const n = await sk.locator(".sk-court polygon").count(); ok("film lines: and serve lines", n >= 1, String(n)); }
+    if (process.env.SHOTS) await sk.screenshot({ path: path.join(process.env.SHOTS, "film-lines.png") });
+    await sk.locator(".sk-lines").getByRole("button", { name: "Attacks", exact: true }).click();
+    await sk.getByRole("button", { name: "Ours", exact: true }).click();
     await sk.getByLabel("Player").selectOption({ label: "#7 Maya" });
     await sk.getByRole("button", { name: "Make 1 clip" }).click(); await p.waitForTimeout(500);
     ok("clips by skill: one player's attacks become a film session", (await p.getByRole("tab", { name: "Film sessions" }).getAttribute("aria-selected")) === "true" && /Maya/.test(await p.locator(".fr-side").innerText()), (await p.locator(".fr-side").innerText()).slice(0, 200));
