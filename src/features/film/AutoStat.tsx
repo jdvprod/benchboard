@@ -43,17 +43,22 @@ export function AutoStat({ m, vid, onSeek }: { m: Match; vid: { current: HTMLVid
     const next = [...taps, [Math.round(x), Math.round(y)] as [number, number]]; setTaps(next);
     if (next.length === 4) { patch("matches", m.id, { autoCourt: { corners: next, us: us1 } }); setShot(null); }
   };
-  const windows = (fromHere: boolean) => {
+  type How = "rallies" | "here" | "whole";
+  const windows = (how: How) => {
     const v = vid.current!, t = v?.currentTime || 0;
-    if (fromHere || !rallies.length) return [{ start: t, end: Math.min(v.duration || t + 180, t + 180) }];
+    if (how === "whole") return [{ start: 0, end: v.duration || 0 }];
+    if (how === "here" || !rallies.length) return [{ start: t, end: Math.min(v.duration || t + 180, t + 180) }];
     return rallies.map((r) => ({ start: Math.max(0, r.start - 1.5), end: r.end + 0.5 }));
   };
-  const run = async (fromHere: boolean) => {
+  const run = async (how: How) => {
+    const fromHere = how === "here";
     if (!court || !vid.current) return;
     setErr(""); setRead(null); setWho(() => ({})); setDrop(() => new Set()); stop.current = false; setBusy({ f: 0, msg: "loading the detector" });
     try {
-      const r = await readFilm(vid.current, court.corners, windows(fromHere), { onProgress: (f, msg) => setBusy({ f, msg }), stop: () => stop.current });
+      const r = await readFilm(vid.current, court.corners, windows(how), { scout: how === "whole", onProgress: (f, msg) => setBusy({ f, msg }), stop: () => stop.current });
       setRead(r);
+      // no whistle to go by: the rallies the ball showed become the film's rallies (skip dead time, rally clips)
+      if (how === "whole" && !rallies.length && r.rallies.length) patch("matches", m.id, { rallies: r.rallies.map((x) => ({ start: Math.max(0, +(x.start - 1).toFixed(1)), end: +(x.end + 1).toFixed(1) })) });
       // keep every touch on the match: the clip maker works from these (no sound needed)
       const S = setsOf(r.rallies, court.us), keep = fromHere ? (m.touches || []).filter((x) => x.t < r.rallies[0]?.start - 1 || x.t > (r.rallies[r.rallies.length - 1]?.end ?? 0) + 1) : [];
       const touches = keep.concat(r.rallies.flatMap((ra, ri) => ra.touches.filter((t) => t.skill).map((t) => ({ t: Math.round(t.t * 100) / 100, s: t.skill!, h: t.half ? (t.half === S[ri].us ? "us" as const : "them" as const) : null, r: ri })))).sort((a, b) => a.t - b.t);
@@ -101,9 +106,10 @@ export function AutoStat({ m, vid, onSeek }: { m: Match; vid: { current: HTMLVid
       <span className="small muted">Teams switch sides each set; a long break in the film starts the next set.</span></div>
     <div className="as-step"><b>3. Read the film</b>
       {busy ? <div className="row"><progress max={1} value={busy.f} aria-label="Reading the film" /><span className="small muted" aria-live="polite">{Math.round(busy.f * 100)}% · {busy.msg}</span><button className="btn sm" onClick={() => { stop.current = true; }}>Stop</button></div>
-        : <div className="row">{rallies.length > 0 && <button className="btn primary" disabled={!court} onClick={() => run(false)}>Read {rallies.length} rallies</button>}
-          <button className={"btn" + (rallies.length ? "" : " primary")} disabled={!court} onClick={() => run(true)}>Read 3 minutes from here</button></div>}
-      {!rallies.length && <span className="small muted">Tip: find the rallies from the whistle first (above the video), so it reads only the rallies and skips the dead time.</span>}
+        : <div className="row">{rallies.length > 0 ? <button className="btn primary" disabled={!court} onClick={() => run("rallies")}>Read {rallies.length} rallies</button>
+            : <button className="btn primary" disabled={!court} onClick={() => run("whole")}>Read the whole film</button>}
+          <button className="btn" disabled={!court} onClick={() => run("here")}>Read 3 minutes from here</button></div>}
+      {!rallies.length && <span className="small muted">With sound, find the rallies from the whistle first (above the video): it's quicker. With no sound, “Read the whole film” finds the rallies from the ball itself.</span>}
       {err && <p className="hint warn" role="alert">{err}</p>}
     </div>
     {read && <div className="as-step"><b>4. Check and add</b>

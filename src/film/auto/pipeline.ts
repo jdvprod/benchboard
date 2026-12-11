@@ -42,3 +42,15 @@ export function readRally(frames: FrameSeen[], h: Hmg, opt: { start?: number; en
   labelTouches(real);
   return { start: opt.start ?? frames[0]?.t ?? 0, end: opt.end ?? frames[frames.length - 1]?.t ?? 0, touches: real, server: real[0]?.half ?? null, winner: null, winnerFrom: null, tracks, ballSeen: seen };
 }
+
+/** Where the ball was in play, from the times it was seen on a quick look: sightings less than 4 s apart are one
+ * stretch; a stretch needs two sightings (a ball rolled back to the server is one glimpse), and gets a lead-in for
+ * the serve toss and a second after. */
+export function playSpans(seen: number[], o: { gap?: number; before?: number; after?: number } = {}): { start: number; end: number }[] {
+  const gap = o.gap ?? 4, before = o.before ?? 2.5, after = o.after ?? 1.5, out: { start: number; end: number }[] = [];
+  let a = -1, b = -1, n = 0;
+  const close = () => { if (n >= 2) out.push({ start: Math.max(0, a - before), end: b + after }); };
+  for (const t of seen.slice().sort((x, y) => x - y)) { if (a >= 0 && t - b <= gap) { b = t; n++; } else { if (a >= 0) close(); a = b = t; n = 1; } }
+  if (a >= 0) close();
+  return out;
+}

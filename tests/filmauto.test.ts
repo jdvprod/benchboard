@@ -96,3 +96,8 @@ test("film rallies become match events the stats engine scores", () => {
   assert.ok(evs.every((e) => e.t === "NS" || typeof (e as any).vt === "number"), "every play has its video time for clips");
   assert.equal((evs.find((e) => e.t === "K") as any).p, "p7");
 });
+
+test("a quick look finds where the ball is in play: close sightings make one stretch, a lone glimpse is dropped", async () => {
+  const { playSpans } = await import("../src/film/auto/pipeline");
+  assert.deepEqual(playSpans([10, 10.5, 12, 14, 30, 50, 50.5, 51]), [{ start: 7.5, end: 15.5 }, { start: 47.5, end: 52.5 }]);
+});

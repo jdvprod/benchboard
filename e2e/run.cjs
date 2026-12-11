@@ -1864,6 +1864,13 @@ const scenarios = {
     await p.getByRole("button", { name: "Players", exact: true }).click().catch(() => p.getByRole("tab", { name: "Players" }).click()); await p.waitForTimeout(300);
     const maya = await p.locator("tr", { hasText: "Maya" }).first().innerText().catch(() => "");
     ok("ai stats: and Maya's kill is on her line", /\b1\b/.test(maya), maya);
+    // film with no whistle: read the whole thing; the ball finds the rallies, and they become the film's rallies
+    await go(p, "film"); await p.locator(".fr-list button", { hasText: "vs Central" }).first().click(); await p.waitForTimeout(600);
+    await p.locator(".fr-stage video").evaluate((v) => v.readyState >= 2 ? 0 : new Promise((r) => v.addEventListener("loadeddata", r, { once: true })));
+    await p.getByRole("tab", { name: "AI film" }).click();
+    await p.getByRole("button", { name: "Read the whole film" }).click();
+    await p.getByRole("button", { name: /^Read 2 rallies$/ }).waitFor({ timeout: 90000 }).catch(() => {});
+    ok("ai stats: a film with no whistle is read whole, and the ball finds its 2 rallies", (await p.getByRole("button", { name: /^Read 2 rallies$/ }).count()) === 1 && (await p.locator(".as-rallies > li").count()) === 2, (await p.locator(".as").innerText()).slice(0, 300));
     ok("ai stats: no errors", !p.errors.length, p.errors.slice(0, 2).join("; "));
     await p.context().close();
   },
