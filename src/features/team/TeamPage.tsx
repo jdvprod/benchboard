@@ -27,6 +27,7 @@ import { scoutPrompt } from "../../ai/prompts";
 import { CloudCard } from "../../cloud/CloudCard";
 import { Announcements } from "./Announcements";
 import { deleteTeamEverywhere, isLinked, leaveTeam, roleOn } from "../../cloud/sync";
+import { StreamCard } from "./StreamCard";
 import { isViewer } from "../../app/viewAs";
 import { FeesCard } from "../club/FeesCard";
 import { SeasonOptions } from "../../ui/SeasonOptions";
@@ -41,7 +42,7 @@ export function TeamPage({ sub }: { sub?: string }) {
       <Roster />
       <div className="grid2" style={{ alignItems: "start" }}>
         <div className="stack"><TeamInfo /><History /></div>
-        <div className="stack"><CloudCard /><Announcements /><SeasonWrapCard />{COLLEGE_SEARCH && <CollegeInterest />}<Opponents /><TryoutsCard />{FEES && <FeesCard />}<ImportStats /><Backup /><TeamFate /></div>
+        <div className="stack"><CloudCard /><Announcements /><StreamCard /><SeasonWrapCard />{COLLEGE_SEARCH && <CollegeInterest />}<Opponents /><TryoutsCard />{FEES && <FeesCard />}<ImportStats /><Backup /><TeamFate /></div>
       </div>
     </div>
   </div>;

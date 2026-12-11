@@ -1,0 +1,98 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { synthRally, SIDEOUT, toCourt, Step } from "../src/film/auto/synth";
+import { readRally } from "../src/film/auto/pipeline";
+import { playsOf, winners, RallyRead, labelTouches, Touch } from "../src/film/auto/rally";
+import { trackPeople, Det } from "../src/film/auto/tracker";
+import { linkBall, dropStatic } from "../src/film/auto/ballpath";
+
+const read = (steps: Step[], land: [number, number], seed = 7, miss = 0.08) => readRally(synthRally(steps, land, { seed, miss }).frames, toCourt);
+const codes = (r: RallyRead, winner: "near" | "far", us: "near" | "far") => playsOf(winners([r, { ...r, server: winner } as RallyRead])[0], us).map((p) => p.code).join(" ");
+
+test("a side-out rally reads touch by touch: who, which side, what", () => {
+  for (const seed of [7, 11, 23, 42]) {
+    const r = read(SIDEOUT, [5, 14], seed);
+    assert.equal(r.touches.map((t) => t.skill).join(" "), "serve receive set attack dig set attack", `seed ${seed}`);
+    assert.equal(r.touches.map((t) => t.half).join(" "), "near far far far near near near");
+    assert.deepEqual(r.touches.map((t) => t.track), [1, 8, 10, 12, 4, 6, 5], "each touch goes to the player who made it");
+    assert.ok(r.ballSeen > 0.8);
+  }
+});
+
+test("the rally becomes plays for our side, with one point", () => {
+  const r = read(SIDEOUT, [5, 14]);
+  assert.equal(codes(r, "near", "near"), "SI D AST K", "near is us: serve in, dig, assist, kill");
+  assert.equal(codes(r, "near", "far"), "P3 SATT TA OK", "far is us: a perfect pass, set, swing, and their kill");
+});
+
+const ACE: Step[] = [SIDEOUT[0], { who: 7, at: [4.5, 15], h: 0.7, skill: "receive", dt: 1.3 }];
+test("a shanked pass is the server's ace, and the passer's 0", () => {
+  const r = read(ACE, [8.5, 17.5]);
+  assert.equal(r.touches.map((t) => t.skill).join(" "), "serve receive");
+  assert.equal(codes(r, "near", "near"), "SA");
+  assert.equal(codes(r, "near", "far"), "P0");
+});
+
+test("a serve into the net or out goes to the other side", () => {
+  const r = read([SIDEOUT[0]], [4, 19.5]);
+  assert.equal(codes(r, "far", "near"), "SE");
+  assert.equal(codes(r, "far", "far"), "OE");
+});
+
+const BLOCKED: Step[] = [...SIDEOUT.slice(0, 6), { who: 4, at: [3.5, 8.6], h: 3.0, skill: "attack", dt: 1.0 }, { who: 10, at: [3.5, 9.4], h: 2.9, skill: "block", dt: 0.15 }];
+test("a block the camera can see (deflected sideways): the blocker's point, the hitter's attack blocked", () => {
+  const r = read(BLOCKED, [8.6, 5]); // deflected off to the side: a camera behind the baseline sees that (straight back toward it, barely)
+  assert.equal(r.touches.slice(-2).map((t) => t.skill).join(" "), "attack block");
+  assert.equal(codes(r, "far", "near"), "SI D SATT AB");
+  assert.equal(codes(r, "far", "far"), "P3 SATT TA BS");
+});
+
+test("with no next serve, the winner is a guess from the last touch, and the plays say so", () => {
+  const r = winners([read(SIDEOUT, [5, 14])])[0];
+  assert.equal(r.winner, "near"); assert.equal(r.winnerFrom, "last-touch");
+  assert.ok(playsOf(r, "near").every((p) => p.guess));
+});
+
+test("touch labels: three touches a side, then over; a quick touch at the net after an attack is a block", () => {
+  const T = (t: number, half: "near" | "far", nd = 4): Touch => ({ t, x: 0, y: 0, track: null, half, netDist: nd });
+  assert.equal(labelTouches([T(0, "near"), T(1, "far"), T(2, "far"), T(3, "far"), T(3.3, "near", 0.5), T(4, "near"), T(5, "near"), T(6, "near")]).map((t) => t.skill).join(" "), "serve receive set attack block dig set attack");
+  // two touches and over: the second sent it over
+  assert.equal(labelTouches([T(0, "near"), T(1, "far"), T(2, "far"), T(3, "near")]).map((t) => t.skill).join(" "), "serve receive attack dig");
+});
+
+test("the tracker keeps a player's identity through a faint frame and a short gap", () => {
+  const frames: { t: number; dets: Det[] }[] = [];
+  for (let i = 0; i < 40; i++) {
+    const dets: Det[] = [{ box: [100 + i * 4, 200, 60, 160], score: i === 15 ? 0.25 : 0.9 }, { box: [400 - i * 3, 210, 60, 160], score: 0.9 }];
+    frames.push({ t: i / 15, dets: i >= 22 && i < 26 ? [dets[1]] : dets }); // the first one is hidden for 4 frames
+  }
+  const tr = trackPeople(frames);
+  assert.equal(tr.length, 2);
+  assert.ok(tr[0].pts.length >= 35 && tr[1].pts.length === 40);
+});
+
+test("the ball path ignores a ball in the cart and fills short gaps", () => {
+  const frames = Array.from({ length: 30 }, (_, i) => ({ t: i / 30, c: [{ x: 50, y: 50, r: 6, s: 0.9 }, ...(i % 7 === 3 ? [] : [{ x: 300 + i * 10, y: 400 - 20 * i + 0.7 * i * i, r: 6, s: 0.6 }])] }));
+  assert.equal(dropStatic(frames).every((f) => f.c.every((c) => c.x !== 50)), true);
+  const p = linkBall(frames, { maxSpeed: 3000 });
+  assert.ok(p.every((q) => q && q.x >= 300), "the moving ball every frame, gaps filled");
+  assert.ok(p.some((q) => q?.filled));
+});
+
+import { setsOf, toEvents } from "../src/film/auto/toEvents";
+import { replay } from "../src/sports/volleyball/engine";
+test("film rallies become match events the stats engine scores", () => {
+  const r1 = read(SIDEOUT, [5, 14], 7), r2 = read(ACE, [8.5, 17.5], 11);
+  // two rallies in set 1 (near serves twice), then a long break: set 2, sides switched
+  const a = { ...r1, start: 10, end: 18 }, b = { ...r2, start: 40, end: 44, server: "near" as const }, c = { ...r1, start: 400, end: 408, server: "far" as const };
+  winners([a, b, c]);
+  assert.deepEqual(setsOf([a, b, c], "near").map((s) => `${s.set}${s.us}`), ["1near", "1near", "2far"]);
+  let n = 0;
+  const evs = toEvents([a, b, c], "near", (ri, pi) => (ri === 0 && pi === 3 ? "p7" : null), () => true, { id: () => "e" + n++, base: 1_000_000 });
+  assert.equal(evs.filter((e) => e.t === "NS").length, 2, "a new set where the long break is");
+  const R = replay(evs);
+  assert.equal(R.sets[0].us + "-" + R.sets[0].them, "2-0", "set 1: our kill, our ace");
+  assert.equal((evs.filter((e) => e.t === "NS")[1] as any).serve, "us", "set 2 starts with us serving, now from the far side");
+  assert.ok(evs.every((e) => e.t === "NS" || typeof (e as any).vt === "number"), "every play has its video time for clips");
+  assert.equal((evs.find((e) => e.t === "K") as any).p, "p7");
+});

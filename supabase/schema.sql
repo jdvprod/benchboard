@@ -1028,7 +1028,7 @@ revoke all on function public.tryout_publish(text, jsonb), public.tryout_open(te
 grant execute on function public.tryout_publish(text, jsonb), public.tryout_open(text), public.tryout_rate(text, text, jsonb), public.tryout_all(text), public.tryout_unshare(text) to authenticated;
 
 -- 25: the team page also lists upcoming practices (see season_view). 26: tryouts shared with evaluators. 27: a practice plan the coach chose to show.
-create or replace function public.schema_version() returns int language sql immutable as $$ select 42 $$;
+create or replace function public.schema_version() returns int language sql immutable as $$ select 43 $$;
 grant execute on function public.schema_version() to anon, authenticated;
 
 -- ---------- server clock: devices correct their clocks so plays from several phones merge in order ----------
@@ -2123,6 +2123,137 @@ begin
   insert into account_age (user_id, band) values (uid, '18+') on conflict (user_id) do update set band = '18+', at = now();
 end $$;
 
+-- ---------- version 43: parent livestreams on FloorCall Live ----------
+-- A parent (an adult account opened as a parent) or a guardian the coaches approved can go live from their phone during
+-- a match; signed-in followers of the team watch it under the scoreboard. Video goes through Cloudflare Stream (WebRTC,
+-- nothing recorded); the "stream" edge function opens and closes the stream there. Every team has a monthly cap on
+-- minutes watched (FloorCall pays for them), counted a minute at a time by each viewer.
+create table if not exists public.stream_settings (team_id text primary key references public.teams_cloud(id) on delete cascade,
+  enabled boolean not null default true, cap int not null default 3000);
+create table if not exists public.stream_sessions (id uuid primary key default gen_random_uuid(), team_id text not null references public.teams_cloud(id) on delete cascade,
+  match_id text not null, user_id uuid not null references auth.users(id) on delete cascade, input_uid text not null, whep text not null,
+  started_at timestamptz not null default now(), alive_at timestamptz not null default now(), ended_at timestamptz);
+create index if not exists stream_sessions_live on public.stream_sessions (team_id, match_id) where ended_at is null;
+create table if not exists public.stream_usage (team_id text not null references public.teams_cloud(id) on delete cascade, month date not null, minutes int not null default 0, primary key (team_id, month));
+create table if not exists public.stream_beats (session_id uuid not null references public.stream_sessions(id) on delete cascade, user_id uuid not null, at timestamptz not null default now(), primary key (session_id, user_id));
+create table if not exists public.stream_guardians (team_id text not null references public.teams_cloud(id) on delete cascade, user_id uuid not null references auth.users(id) on delete cascade,
+  status text not null default 'pending' check (status in ('pending', 'approved')), asked_at timestamptz not null default now(), primary key (team_id, user_id));
+alter table public.stream_settings enable row level security; alter table public.stream_sessions enable row level security;
+alter table public.stream_usage enable row level security; alter table public.stream_beats enable row level security; alter table public.stream_guardians enable row level security;
+
+create or replace function public.stream_team(code text) returns text language sql stable security definer set search_path = public as $$
+  select coalesce((select team_id from live_shares where live_shares.code = upper(trim(stream_team.code))), (select team_id from season_shares where season_shares.code = upper(trim(stream_team.code))))
+$$;
+create or replace function public.stream_used(t text) returns int language sql stable security definer set search_path = public as $$
+  select coalesce((select minutes from stream_usage where team_id = t and month = date_trunc('month', now())::date), 0)
+$$;
+-- a stream counts as live while its phone checks in (every 30 s); a phone that died or lost signal drops off after 90 s
+create or replace function public.stream_live(t text, mid text) returns public.stream_sessions language sql stable security definer set search_path = public as $$
+  select * from stream_sessions where team_id = t and match_id = mid and ended_at is null and alive_at > now() - interval '90 seconds' order by started_at desc limit 1
+$$;
+/** Who may stream for this team: an adult, not blocked, who is a parent, an approved guardian, or one of the team's coaches. */
+create or replace function public.stream_who(t text) returns text language plpgsql stable security definer set search_path = public, auth as $$
+begin
+  if auth.uid() is null then return 'sign-in'; end if;
+  if is_blocked(auth.uid()) then return 'blocked'; end if;
+  if is_minor(auth.uid()) then return 'adult'; end if;
+  if exists (select 1 from members where team_id = t and user_id = auth.uid() and status = 'active' and role in ('owner', 'coach')) then return 'ok'; end if;
+  if exists (select 1 from stream_guardians where team_id = t and user_id = auth.uid() and status = 'approved') then return 'ok'; end if;
+  if (select raw_user_meta_data->>'kind' from auth.users where id = auth.uid()) = 'parent' and exists (select 1 from account_age where user_id = auth.uid() and band = '18+') then return 'ok'; end if;
+  return 'guardian';
+end $$;
+/** What a Live page needs: is there a stream for this match, may this person watch it (and the address to watch), may they go live. */
+create or replace function public.stream_check(code text, mid text) returns jsonb language plpgsql stable security definer set search_path = public, auth as $$
+declare t text := stream_team(code); st stream_settings; s stream_sessions; used int; who text;
+begin
+  if t is null then return jsonb_build_object('ok', false); end if;
+  select * into st from stream_settings where team_id = t;
+  if st.team_id is null then st.enabled := true; st.cap := 3000; end if;
+  used := stream_used(t); s := stream_live(t, mid); who := stream_who(t);
+  return jsonb_build_object('ok', true, 'enabled', st.enabled, 'full', used >= st.cap,
+    'live', s.id is not null, 'by', case when s.id is not null then (select coalesce(nullif(raw_user_meta_data->>'name', ''), 'A parent') from auth.users where id = s.user_id) end,
+    'mine', s.id is not null and s.user_id = auth.uid(),
+    'id', case when s.user_id = auth.uid() or (s.id is not null and auth.uid() is not null and not is_blocked(auth.uid()) and used < st.cap) then s.id end,
+    -- the address to watch goes only to signed-in followers (not blocked), and not once the month's minutes are used up
+    'whep', case when s.id is not null and auth.uid() is not null and not is_blocked(auth.uid()) and used < st.cap then s.whep end,
+    'watch', case when auth.uid() is null then 'sign-in' when is_blocked(auth.uid()) then 'blocked' when used >= st.cap then 'full' else 'ok' end,
+    'stream', case when not st.enabled then 'off' when used >= st.cap then 'full' when s.id is not null and s.user_id <> auth.uid() then 'taken' else who end,
+    'asked', exists (select 1 from stream_guardians g where g.team_id = t and g.user_id = auth.uid() and g.status = 'pending'),
+    'team', case when who = 'ok' then t end);
+end $$;
+/** A viewer's minute: counted once a minute per viewer per stream (more often is ignored). */
+create or replace function public.stream_beat(sid uuid) returns jsonb language plpgsql security definer set search_path = public as $$
+declare s stream_sessions; n int;
+begin
+  if auth.uid() is null then raise exception 'Sign in first'; end if;
+  select * into s from stream_sessions where id = sid and ended_at is null; if s.id is null then return jsonb_build_object('live', false); end if;
+  update stream_beats set at = now() where session_id = sid and user_id = auth.uid() and at < now() - interval '50 seconds';
+  get diagnostics n = row_count;
+  if n = 0 and not exists (select 1 from stream_beats where session_id = sid and user_id = auth.uid()) then insert into stream_beats (session_id, user_id) values (sid, auth.uid()); n := 1; end if;
+  if n > 0 then insert into stream_usage (team_id, month, minutes) values (s.team_id, date_trunc('month', now())::date, 1)
+    on conflict (team_id, month) do update set minutes = stream_usage.minutes + 1; end if;
+  return jsonb_build_object('live', true, 'full', stream_used(s.team_id) >= coalesce((select cap from stream_settings where team_id = s.team_id), 3000));
+end $$;
+/** The streaming phone checks in; returns whether to keep going (the coach can stop it, the cap can run out). */
+create or replace function public.stream_alive(sid uuid) returns jsonb language plpgsql security definer set search_path = public as $$
+declare s stream_sessions;
+begin
+  select * into s from stream_sessions where id = sid and user_id = auth.uid();
+  if s.id is null or s.ended_at is not null then return jsonb_build_object('go', false, 'why', 'stopped'); end if;
+  if stream_used(s.team_id) >= coalesce((select cap from stream_settings where team_id = s.team_id), 3000) then return jsonb_build_object('go', false, 'why', 'full'); end if;
+  if not coalesce((select enabled from stream_settings where team_id = s.team_id), true) then return jsonb_build_object('go', false, 'why', 'off'); end if;
+  update stream_sessions set alive_at = now() where id = sid;
+  return jsonb_build_object('go', true);
+end $$;
+/** Someone who isn't a parent account (a grandparent, a guardian) asks the coaches to let them stream. */
+create or replace function public.stream_guardian_ask(code text) returns text language plpgsql security definer set search_path = public as $$
+declare t text := stream_team(code);
+begin
+  if auth.uid() is null then raise exception 'Sign in first'; end if;
+  if t is null then raise exception 'That team code doesn''t match a team.'; end if;
+  if is_minor(auth.uid()) then raise exception 'Streaming is for adults.'; end if;
+  insert into stream_guardians (team_id, user_id) values (t, auth.uid()) on conflict (team_id, user_id) do nothing;
+  return (select status from stream_guardians where team_id = t and user_id = auth.uid());
+end $$;
+/** The coaches' view: on or off, this month's minutes against the cap, who asked to stream, and any stream that's live. */
+create or replace function public.stream_admin(t text) returns jsonb language plpgsql stable security definer set search_path = public, auth as $$
+begin
+  if not can_edit(t) then raise exception 'Coaches only'; end if;
+  return jsonb_build_object('enabled', coalesce((select enabled from stream_settings where team_id = t), true), 'cap', coalesce((select cap from stream_settings where team_id = t), 3000),
+    'used', stream_used(t),
+    'guardians', coalesce((select jsonb_agg(jsonb_build_object('user_id', g.user_id, 'status', g.status, 'email', u.email, 'name', u.raw_user_meta_data->>'name', 'at', g.asked_at) order by g.status, g.asked_at desc)
+      from stream_guardians g join auth.users u on u.id = g.user_id where g.team_id = t), '[]'::jsonb),
+    'live', coalesce((select jsonb_agg(jsonb_build_object('id', s.id, 'match_id', s.match_id, 'by', coalesce(nullif(u.raw_user_meta_data->>'name', ''), u.email), 'since', s.started_at))
+      from stream_sessions s join auth.users u on u.id = s.user_id where s.team_id = t and s.ended_at is null and s.alive_at > now() - interval '90 seconds'), '[]'::jsonb));
+end $$;
+create or replace function public.stream_set(t text, on_ boolean) returns void language plpgsql security definer set search_path = public as $$
+begin
+  if not can_edit(t) then raise exception 'Coaches only'; end if;
+  insert into stream_settings (team_id, enabled) values (t, on_) on conflict (team_id) do update set enabled = excluded.enabled;
+  -- turning it off stops what's live (the phones are told on their next check-in)
+  if not on_ then update stream_sessions set ended_at = now() where team_id = t and ended_at is null; end if;
+end $$;
+create or replace function public.stream_guardian_decide(t text, uid uuid, approve boolean) returns void language plpgsql security definer set search_path = public as $$
+begin
+  if not can_edit(t) then raise exception 'Coaches only'; end if;
+  if approve then update stream_guardians set status = 'approved' where team_id = t and user_id = uid;
+  else delete from stream_guardians where team_id = t and user_id = uid; end if;
+end $$;
+/** A coach stops a stream (the edge function also closes it at Cloudflare when it runs next). */
+create or replace function public.stream_stop(sid uuid) returns void language plpgsql security definer set search_path = public as $$
+declare s stream_sessions;
+begin
+  select * into s from stream_sessions where id = sid;
+  if s.id is null then return; end if;
+  if s.user_id <> auth.uid() and not can_edit(s.team_id) then raise exception 'Only the person streaming or the team''s coaches can stop it.'; end if;
+  update stream_sessions set ended_at = now() where id = sid and ended_at is null;
+end $$;
+create or replace function public.admin_stream_cap(t text, cap_ int) returns void language plpgsql security definer set search_path = public as $$
+begin
+  if not is_admin() then raise exception 'Admins only.'; end if;
+  insert into stream_settings (team_id, cap) values (t, greatest(0, cap_)) on conflict (team_id) do update set cap = excluded.cap;
+end $$;
+
 -- ---------- hardening (version 28): least privilege, re-applied every time this file runs ----------
 -- Postgres lets everyone run every function, and Supabase hands anon and authenticated every table, by default.
 -- Row security already guards the tables; this takes the defaults away as well and gives back exactly what each role uses.
@@ -2131,7 +2262,7 @@ revoke execute on all functions in schema public from public, anon;
 grant execute on function public.watch(text), public.season_view(text), public.recruit_view(text), public.recruit_seen(text),
   public.recruit_board(text), public.beach_view(text), public.schema_version(), public.server_time(),
   public.lesson_public(text), public.lesson_signup(text, text, text, text), public.support_send(text, text, text, text, text, text),
-  public.helper_open(text), public.helper_push(text, text, jsonb, text) to anon;
+  public.helper_open(text), public.helper_push(text, text, jsonb, text), public.stream_check(text, text) to anon;
 -- Signed in: every function (each checks who is calling), except the server-only AI counter.
 grant execute on all functions in schema public to authenticated;
 revoke execute on function public.ai_bump(uuid), public.code_key(), public.code_gate(), public.code_miss(text), public.ai_limit_for(uuid), public.error_digest(int), public.ops_digest(), public.ops_cleanup(), public.transfer_team_to(text, uuid) from authenticated;

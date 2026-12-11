@@ -62,7 +62,7 @@ function GameRoute({ code }: { code: string }) {
   useWakeLock(d?.match?.status === "live");
   if (!d) return <Shell><p className="lv-empty">{err || tr("Loading the game…")}</p></Shell>;
   const g: Game = { m: d.match, R: replayOf(d.match, d.logs || []) };
-  return <Shell team={d.team?.name}><GameView g={g} team={d.team?.name || "Us"} players={d.players} fresh={freshText(got, err)} logo={d.team?.logo} /></Shell>;
+  return <Shell team={d.team?.name}><GameView g={g} team={d.team?.name || "Us"} players={d.players} fresh={freshText(got, err)} logo={d.team?.logo} code={code} /></Shell>;
 }
 
 function Landing() {

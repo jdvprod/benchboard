@@ -148,7 +148,7 @@ const scenarios = {
     await p.goto(U); await p.getByRole("button", { name: "Use without an account" }).click();
     await p.getByLabel("Team name").fill("Clovis North"); await p.getByRole("button", { name: "Create team" }).click(); await p.waitForTimeout(400);
     await p.goto(U); await p.waitForTimeout(400);
-    ok("the app opens to Home", (await p.getByRole("heading", { name: "Clovis North", level: 1 }).count()) === 1 && (await p.locator(".hm-goto a").count()) >= 10 && (await p.locator(".nav .tab[aria-current=page]").innerText()).includes("Home"));
+    ok("the app opens to Home", (await p.getByRole("heading", { name: "Clovis North", level: 1 }).count()) === 1 && (await p.locator(".hm-goto a").count()) >= 10 && (await p.locator(".nav .tab[aria-current=page]:visible").innerText()).includes("Home"));
     ok("Home: a tile for every section, with what's in it", /Set your starting six/.test(await p.locator(".hm-goto").innerText()) && /Plan a practice/.test(await p.locator(".hm-goto").innerText()));
     await p.locator(".hm-goto a", { hasText: "Practice" }).click(); await p.waitForTimeout(300);
     ok("Home: a tile opens its section", /#\/practice$/.test(p.url()));
@@ -1176,7 +1176,7 @@ const scenarios = {
     await p.getByRole("button", { name: "Make a film session of them" }).click(); await p.waitForTimeout(300);
     ok("big moments: one tap makes a film session of the best rallies", /best rallies/.test(await p.getByLabel("Session title").inputValue()) && (await p.locator(".fr-items > li").count()) === 2, await p.locator(".fr-side").innerText().then((t) => t.slice(0, 200)));
     // breakdown: three serve errors by Zoe make a finding, with its clips and a film session
-    await p.getByRole("tab", { name: "Stat" }).click(); await p.locator(".fr-top h1").click();
+    await p.getByRole("tab", { name: "Stat", exact: true }).click(); await p.locator(".fr-top h1").click();
     for (const t of [32, 32.5, 33]) { await at(t); await p.keyboard.type("8"); await p.waitForTimeout(900); await p.keyboard.press("n"); await p.keyboard.press("Escape"); }
     await p.evaluate(() => localStorage.setItem("bs-ai-key", "sk-ant-test"));
     await p.route("https://api.anthropic.com/**", (r) => {
@@ -1607,8 +1607,9 @@ const scenarios = {
     ok("Labs is gone from the sidebar; Formations sit under Lineup", (await p.locator(".nav a.tab[href='#/labs']").count()) === 0);
     await go(p, "formations"); ok("formations has the lineup tabs", (await p.getByRole("group", { name: "Lineup section" }).count()) === 1);
     // the sidebar's FloorCall sites menu
-    await go(p, "home"); await p.locator(".sm-btn").click(); ok("the sidebar lists the other FloorCall sites", (await p.locator(".sm-menu a", { hasText: "FloorCall Motion" }).count()) === 1 && (await p.locator(".sm-menu a", { hasText: "Academy" }).count()) === 0);
-    ok("Beach and Lessons are small tabs in the sidebar", (await p.locator(".nav a.tab.small[href='#/beach']").count()) === 1 && (await p.locator(".nav a.tab.small[href='#/lessons']").count()) === 1);
+    await go(p, "home"); if ((await p.locator(".nav-gh-btn").getAttribute("aria-expanded")) === "false") await p.locator(".nav-gh-btn").click(); await p.locator(".sm-btn").click(); ok("the sidebar lists the other FloorCall sites", (await p.locator(".sm-menu a", { hasText: "FloorCall Motion" }).count()) === 1 && (await p.locator(".sm-menu a", { hasText: "Academy" }).count()) === 0);
+    if ((await p.locator(".nav-gh-btn").getAttribute("aria-expanded")) === "false") await p.locator(".nav-gh-btn").click();
+    ok("Beach and Lessons are tabs under More in the sidebar", (await p.locator(".nav .nav-more a.tab[href='#/beach']").count()) === 1 && (await p.locator(".nav .nav-more a.tab[href='#/lessons']").count()) === 1);
     await p.keyboard.press("Escape");
     // scout an opponent from their film
     await go(p, "film"); await p.waitForTimeout(300);
@@ -1694,18 +1695,19 @@ const scenarios = {
     // a coach previews what players see; the folded sidebar's sites menu shows names
     const A = await newPage(browser, { cloud: false, size: { width: 1280, height: 860 } });
     await go(A, "sample"); await A.waitForTimeout(800);
+    if ((await A.locator(".nav-gh-btn").getAttribute("aria-expanded")) === "false") await A.locator(".nav-gh-btn").click();
     await A.locator(".sm-btn").click(); await A.waitForTimeout(100);
     ok("the folded sidebar's sites menu shows each site's name", await A.locator(".sm-menu a", { hasText: "FloorCall Live" }).isVisible() && (await A.locator(".sm-menu a", { hasText: "getfloorcall.com" }).count()) === 0);
     await A.keyboard.press("Escape");
     ok("there's no What's New card on Home", (await A.getByText("What's new").count()) === 0);
     await go(A, "settings"); await A.getByRole("button", { name: "Preview", exact: true }).click(); await A.waitForTimeout(400);
-    ok("the players' view hides every coaching tool", (await A.locator(".preview-bar").count()) === 1 && (await A.locator(".nav a.tab[href='#/track'], .nav a.tab[href='#/practice'], .nav a.tab[href='#/matchup'], .nav a.tab[href='#/film']").count()) === 0 && (await A.locator(".nav a.tab[href='#/stats']").count()) === 1);
+    ok("the players' view hides every coaching tool", (await A.locator(".preview-bar").count()) === 1 && (await A.locator(".nav a.tab:visible[href='#/track'], .nav a.tab:visible[href='#/practice'], .nav a.tab:visible[href='#/matchup'], .nav a.tab:visible[href='#/film']").count()) === 0 && (await A.locator(".nav a.tab:visible[href='#/stats']").count()) === 1);
     await go(A, "team"); await A.waitForTimeout(300);
     ok("players see the roster and results, nothing to edit", (await A.locator(".card", { hasText: "Roster" }).count()) === 1 && (await A.getByRole("button", { name: "Add player" }).count()) === 0 && (await A.locator("input").count()) === 0);
     if (process.env.SHOTS) await A.screenshot({ path: path.join(process.env.SHOTS, "players-view.png"), fullPage: true });
     await go(A, "practice"); ok("a coaching page opens Home in the players' view", (await A.locator(".hm-head").count()) === 1);
     await A.getByRole("button", { name: "Exit preview" }).click(); await A.waitForTimeout(300);
-    ok("exiting brings the coaching tools back", (await A.locator(".preview-bar").count()) === 0 && (await A.locator(".nav a.tab[href='#/track']").count()) === 1);
+    ok("exiting brings the coaching tools back", (await A.locator(".preview-bar").count()) === 0 && (await A.locator(".nav a.tab:visible[href='#/track']").count()) === 1);
     ok("no errors on the site pages or in the players' view", !p.errors.length && !A.errors.length, [...p.errors, ...A.errors].slice(0, 3).join("; "));
     await A.context().close();
     // Beach and Lessons moved into the coach app and Live: old links land in the right place
@@ -1817,6 +1819,95 @@ const scenarios = {
     ok("clip check: no video in the report", !JSON.stringify(rep).includes("data:video") && JSON.stringify(rep).length < 2e6);
     ok("clip check: no errors", !p.errors.length, p.errors.slice(0, 2).join("; "));
     await p.context().close();
+  },
+  async filmai(browser) {
+    // Film Room's AI stats: mark the court, read the film (a synthetic film stands in for the detector), check, add
+    const p = await newPage(browser, { cloud: false, size: { width: 1366, height: 900 } });
+    await p.addInitScript(() => { window.__FC_TEST_FILM = true; });
+    await go(p, "track"); await p.getByRole("button", { name: "Use without an account" }).click(); await p.getByLabel("Team name").fill("Clovis North"); await p.getByRole("button", { name: "Create team" }).click(); await p.waitForTimeout(400);
+    await go(p, "team"); await p.getByRole("button", { name: "Paste list" }).click(); await p.locator("textarea").first().fill(["1 Ava Ramirez S", "4 Jordan Lee OH", "7 Maya Chen OH", "8 Zoe Grant MB"].join("\n")); await p.getByRole("button", { name: "Add players" }).click(); await p.waitForTimeout(300);
+    await go(p, "film");
+    await p.getByLabel("Game video file").setInputFiles(path.join(__dirname, "fixtures", "game.webm"));
+    await p.getByPlaceholder("e.g. Buchanan").fill("Central"); await p.getByRole("button", { name: "Start · we serve first" }).click(); await p.waitForTimeout(600);
+    await p.locator(".fr-stage video").evaluate((v) => v.readyState >= 2 ? 0 : new Promise((r) => v.addEventListener("loadeddata", r, { once: true })));
+    await p.getByRole("tab", { name: "AI stats" }).click();
+    ok("ai stats: explains what it does", /every touch, which side and player made it/.test(await p.locator(".as").innerText()));
+    await p.getByRole("button", { name: "Use this frame" }).click();
+    const court = p.locator(".as-court"); const bb = await court.boundingBox();
+    for (const [fx, fy] of [[0.12, 0.89], [0.88, 0.89], [0.72, 0.31], [0.28, 0.31]]) await court.click({ position: { x: bb.width * fx, y: bb.height * fy } });
+    ok("ai stats: four taps mark the court", /Court marked/.test(await p.locator(".as").innerText()));
+    await p.getByRole("button", { name: "Read 3 minutes from here" }).click();
+    await p.getByRole("button", { name: /^Add \d+ plays to this match$/ }).waitFor({ timeout: 60000 });
+    const rallies = await p.locator(".as-rallies > li").count();
+    const first = await p.locator(".as-rallies > li").first().innerText();
+    ok("ai stats: reads both rallies", rallies === 2, String(rallies));
+    ok("ai stats: the side-out rally, touch by touch", /us serve → them pass → them set → them attack → us dig → us set → us attack/.test(first), first.slice(0, 200));
+    ok("ai stats: and the point from who served next", /our point/.test(first) && !/guess/.test(first));
+    ok("ai stats: drafts our plays: serve, dig, assist, kill", /Serve in[\s\S]*Dig[\s\S]*Set assist[\s\S]*Kill/.test(first));
+    await p.getByLabel(/^Who: Kill at /).first().selectOption({ label: "#7 Maya" });
+    await p.getByLabel(/^Who: Dig at /).first().selectOption({ label: "#4 Jordan" });
+    ok("ai stats: the second rally is an ace", /Ace/.test(await p.locator(".as-rallies > li").nth(1).innerText()), (await p.locator(".as-rallies > li").nth(1).innerText()).slice(0, 300));
+    ok("ai stats: first rally text", true, first.slice(0, 400));
+    await p.getByRole("button", { name: /^Add \d+ plays to this match$/ }).click(); await p.waitForTimeout(400);
+    await go(p, "stats"); await p.waitForTimeout(500);
+    ok("ai stats: the team's numbers include the film's plays", /1 kill · 0 errors · 1 att/.test(await p.locator(".page").innerText()));
+    await p.getByRole("button", { name: "Players", exact: true }).click().catch(() => p.getByRole("tab", { name: "Players" }).click()); await p.waitForTimeout(300);
+    const maya = await p.locator("tr", { hasText: "Maya" }).first().innerText().catch(() => "");
+    ok("ai stats: and Maya's kill is on her line", /\b1\b/.test(maya), maya);
+    ok("ai stats: no errors", !p.errors.length, p.errors.slice(0, 2).join("; "));
+    await p.context().close();
+  },
+  async livestream(browser) {
+    // a parent goes live from their phone during a match; a signed-in follower watches with the score on top; the coach stops it
+    const A = await newPage(browser);
+    await go(A, "track"); { const ca = A.getByRole("button", { name: "Create an account" }); if (await ca.count()) await ca.click(); }
+    await A.getByLabel("Email").fill("streamcoach@e2e.test"); await A.locator("#auth-pw").fill("secret123"); await A.locator("#auth-name").fill("Stream Coach"); await A.locator(".auth-agree input").first().check(); await A.getByRole("button", { name: "Create account" }).click(); await A.waitForTimeout(900);
+    await A.getByLabel("Team name").fill("Stream High"); await A.getByRole("button", { name: "Create team" }).click(); await A.waitForTimeout(900);
+    await A.locator("input[type=file][accept^='.csv']").setInputFiles(path.join(__dirname, "roster.csv")); await A.waitForTimeout(1200);
+    await go(A, "team"); await A.getByRole("button", { name: "Share team page" }).click(); await A.waitForTimeout(1200);
+    const season = await A.locator("a", { hasText: "/live/#/t/" }).first().getAttribute("href");
+    ok("livestream: coaches see the livestream card, on by default", (await A.locator(".card", { hasText: "Livestreams on FloorCall Live" }).count()) === 1 && await A.getByLabel("Allow livestreams").isChecked());
+    await go(A, "track"); await A.getByPlaceholder("e.g. Buchanan").fill("Central"); await A.getByRole("button", { name: "Start · we serve first" }).click(); await A.waitForTimeout(1500);
+    // the parent: signs up on the team page as a parent, opens the live match, goes live
+    const P = await newPage(browser, { phone: true });
+    await P.goto(season); await P.waitForTimeout(1200);
+    await P.locator(".lv-notify").getByLabel("Your name").fill("Dana Lopez"); await P.locator(".lv-notify").getByLabel("Email", { exact: true }).fill("dana-stream@example.com"); await P.locator(".lv-notify").getByLabel("Password", { exact: true }).fill("family-pass-1");
+    await P.locator(".lv-notify .ma-check input").first().check(); await P.locator(".lv-notify").getByRole("button", { name: "Create free account" }).last().click(); await P.waitForTimeout(900);
+    const gameHref = await P.locator("a[href*='/m/']").first().getAttribute("href");
+    await P.goto(new URL(gameHref, season).href); await P.waitForTimeout(1500);
+    ok("livestream: a parent can go live during the match", (await P.getByRole("button", { name: "Go live from this phone" }).count()) === 1);
+    await P.getByRole("button", { name: "Go live from this phone" }).click(); await P.waitForTimeout(800);
+    ok("livestream: the phone shows it's live, with the score over the picture", /You're live/.test(await P.locator(".st").innerText()) && (await P.locator(".st-bug").count()) === 1 && (await P.getByRole("button", { name: "Stop streaming" }).count()) === 1);
+    // a follower who isn't signed in sees there's a stream, and signs in to watch it
+    const V = await newPage(browser, { phone: true });
+    await V.goto(new URL(gameHref, season).href); await V.waitForTimeout(1500);
+    ok("livestream: someone not signed in is asked to sign in to watch", /Dana Lopez is streaming this match\. Sign in to watch/.test(await V.locator(".st").innerText()) && (await V.locator(".st-stage").count()) === 0);
+    await V.locator(".st").getByLabel("Your name").fill("Gran Lopez"); await V.locator(".st").getByLabel("Email", { exact: true }).fill("gran@example.com"); await V.locator(".st").getByLabel("Password", { exact: true }).fill("family-pass-2");
+    await V.locator(".st .ma").locator("select").first().selectOption("fan").catch(() => {});
+    await V.locator(".st .ma-check input").first().check(); await V.locator(".st").getByRole("button", { name: "Create free account" }).last().click(); await V.waitForTimeout(1500);
+    const vt = await V.locator(".st").innerText();
+    ok("livestream: a signed-in follower watches, with who's filming and the score on top", (await V.locator(".st-stage").count()) === 1 && /filmed by Dana Lopez/.test(vt) && /Stream High/.test(await V.locator(".st-bug").innerText()), vt.slice(0, 200));
+    // the coach sees it and stops it
+    await go(A, "team"); await A.waitForTimeout(800);
+    const card = A.locator(".card", { hasText: "Livestreams on FloorCall Live" });
+    ok("livestream: the coach sees who's live", /Live now · filmed by Dana Lopez/.test(await card.innerText()));
+    await card.getByRole("button", { name: "Stop it" }).click(); await A.waitForTimeout(600);
+    await V.reload(); await V.waitForTimeout(1500);
+    ok("livestream: once stopped, it's gone for viewers", (await V.locator(".st-stage").count()) === 0);
+    // a grandparent (not a parent account) has to ask; the coach approves
+    ok("livestream: a family member who isn't a parent asks the coaches first", (await V.getByRole("button", { name: "Ask the coaches to let me stream" }).count()) === 1);
+    await V.getByRole("button", { name: "Ask the coaches to let me stream" }).click(); await V.waitForTimeout(600);
+    ok("livestream: and is told they're waiting", /The coaches will approve you/.test(await V.locator(".st").innerText()));
+    await A.reload(); await A.waitForTimeout(1200);
+    await card.getByRole("button", { name: "Approve" }).click(); await A.waitForTimeout(600);
+    await V.reload(); await V.waitForTimeout(1500);
+    ok("livestream: once approved, they can go live", (await V.getByRole("button", { name: "Go live from this phone" }).count()) === 1);
+    // turning livestreams off for the team
+    await card.getByLabel("Allow livestreams").click({ force: true }); await A.waitForTimeout(800);
+    await V.reload(); await V.waitForTimeout(1500);
+    ok("livestream: coaches can turn it off for the team", (await V.getByRole("button", { name: "Go live from this phone" }).count()) === 0);
+    ok("livestream: no errors", !A.errors.length && !P.errors.length && !V.errors.length, [...A.errors, ...P.errors, ...V.errors].slice(0, 3).join("; "));
+    for (const x of [A, P, V]) await x.context().close();
   },
   async calendar(browser) {
     // the Calendar tab: matches, practices and team events by month and by week, on a laptop and a phone

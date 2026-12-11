@@ -19,6 +19,7 @@ import { go } from "../../app/router";
 import { Clip, clipsFrom, clock, filmTiming, LOCAL, playName, videoKind, videoTime } from "../../film/clips";
 import { localFile, localVideo, setLocalVideo } from "../../film/localVideos";
 import { ClipQuery, matchQuery, parseQuery, aiQueryPrompt, cleanAiQuery, QueryPlayer } from "../../film/query";
+import { AutoStat } from "./AutoStat";
 import { bestOf, crossedEnd, DECODE_LIMIT, findWhistles, Frame, frameFromAnalyser, loudMoments, Rally, rallyCheck, ralliesFrom, scanFile, scanStream, withHype } from "../../film/rallies";
 import { canStreamAudio } from "../../film/mp4audio";
 import { ReelMaker } from "../../film/ReelMaker";
@@ -96,7 +97,7 @@ function FilmHome() {
 }
 
 /* ---------- the workspace ---------- */
-type Tab = "stat" | "find" | "breakdown" | "rallies" | "sessions";
+type Tab = "stat" | "auto" | "find" | "breakdown" | "rallies" | "sessions";
 function FilmWork({ m }: { m: Match }) {
   const R = replayOf(m)!, evs = eventsOf(m.id), T = filmTiming(m, R, evs);
   const vid = useRef<HTMLVideoElement>(null);
@@ -281,12 +282,13 @@ function FilmWork({ m }: { m: Match }) {
       </section>
       <section className="fr-side">
         <div className="fr-tabs" role="tablist">
-          {(statting ? [["stat", "Stat"], ["find", "Find clips"], ["breakdown", "Breakdown"], ["rallies", "Rallies"], ["sessions", "Film sessions"]] : [["find", "Find clips"], ["breakdown", "Breakdown"], ["rallies", "Rallies"], ["sessions", "Film sessions"]]).map(([k, l]) => <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? "on" : ""} onClick={() => setTab(k as Tab)}>{l}</button>)}
+          {(statting ? [["stat", "Stat"], ["auto", "AI stats"], ["find", "Find clips"], ["breakdown", "Breakdown"], ["rallies", "Rallies"], ["sessions", "Film sessions"]] : [["find", "Find clips"], ["breakdown", "Breakdown"], ["rallies", "Rallies"], ["sessions", "Film sessions"]]).map(([k, l]) => <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? "on" : ""} onClick={() => setTab(k as Tab)}>{l}</button>)}
         </div>
         {tab === "stat" && statting && <div className="stack">
           <FilmNumbers R={R} />
           {src ? <Tracker m={m} /> : <p className="empty">Add the video to start statting.</p>}
         </div>}
+        {tab === "auto" && statting && (src ? <AutoStat m={m} vid={vid} onSeek={(t) => seek(t)} /> : <p className="empty">Add the video to read it.</p>)}
         {tab === "find" && <FindClips m={m} R={R} T={T} onSeek={(t) => { seek(t); vid.current?.play().catch(() => {}); }} onAdded={(sid) => { setOpenSession(sid); setTab("sessions"); }} />}
         {tab === "breakdown" && <Breakdown m={m} R={R} T={T} onSeek={(t) => { seek(t); vid.current?.play().catch(() => {}); }} onAdded={(sid) => { setOpenSession(sid); setTab("sessions"); }} />}
         {tab === "sessions" && <SessionsPanel m={m} src={src} open={openSession} setOpen={setOpenSession} nowAt={() => vid.current?.currentTime || 0} lead={m.film ? 5 : 8} />}

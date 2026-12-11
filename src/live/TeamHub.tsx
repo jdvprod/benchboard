@@ -28,7 +28,7 @@ export function TeamHub({ code, d, fresh, view }: { code: string; d: SeasonData;
   useEffect(() => { const a = tabs.current?.querySelector<HTMLElement>("[aria-current=page]"); if (a && tabs.current) tabs.current.scrollLeft = Math.max(0, a.offsetLeft - (tabs.current.clientWidth - a.offsetWidth) / 2); }, [view.tab, view.match, view.player]);
   if (view.match) {
     const g = games.find((x) => x.m.id === view.match);
-    if (g) return <GameView g={g} team={team} players={d.players} fresh={fresh} back={{ href: href(), label: team }} logo={d.team?.logo} />;
+    if (g) return <GameView g={g} team={team} players={d.players} fresh={fresh} back={{ href: href(), label: team }} logo={d.team?.logo} code={code} />;
   }
   if (view.tab === "guide") return <FamilyGuide team={team} waitRule={d.team?.waitRule} back={{ href: href(), label: team }} />;
   if (view.player && P.has(view.player)) return <PlayerSeason p={P.get(view.player)!} games={games} team={team} season={d.season} back={href("roster")} />;

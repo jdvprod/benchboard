@@ -1710,3 +1710,16 @@ body.nav-mini .nav-gh-btn{justify-content:center;padding:6px 0}
 .auth-who-opts label{position:relative}
 .auth-who-opts input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer}
 .auth-who-opts label:has(input:focus-visible){outline:2px solid var(--us);outline-offset:2px}
+/* Film Room: AI stats */
+.as-step{display:grid;gap:6px;padding:10px 0;border-top:1px solid var(--line)}
+.as-court{position:relative;width:100%;background:#0b1220 center/cover no-repeat;border-radius:8px;cursor:crosshair;overflow:hidden}
+.as-court svg{position:absolute;inset:0;width:100%;height:100%}
+.as-court polyline{fill:none;stroke:#9BD3F2;stroke-width:4}
+.as-court circle{fill:#9BD3F2;stroke:#0B1B33;stroke-width:3}
+.as-rallies{list-style:none;margin:0;padding:0;display:grid;gap:8px;max-height:60vh;overflow:auto}
+.as-rallies>li{border:1px solid var(--line);border-radius:8px;padding:8px 10px;display:grid;gap:4px}
+.as-rallies>li.off{opacity:.5}
+.as-rh{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.as-plays{list-style:none;margin:0;padding:0;display:grid;gap:4px}
+.as-plays li{display:grid;grid-template-columns:auto 1fr minmax(120px,auto);align-items:center;gap:8px;font-size:14px}
+.as-plays select{padding:4px 6px;min-height:0}

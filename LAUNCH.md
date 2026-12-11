@@ -137,6 +137,36 @@ Under Tracking → "No internet? Link phones directly": the main phone shows a Q
 - Only the main phone's team, roster and seasons go to helpers; helpers can't change them. Plays and the match go both ways.
 - Not yet tested on real phones: some hotspots block phones from reaching each other ("client isolation"). If linking says "connecting…" and never links, try the other phone's hotspot or gym Wi-Fi.
 
+## Accounts: ages, roles and blocking (database version 42)
+
+Run `supabase/schema.sql` again in the Supabase SQL editor to turn these on:
+- Sign-up asks who's signing up: coach, player or parent. Under 18 can only be a player (or fan on the other sites); coach and parent accounts are for adults.
+- The age band from sign-up is kept where the account can't change it. An account opened under 18 can't ask to be a verified coach, join a team with a coach code, be approved as a coach, or edit a team's data. It can join with a view-only code like any player.
+- Admin console → Find an account: **Block account** closes every synced team to that account at once and takes back its coach verification (the account and its own devices keep their data). **Unblock** gives team access back. **Mark as an adult** is for someone who signed up under 18 and has since turned 18 (check first).
+- To remove a tester from your own team only: Team → people → Remove. To end their access everywhere: Block account.
+
+## Parent livestreams on FloorCall Live (database version 43)
+
+During a match, a parent can tap **Go live from this phone** on the match's Live page; families following the team watch it there with the score on top. Video runs through Cloudflare Stream over WebRTC (well under a second behind, nothing recorded).
+- Who streams: an adult account opened as a parent, any of the team's coaches, or another family member the coaches approve (Team → Livestreams). Accounts opened under 18 can't stream.
+- Who watches: signed-in accounts that open the team's Live link. Each stream shows who's filming. Blocked accounts can't watch or stream.
+- Cost: $1 per 1,000 minutes watched (Cloudflare). Each team has a cap of 3,000 minutes a month (about $3); when it's used up the stream stops and the page says so. An admin can change a team's cap with `select admin_stream_cap('<team id>', 6000);` in the SQL editor.
+- One stream per match at a time. Coaches can stop a stream or turn livestreams off for the team (Team → Livestreams).
+
+Setup (once):
+1. Cloudflare dashboard → **Stream** → turn it on for your account (it bills by use; there's no recording storage to buy for WebRTC).
+2. Cloudflare → My Profile → **API Tokens** → Create token → Custom → permission **Account · Stream · Edit** → create, copy it.
+3. Supabase → Edge Functions → **Secrets**: add `CF_STREAM_TOKEN` (the token) and `CF_ACCOUNT_ID` (your Cloudflare account ID, on the right of the Cloudflare dashboard's home page). The token stays in Supabase; never paste it anywhere else.
+4. Supabase → Edge Functions → Deploy a new function → Via Editor → name it `stream` → paste `supabase/functions/stream/index.ts` → Deploy.
+5. Run `supabase/schema.sql` again (version 43).
+
+## Film Room: AI stats
+
+In a game statted from film, the **AI stats** tab reads the video on the coach's device: it marks every touch, which side and player made it, and what it was (serve, pass, set, attack, block, dig), takes the point from who served next, and drafts the plays. The coach checks them, picks who made each play, and adds them; they land in their own log on the match ("FloorCall film reader"), so they can be told apart from tapped plays.
+- Built on open, commercially licensed pieces: MediaPipe's object detector (EfficientDet-Lite, Apache 2.0) finds people and the ball; player tracking follows the ByteTrack method (MIT); the ball path and touch finding follow the TrackNet line of work (MIT). VolleyVision and Ultralytics YOLO are AGPL and are not used.
+- Best results: a camera high behind one end line, the whole court in view, rallies found from the whistle first. Blocks are the hardest call from behind the baseline.
+- Next steps when real film comes in: a volleyball-trained ball model (TrackNetV3 fine-tuned on volleyball, MIT) and jersey-number reading to name players automatically.
+
 ## App stores
 
 - **Google Play** ($25 once): play.google.com/console → create the app with package `com.getfloorcall.app`. Build the Android package at pwabuilder.com from `https://app.getfloorcall.com` (Package for stores → Android). Copy the signing key's SHA-256 fingerprint (PWABuilder shows it; Play Console → App integrity has the Play one) into `package.json` → `store.androidSha256`, release, and check `https://app.getfloorcall.com/.well-known/assetlinks.json` lists it. Upload the `.aab`.

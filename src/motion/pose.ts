@@ -60,6 +60,22 @@ function ballDetector(): Promise<any> {
   return detector;
 }
 
+/** People and balls in one pass (film reading): the same EfficientDet-Lite, allowed both classes, more results. */
+let peopleDet: Promise<any> | null = null;
+export function sceneDetector(): Promise<{ detect: (img: CanvasImageSource) => { kind: "person" | "ball"; box: [number, number, number, number]; score: number }[] }> {
+  if (!peopleDet) peopleDet = (async () => {
+    const vision: any = await import(/* @vite-ignore */ CDN + "/vision_bundle.mjs");
+    const files = await vision.FilesetResolver.forVisionTasks(`${CDN}/wasm`);
+    const make = (model: string, delegate: "GPU" | "CPU") => vision.ObjectDetector.createFromOptions(files, { baseOptions: { modelAssetPath: model, delegate }, runningMode: "IMAGE", scoreThreshold: 0.12, maxResults: 25, categoryAllowlist: ["person", "sports ball"] });
+    let last: unknown, det: any = null;
+    for (const model of DETECTORS) { for (const d of ["GPU", "CPU"] as const) { try { det = await make(model, d); break; } catch (e) { last = e; } } if (det) break; }
+    if (!det) throw last;
+    return { detect: (img: CanvasImageSource) => (det.detect(img)?.detections || []).map((d: any) => ({ kind: d.categories?.[0]?.categoryName === "person" ? "person" : "ball", box: [d.boundingBox.originX, d.boundingBox.originY, d.boundingBox.width, d.boundingBox.height], score: d.categories?.[0]?.score ?? 0 })) };
+  })().catch((e) => { peopleDet = null; throw e; });
+  return peopleDet;
+}
+
+export const seekVideo = (v: HTMLVideoElement, t: number) => seek(v, t);
 const seek = (v: HTMLVideoElement, t: number) => new Promise<void>((res) => {
   if (Math.abs(v.currentTime - t) < 1e-4 && v.readyState >= 2) return res();
   const on = () => { v.removeEventListener("seeked", on); res(); };

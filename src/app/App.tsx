@@ -187,7 +187,7 @@ function NavGroups({ page, viewer }: { page: string; viewer: boolean }) {
         {(!g.more || moreOpen) && items.map((it) => tab(it, ""))}
         {g.more && moreOpen && <SitesMenu mini={mini} />}
       </div>; })}
-    {PHONE_TABS.map((k) => tab([k, NAV.find((x) => x[0] === k)![1]], "phone-only"))}
+    {PHONE_TABS.map((k) => NAV.find((x) => x[0] === k)!).filter(allowed).map((it) => tab(it, "phone-only"))}
     <button className={"tab phone-only"} aria-haspopup="dialog" aria-expanded={sheet} aria-current={phoneMore ? "page" : undefined} onClick={() => setSheet(true)}>
       <svg className="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.6" /><circle cx="12" cy="12" r="1.6" /><circle cx="19" cy="12" r="1.6" /></svg><span>More</span></button>
     {sheet && <MoreSheet page={page} allowed={allowed} close={() => setSheet(false)} />}

@@ -26,6 +26,12 @@ const isMember = (t, u) => members.some((m) => m.team_id === t && m.user_id === 
 const canEdit = (t, u) => members.some((m) => m.team_id === t && m.user_id === u && m.role !== "viewer" && m.status !== "pending");
 // verified coaches (version 30): accounts whose email has "unverified" in it start unverified; everyone else is verified
 const coachVerify = new Map();
+// parent livestreams (version 43)
+const ST = { settings: new Map(), sessions: [], usage: new Map(), guardians: new Map() };
+const stTeam = (c) => (shares.get(String(c || "").toUpperCase()) || seasonShares.get(String(c || "").toUpperCase()))?.team_id;
+const stLive = (t, mid) => ST.sessions.find((x) => x.team_id === t && x.match_id === mid && !x.ended);
+const stSet = (t) => ST.settings.get(t) || { enabled: true, cap: 3000 };
+const stWho = (t, me) => { if (!me) return "sign-in"; const u = users.get(me); if (u?.band === "13-17") return "adult"; if (canEdit(t, me)) return "ok"; if (ST.guardians.get(t + "|" + me) === "approved") return "ok"; if (u?.meta?.kind === "parent" && u?.band !== "13-17") return "ok"; return "guardian"; };
 const coachOk = (u) => admins.has(u) || (coachVerify.get(u)?.status || (/unverified/.test(users.get(u)?.email || "") ? "none" : "approved")) === "approved";
 const COACH_STORES = ["opponents", "drills", "plans", "boards"];
 function session(u) { const at = "at_" + uid(), rt = "rt_" + uid(); tokens.set(at, u.id); tokens.set(rt, u.id); return { access_token: at, refresh_token: rt, expires_in: 3600, user: { id: u.id, email: u.email, user_metadata: u.meta || {} } }; }
@@ -231,6 +237,25 @@ module.exports = (port) => new Promise((ok) => { const srv = http.createServer((
     }
     if (p === "/rest/v1/app_errors" && req.method === "POST") { if (!b?.message || b.message.length > 300) return send(res, 403, { message: "row-level security" }); appErrors.push({ ...b, uid: me, at: new Date().toISOString() }); return send(res, 201); }
     if (p === "/__mock/errors") return send(res, 200, appErrors);
+    if (p === "/rest/v1/rpc/stream_check") { const t = stTeam(b.code); if (!t) return send(res, 200, { ok: false }); const st = stSet(t), used = ST.usage.get(t) || 0, s = stLive(t, b.mid), who = stWho(t, me), canSee = !!s && !!me && used < st.cap;
+      return send(res, 200, { ok: true, enabled: st.enabled, full: used >= st.cap, live: !!s, by: s ? users.get(s.user_id)?.meta?.name || "A parent" : null, mine: !!s && s.user_id === me, id: s && (s.user_id === me || canSee) ? s.id : null, whep: canSee ? s.whep : null,
+        watch: !me ? "sign-in" : used >= st.cap ? "full" : "ok", stream: !st.enabled ? "off" : used >= st.cap ? "full" : s && s.user_id !== me ? "taken" : who, asked: ST.guardians.get(t + "|" + me) === "pending", team: who === "ok" ? t : null }); }
+    if (p === "/rest/v1/rpc/stream_beat") { const s = ST.sessions.find((x) => x.id === b.sid && !x.ended); if (!s) return send(res, 200, { live: false }); ST.usage.set(s.team_id, (ST.usage.get(s.team_id) || 0) + 1); return send(res, 200, { live: true, full: (ST.usage.get(s.team_id) || 0) >= stSet(s.team_id).cap }); }
+    if (p === "/rest/v1/rpc/stream_alive") { const s = ST.sessions.find((x) => x.id === b.sid && x.user_id === me); return send(res, 200, !s || s.ended ? { go: false, why: "stopped" } : { go: true }); }
+    if (p === "/rest/v1/rpc/stream_guardian_ask") { const t = stTeam(b.code); if (!me || !t) return send(res, 400, { message: "Sign in first" }); if (!ST.guardians.has(t + "|" + me)) ST.guardians.set(t + "|" + me, "pending"); return send(res, 200, ST.guardians.get(t + "|" + me)); }
+    if (p === "/rest/v1/rpc/stream_admin") { if (!canEdit(b.t, me)) return send(res, 400, { message: "Coaches only" }); const st = stSet(b.t);
+      return send(res, 200, { enabled: st.enabled, cap: st.cap, used: ST.usage.get(b.t) || 0, guardians: [...ST.guardians].filter(([k]) => k.startsWith(b.t + "|")).map(([k, v]) => { const u = users.get(k.split("|")[1]); return { user_id: u.id, status: v, email: u.email, name: u.meta?.name || null }; }),
+        live: ST.sessions.filter((x) => x.team_id === b.t && !x.ended).map((x) => ({ id: x.id, match_id: x.match_id, by: users.get(x.user_id)?.meta?.name || users.get(x.user_id)?.email, since: x.at })) }); }
+    if (p === "/rest/v1/rpc/stream_set") { if (!canEdit(b.t, me)) return send(res, 400, { message: "Coaches only" }); ST.settings.set(b.t, { ...stSet(b.t), enabled: !!b.on_ }); if (!b.on_) ST.sessions.forEach((x) => { if (x.team_id === b.t) x.ended = true; }); return send(res, 200, null); }
+    if (p === "/rest/v1/rpc/stream_guardian_decide") { if (!canEdit(b.t, me)) return send(res, 400, { message: "Coaches only" }); if (b.approve) ST.guardians.set(b.t + "|" + b.uid, "approved"); else ST.guardians.delete(b.t + "|" + b.uid); return send(res, 200, null); }
+    if (p === "/rest/v1/rpc/stream_stop") { const s = ST.sessions.find((x) => x.id === b.sid); if (s && s.user_id !== me && !canEdit(s.team_id, me)) return send(res, 400, { message: "Only the person streaming or the team's coaches can stop it." }); if (s) s.ended = true; return send(res, 200, null); }
+    if (p === "/functions/v1/stream") {
+      if (!me) return send(res, 401, { error: "Sign in to stream." });
+      if (b.action === "start") { const t = stTeam(b.code); const who = t ? stWho(t, me) : "none"; if (who !== "ok") return send(res, 403, { error: "You can't stream this match.", why: who }); if (stLive(t, b.match_id)) return send(res, 403, { error: "Someone is already streaming this match." });
+        const id = "st" + uid(); ST.sessions.push({ id, team_id: t, match_id: b.match_id, user_id: me, whep: "mock:whep/" + id, at: now() }); return send(res, 200, { id, whip: "mock:whip/" + id }); }
+      if (b.action === "stop") { const s = ST.sessions.find((x) => x.id === b.id); if (s && (s.user_id === me || canEdit(s.team_id, me))) s.ended = true; return send(res, 200, {}); }
+      return send(res, 400, { error: "Unknown action." });
+    }
     if (p === "/functions/v1/notify") {
       if (b.action === "key") return send(res, 200, { key: "BEl62iUYgUivxIkv69yViEuiBIa-Ib9-SkvMeAtA3LFgDzkrxZJjSgSnfckjBJuBkr3qBUYIHBQFLXYp5Nksh8U" });
       if (b.action === "subscribe") { if (!me) return send(res, 401, { error: "Sign in to turn on notifications." }); const s = seasonShares.get(String(b.code).toUpperCase()); if (!s) return send(res, 404, { error: "That team page isn't shared anymore." }); if (!b.sub?.endpoint) return send(res, 400, { error: "bad" }); pushSubs.set(b.sub.endpoint, { endpoint: b.sub.endpoint, team_id: s.team_id, starts: b.starts !== false, finals: b.finals !== false, player: b.player || null, user_id: me }); return send(res, 200, { ok: true }); }

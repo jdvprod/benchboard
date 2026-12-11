@@ -60,7 +60,7 @@ check "select recruit_board('b1b1b1')->'players'->0->>'clips';" "1" "recruiting 
 expect "$(q -c "set role anon; select count(*) from recruit_boards;" 2>&1 | grep -c 'permission denied')" "1" "anon can't read boards directly"
 expect "$(q -c "set role anon; select count(*) from push_subs;" 2>&1 | grep -c 'permission denied')" "1" "anon can't read notification subscriptions"
 expect "$(q -c "set role anon; select count(*) from records;" 2>&1 | grep -c 'permission denied')" "1" "anon can't read records directly"
-check "select schema_version();" "42" "schema version is reported"
+check "select schema_version();" "43" "schema version is reported"
 check "select abs(server_time() - (extract(epoch from now()) * 1000)::bigint) < 5000;" "t" "server time is in milliseconds"
 # row level security as signed-in coaches: A owns a team, B is a stranger until invited as a viewer
 A=aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa; B=bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb
@@ -439,7 +439,7 @@ expect "$(asall $ADM "select (admin_growth(4)->'weeks'->-1->>'helperLinks')::int
 # ---------- security invariants: these hold for every table and function, including ones added later ----------
 expect "$(q -c "select coalesce(string_agg(relname, ','), '') from pg_class c join pg_namespace n on n.oid = c.relnamespace where n.nspname = 'public' and c.relkind = 'r' and not c.relrowsecurity;")" "" "every table has row level security"
 expect "$(q -c "select coalesce(string_agg(proname, ','), '') from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and prosecdef and (proconfig is null or not exists (select 1 from unnest(proconfig) x where x like 'search_path=%'));")" "" "every security definer function pins its search_path"
-expect "$(q -c "select string_agg(proname, ',' order by proname) from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and has_function_privilege('anon', p.oid, 'execute');")" "beach_view,helper_open,helper_push,lesson_public,lesson_signup,recruit_board,recruit_seen,recruit_view,schema_version,season_view,server_time,support_send,watch" "without an account only the public page functions run"
+expect "$(q -c "select string_agg(proname, ',' order by proname) from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and has_function_privilege('anon', p.oid, 'execute');")" "beach_view,helper_open,helper_push,lesson_public,lesson_signup,recruit_board,recruit_seen,recruit_view,schema_version,season_view,server_time,stream_check,support_send,watch" "without an account only the public page functions run"
 expect "$(q -c "select coalesce(string_agg(table_name || ':' || privilege_type, ','), '') from information_schema.role_table_grants where grantee = 'anon' and table_schema = 'public';")" "app_errors:INSERT" "without an account no table can be read or changed"
 expect "$(q -c "select has_function_privilege('authenticated', 'public.ai_bump(uuid)', 'execute');")" "f" "the AI counter is server-only"
 expect "$(q -c "set role anon; select count(*) from records;" 2>&1 | grep -c 'permission denied')" "1" "anon can't read team data directly"
@@ -502,4 +502,32 @@ expect "$(asall $TC "select join_team('kidv01');" | grep -c "can't join")" "1" "
 expect "$(as $ADM "select admin_block('c@example.com', null, false)->>'blocked';")" "false" "unblocking"
 expect "$(as $TC "select count(*) from records where team_id = 'tk';")" "2" "gives back the teams they were on"
 expect "$(asall $ADM "select admin_block('admin@example.com');" | grep -c "own account")" "1" "an admin can't block themselves"
+# version 43: parent livestreams
+PAR=aaaa1111-0000-0000-0000-000000000001; GMA=aaaa1111-0000-0000-0000-000000000002; FAN=aaaa1111-0000-0000-0000-000000000003
+q -c "insert into auth.users (id, email, raw_user_meta_data) values ('$PAR', 'par@example.com', '{\"age\": \"18+\", \"kind\": \"parent\", \"name\": \"Dana\"}'), ('$GMA', 'gma@example.com', '{\"age\": \"18+\", \"kind\": \"fan\"}'), ('$FAN', 'teenfan@example.com', '{\"age\": \"13-17\", \"kind\": \"parent\"}');
+  insert into season_shares (code, team_id, season_id) values ('STRM01', 'tk', 's1') on conflict do nothing;" >/dev/null
+expect "$(q -c "set role anon; select stream_check('strm01', 'm1')->>'watch';")" "sign-in" "anyone can see a stream exists; watching needs an account"
+expect "$(as $PAR "select stream_check('strm01', 'm1')->>'stream';")" "ok" "an adult parent can go live"
+expect "$(as $GMA "select stream_check('strm01', 'm1')->>'stream';")" "guardian" "anyone else needs the coaches' approval"
+expect "$(as $FAN "select stream_check('strm01', 'm1')->>'stream';")" "adult" "an account opened under 18 can't stream, whatever it says it is"
+expect "$(as $GMA "select stream_guardian_ask('strm01');")" "pending" "a grandparent asks to stream"
+expect "$(asall $PAR "select stream_guardian_decide('tk', '$GMA', true);" | grep -c 'Coaches only')" "1" "only coaches approve"
+as $TM "select stream_guardian_decide('tk', '$GMA', true);" >/dev/null
+expect "$(as $GMA "select stream_check('strm01', 'm1')->>'stream';")" "ok" "once approved, they can go live"
+SID=$(q -c "insert into stream_sessions (team_id, match_id, user_id, input_uid, whep) values ('tk', 'm1', '$PAR', 'cf1', 'https://whep.example/1') returning id;" | head -1)
+expect "$(as $GMA "select stream_check('strm01', 'm1')->>'whep';")" "https://whep.example/1" "a signed-in follower gets the address to watch"
+expect "$(q -c "set role anon; select coalesce(stream_check('strm01', 'm1')->>'whep', 'none');")" "none" "without an account, no address"
+expect "$(as $GMA "select stream_check('strm01', 'm1')->>'stream';")" "taken" "one stream per match at a time"
+as $GMA "select stream_beat('$SID');" >/dev/null; as $GMA "select stream_beat('$SID');" >/dev/null
+expect "$(q -c "select minutes from stream_usage where team_id = 'tk';")" "1" "a viewer's minute counts once a minute, however often they check in"
+q -c "update stream_settings set cap = 1 where team_id = 'tk'; insert into stream_settings (team_id, cap) values ('tk', 1) on conflict (team_id) do update set cap = 1;" >/dev/null
+expect "$(as $GMA "select coalesce(stream_check('strm01', 'm1')->>'whep', 'none') || ' ' || (stream_check('strm01', 'm1')->>'watch');")" "none full" "when the month's minutes are used up, nobody gets the address"
+expect "$(as $PAR "select stream_alive('$SID')->>'why';")" "full" "and the streaming phone is told to stop"
+q -c "update stream_settings set cap = 3000 where team_id = 'tk';" >/dev/null
+expect "$(asall $GMA "select stream_stop('$SID');" | grep -c 'Only the person')" "1" "a viewer can't stop someone's stream"
+as $TM "select stream_stop('$SID');" >/dev/null
+expect "$(as $PAR "select stream_alive('$SID')->>'go';")" "false" "a coach stops it; the phone hears on its next check-in"
+expect "$(as $TM "select stream_admin('tk')->>'used';")" "1" "coaches see this month's minutes"
+as $TM "select stream_set('tk', false);" >/dev/null
+expect "$(as $PAR "select stream_check('strm01', 'm1')->>'stream';")" "off" "coaches can turn streaming off for the team"
 echo "schema OK"

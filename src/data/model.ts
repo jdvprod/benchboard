@@ -173,6 +173,8 @@ export interface Match {
   film?: boolean;
   /** Film sessions built in Film Room for the team (src/film/session.ts). */
   sessions?: import("../film/session").FilmSession[];
+  /** Film Room's AI stats: the court's corners in the video (pixels; near left, near right, far right, far left) and our side in set 1. */
+  autoCourt?: { corners: [number, number][]; us: "near" | "far" };
   /** Rallies found from the referee's whistle, seconds into the video. */
   rallies?: { start: number; end: number; h?: number }[];
   /** No whistles heard: the loudest crowd moments instead, as clips (src/film/rallies.ts loudMoments). */
