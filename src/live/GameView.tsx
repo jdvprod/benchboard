@@ -26,7 +26,7 @@ export function GameView({ g, team, players, fresh, back, logo, code }: { g: Gam
   return <div className="lv-game">
     {back && <a className="lv-back" href={back.href}>‹ {back.label}</a>}
     <GameScore R={R} us={team} them={them} live={m.status === "live"} server={c && c.serve === "us" && srv ? pname(P.get(srv), false) || undefined : undefined} meta={live ? fresh : undefined} logos={{ us: logo, them: m.oppLogo }} />
-    {code && <StreamBox code={code} matchId={m.id} live={m.status === "live"} R={R} us={team} them={them} />}
+    {code && <StreamBox code={code} matchId={m.id} live={m.status === "live"} R={R} us={team} them={them} nameOf={(id) => pname(P.get(id), false) || ""} />}
     <p className="lv-when">{fmtDay(m.date)}{m.site === "away" ? tr(" · Away") : m.site === "home" ? tr(" · Home") : ""}{m.event ? " · " + m.event : ""}</p>
     <nav className="lv-tabs" aria-label={tr("Game sections")}>{TABS.map(([k, l]) => <button key={k} aria-current={tab === k ? "page" : undefined} onClick={() => setTab(k)}>{tr(l)}</button>)}</nav>
     {tab === "cast" && <Gamecast g={g} team={team} P={P} follow={follow} setFollow={setFollow} players={players} logos={{ us: logo, them: m.oppLogo }} openPbp={() => setTab("pbp")} />}

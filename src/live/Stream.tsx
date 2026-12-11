@@ -7,6 +7,7 @@ import { currentUser, fn, rpc } from "../cloud/client";
 import { MiniAuth } from "../cloud/MiniAuth";
 import type { Replay } from "../sports/volleyball/engine";
 import { tr } from "../lib/i18n";
+import { ACTIONS } from "../sports/volleyball/actions";
 
 interface Check { ok: boolean; enabled?: boolean; full?: boolean; live?: boolean; by?: string | null; mine?: boolean; id?: string | null; whep?: string | null; watch?: string; stream?: string; asked?: boolean }
 const STUN = [{ urls: "stun:stun.cloudflare.com:3478" }];
@@ -23,16 +24,21 @@ async function negotiate(pc: RTCPeerConnection, url: string): Promise<string | n
 }
 
 /** The scoreboard over the video: names, this set's score, sets, who serves. */
-function Bug({ R, us, them }: { R: Replay; us: string; them: string }) {
+function Bug({ R, us, them, nameOf }: { R: Replay; us: string; them: string; nameOf?: (id: string) => string }) {
   const c = R.cur;
+  // the last play the bench tracked, on the video: "Kill · Maya"
+  const lp = [...R.log].reverse().find((l) => l.kind === "stat") as any, a = lp && (ACTIONS as any)[lp.t];
+  const last = a ? [tr(a.long || a.short || lp.t), lp.p && nameOf ? nameOf(lp.p) : ""].filter(Boolean).join(" · ") : "";
   return <div className="st-bug" aria-label={tr("Score")}>
     <span className={"st-side" + (c?.serve === "us" ? " srv" : "")}><b>{us}</b><em>{c?.us ?? 0}</em></span>
     <span className={"st-side" + (c?.serve === "them" ? " srv" : "")}><b>{them}</b><em>{c?.them ?? 0}</em></span>
     <small>{tr("Set")} {c?.n ?? R.sets.length} · {R.wonUs}–{R.wonThem}</small>
+    {last && <small className="st-last">{last}</small>}
   </div>;
 }
 
-export function StreamBox({ code, matchId, live, R, us, them }: { code: string; matchId: string; live: boolean; R: Replay; us: string; them: string }) {
+/** watchOnly: the bench's view (a coach statting while a parent streams): just the video while it's live, no going live. */
+export function StreamBox({ code, matchId, live, R, us, them, nameOf, watchOnly, onHide }: { code: string; matchId: string; live: boolean; R: Replay; us: string; them: string; nameOf?: (id: string) => string; watchOnly?: boolean; onHide?: () => void }) {
   const [ck, setCk] = useState<Check | null>(null), [err, setErr] = useState(""), [busy, setBusy] = useState(false), [, bump] = useState(0);
   const [sending, setSending] = useState<{ id: string; pc: RTCPeerConnection | null; cam: MediaStream | null } | null>(null);
   const vid = useRef<HTMLVideoElement>(null), viewPc = useRef<RTCPeerConnection | null>(null), viewing = useRef<string | null>(null);
@@ -87,11 +93,17 @@ export function StreamBox({ code, matchId, live, R, us, them }: { code: string; 
   };
   if (!ck?.ok) return null;
   const showVideo = !!sending || (ck.live && !!ck.whep);
+  if (watchOnly) return showVideo ? <section className="st st-bench" aria-label={tr("Live video")}>
+    <div className="st-stage"><video ref={vid} playsInline autoPlay muted controls />{ck.whep && fake(ck.whep) && <div className="st-fake">{tr("Live video")}</div>}
+      <span className="st-live">● {tr("Live")}{ck.by ? " · " + tr("filmed by {name}", { name: ck.by }) : ""}</span></div>
+    <div className="row"><span className="small muted">Stat from the stream: what you track shows on it for families.</span>{onHide && <button className="btn sm ghost" onClick={onHide}>Hide video</button>}</div>
+    {err && <p className="small lv-err" role="alert">{err}</p>}
+  </section> : null;
   return <section className="st" aria-label={tr("Live video")}>
     {showVideo && <div className="st-stage">
       <video ref={vid} playsInline autoPlay muted={!!sending} controls={!sending} />
       {!sending && ck.whep && fake(ck.whep) && <div className="st-fake">{tr("Live video")}</div>}
-      <Bug R={R} us={us} them={them} />
+      <Bug R={R} us={us} them={them} nameOf={nameOf} />
       <span className="st-live">● {sending ? tr("You're live") : tr("Live")}{!sending && ck.by ? " · " + tr("filmed by {name}", { name: ck.by }) : ""}</span>
     </div>}
     {sending ? <div className="row"><button className="btn" onClick={() => stopSending()}>{tr("Stop streaming")}</button><span className="small muted">{tr("Followers of the team are watching. Nothing is recorded.")}</span></div>

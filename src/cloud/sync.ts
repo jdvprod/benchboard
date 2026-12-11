@@ -269,6 +269,13 @@ export async function ensureLiveShare(teamId: string, matchId: string) {
   return { code: c, url };
 }
 
+/** The gamecast code for a live match, without making one (the bench uses it to watch a parent's livestream). */
+export async function liveCode(teamId: string, matchId: string): Promise<string | null> {
+  try { const c = localStorage.getItem("bs-live-url-" + matchId)?.match(/\/g\/([A-Za-z0-9]+)/)?.[1]; if (c) return c; } catch { /* private mode */ }
+  const r: any[] = await rest(`live_shares?select=code&team_id=eq.${encodeURIComponent(teamId)}&match_id=eq.${encodeURIComponent(matchId)}&limit=1`).catch(() => []);
+  return r?.[0]?.code || null;
+}
+
 /** A read-only season page for players and parents: results, schedule, leaders and every player's line. */
 export async function shareSeason(teamId: string, seasonId: string) {
   const existing: any[] = await rest(`season_shares?select=code&team_id=eq.${encodeURIComponent(teamId)}&season_id=eq.${encodeURIComponent(seasonId)}&limit=1`);

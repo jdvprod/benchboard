@@ -12,6 +12,8 @@ import type { FilmTiming } from "../../film/clips";
 import type { LogEntry } from "../../sports/volleyball/engine";
 import { linesOf, setTempo } from "../../film/lines";
 import { CourtSvg } from "../../ui/court";
+import { ReelMaker } from "../../film/ReelMaker";
+import type { Clip } from "../../film/clips";
 
 type Sk = NonNullable<Match["touches"]>[number]["s"];
 export const SKILLS: [Sk, string, string][] = [["attack", "Attacks", "attack"], ["dig", "Digs", "dig"], ["serve", "Serves", "serve"], ["receive", "Passes", "pass"], ["set", "Sets", "set"], ["block", "Blocks", "block"]];
@@ -41,7 +43,7 @@ export function SkillClips({ m, T, log, onAdded, onRead }: { m: Match; T?: FilmT
   // names: the ones picked in AI stats, plus any the tapped stats of the same rally give (see align.ts)
   const touches = useMemo(() => (m.touches && T?.rally?.size && log ? namesFromStats(m.touches, T.rally, log) : m.touches || []), [m.touches, T, log]);
   const fromStats = touches.filter((t, i) => t.p && !m.touches?.[i]?.p).length;
-  const [skills, setSkills] = useState<Sk[]>(["attack"]), [side, setSide] = useState<"us" | "them" | "both">("us"), [who, setWho] = useState(""), [whole, setWhole] = useState(false), [scored, setScored] = useState(false), [set, setSet] = useState(0);
+  const [skills, setSkills] = useState<Sk[]>(["attack"]), [side, setSide] = useState<"us" | "them" | "both">("us"), [who, setWho] = useState(""), [whole, setWhole] = useState(false), [scored, setScored] = useState(false), [set, setSet] = useState(0), [reel, setReel] = useState(false);
   const rallies = m.rallies?.length ? m.rallies : undefined;
   const named = useMemo(() => [...new Set(touches.map((t) => t.p).filter((x): x is string => !!x))], [touches]);
   if (!touches.length) return <section className="card sk"><h3>Clips by skill</h3>
@@ -63,9 +65,18 @@ export function SkillClips({ m, T, log, onAdded, onRead }: { m: Match; T?: FilmT
     {!named.length && <p className="small muted">To make one player's clips, name who made the plays in AI stats (pick a name next to a play). A match tracked live names them for you once the whistle finds its rallies.</p>}
     {anyWon && <label className="row small" style={{ gap: 6 }}><input type="checkbox" checked={scored} onChange={(e) => setScored(e.target.checked)} /> Only plays that won the point (kills, aces, stuff blocks)</label>}
     {rallies && <label className="row small" style={{ gap: 6 }}><input type="checkbox" checked={whole} onChange={(e) => setWhole(e.target.checked)} /> Whole rally, whistle to whistle</label>}
-    <div className="row"><button className="btn primary" disabled={!items.length} onClick={() => { const s = addToSession(m, "new", items, title); toast(`Made “${s.title}” with ${items.length} clips`); onAdded(s.id); }}>Make {items.length} clip{items.length === 1 ? "" : "s"}</button></div>
+    <div className="row"><button className="btn primary" disabled={!items.length} onClick={() => { const s = addToSession(m, "new", items, title); toast(`Made “${s.title}” with ${items.length} clips`); onAdded(s.id); }}>Make {items.length} clip{items.length === 1 ? "" : "s"}</button>
+      {who && m.video && <button className="btn" disabled={!items.length} aria-expanded={reel} onClick={() => setReel((x) => !x)}>Make {playerName(who)}'s highlight video</button>}</div>
+    {!who && m.video && <p className="small muted" style={{ margin: 0 }}>Pick a player to turn her clips into a highlight video (title card, captions, her numbers) for college coaches.</p>}
+    {reel && who && m.video && <ReelMaker id={who} pool={reelPool(m, items, who)} onClose={() => setReel(false)} />}
     <FilmLines touches={touches} side={side} who={who} set={set} />
   </section>;
+}
+
+/** Clips by skill as highlight-video clips: the label says what it was (Kill, Ace, Dig…), the code ranks it. */
+const CODE: [RegExp, string][] = [[/^Kill/, "K"], [/^Ace/, "SA"], [/^Stuff/, "BS"], [/^Dig/, "D"], [/^Attack/, "TA"], [/^Serve/, "SI"], [/^Pass/, "P3"], [/^Set/, "AST"], [/^Block/, "BT"]];
+export function reelPool(m: Match, items: FilmItem[], who: string): Clip[] {
+  return items.map((it) => ({ id: `${m.id}:${it.id}`, matchId: m.id, url: m.video!, start: it.start, end: it.end, label: it.label.split(" · ")[0], t: CODE.find(([r]) => r.test(it.label))?.[1] || "TA", p: who, date: m.date, opp: m.opp }));
 }
 
 /** Where the swings and serves went, drawn on the court, and how quick the sets are: from the film alone. */

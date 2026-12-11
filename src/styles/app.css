@@ -1731,3 +1731,6 @@ body.nav-mini .nav-gh-btn{justify-content:center;padding:6px 0}
 .sk-lines { display: grid; gap: 8px; border-top: 1px solid var(--line); padding-top: 10px; margin-top: 4px; }
 .sk-court { max-width: 320px; justify-self: center; width: 100%; }
 .sk-tempo caption { text-align: left; caption-side: top; padding-bottom: 4px; }
+.st-bench .st-stage { max-height: 34vh; }
+.st-bench video { max-height: 34vh; object-fit: contain; background: #000; }
+.st-last { display: block; font-weight: 600; }

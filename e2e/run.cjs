@@ -1878,6 +1878,9 @@ const scenarios = {
     await sk.locator(".sk-lines").getByRole("button", { name: "Attacks", exact: true }).click();
     await sk.getByRole("button", { name: "Ours", exact: true }).click();
     await sk.getByLabel("Player").selectOption({ label: "#7 Maya" });
+    await sk.getByRole("button", { name: /^Make .*Maya.*highlight video$/ }).click(); await p.waitForTimeout(400);
+    ok("clips by skill: one player's clips become her highlight video", (await sk.locator(".reel").count()) === 1 && /Kill/.test(await sk.locator(".reel").innerText()), (await sk.locator(".reel").innerText().catch(() => "")).slice(0, 200));
+    await sk.getByRole("button", { name: /^Make .*Maya.*highlight video$/ }).click();
     await sk.getByRole("button", { name: "Make 1 clip" }).click(); await p.waitForTimeout(500);
     ok("clips by skill: one player's attacks become a film session", (await p.getByRole("tab", { name: "Film sessions" }).getAttribute("aria-selected")) === "true" && /Maya/.test(await p.locator(".fr-side").innerText()), (await p.locator(".fr-side").innerText()).slice(0, 200));
     await p.getByRole("tab", { name: "AI film" }).click(); await p.waitForTimeout(300);
@@ -1968,6 +1971,12 @@ const scenarios = {
     await V.locator(".st .ma-check input").first().check(); await V.locator(".st").getByRole("button", { name: "Create free account" }).last().click(); await V.waitForTimeout(1500);
     const vt = await V.locator(".st").innerText();
     ok("livestream: a signed-in follower watches, with who's filming and the score on top", (await V.locator(".st-stage").count()) === 1 && /filmed by Dana Lopez/.test(vt) && /Stream High/.test(await V.locator(".st-bug").innerText()), vt.slice(0, 200));
+    // the bench: the coach statting the match watches the stream right in the tracker, and the last play shows on it
+    await go(A, "track"); await A.waitForTimeout(1500);
+    await A.locator(".st-bench").waitFor({ timeout: 25000 }).catch(() => {});
+    ok("livestream: the coach statting on the bench watches the parent's stream in the tracker", (await A.locator(".st-bench .st-stage").count()) === 1 && /filmed by Dana Lopez/.test(await A.locator(".st-bench").innerText()));
+    await A.locator(".st-bench").getByRole("button", { name: "Hide video" }).click();
+    ok("livestream: and can hide it to stat", (await A.locator(".st-bench").count()) === 0 && (await A.getByRole("button", { name: "Show the livestream" }).count()) === 1);
     // the coach sees it and stops it
     await go(A, "team"); await A.waitForTimeout(800);
     const card = A.locator(".card", { hasText: "Livestreams on FloorCall Live" });
