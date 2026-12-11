@@ -26,7 +26,7 @@ export function readRally(frames: FrameSeen[], h: Hmg, opt: { start?: number; en
   const touches: Touch[] = cuts.map((c) => {
     const tr = toucher(tracks, c.t, c.x, c.y, c.r, c.t - lastT < 0.6 ? lastTr : null), side = tr ? standing(tr, c.t, h) : null;
     if (tr) { lastTr = tr.id; lastT = c.t; }
-    return { t: c.t, x: c.x, y: c.y, track: tr?.id ?? null, half: side?.half ?? null, netDist: side?.netDist ?? null };
+    return { t: c.t, x: c.x, y: c.y, track: tr?.id ?? null, half: side?.half ?? null, netDist: side?.netDist ?? null, ...(side ? { at: side.at } : {}) };
   });
   // a cut with no player within reach is the picture bending a long flight (perspective), not a touch
   // a touch: the ball's velocity jumps (in the toucher's own body heights a second, so the far court counts as much as

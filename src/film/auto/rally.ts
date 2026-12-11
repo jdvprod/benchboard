@@ -14,7 +14,8 @@ import type { ActionCode } from "../../sports/volleyball/actions";
 
 export type Half = "near" | "far";
 export type Skill = "serve" | "receive" | "set" | "attack" | "block" | "dig" | "over";
-export interface Touch { t: number; x: number; y: number; track: number | null; half: Half | null; netDist: number | null; skill?: Skill }
+/** at: where the toucher stood, in court metres (x 0–9 left to right from the camera, y 0 near baseline → 18 far). */
+export interface Touch { t: number; x: number; y: number; track: number | null; half: Half | null; netDist: number | null; skill?: Skill; at?: [number, number] }
 export interface RallyRead { start: number; end: number; touches: Touch[]; server: Half | null; winner: Half | null; winnerFrom: "next-serve" | "last-touch" | null }
 
 /** The body height in pixels (players' median box height): the yardstick for speeds in this video. */
@@ -101,9 +102,9 @@ export function toucher(tracks: Track[], t: number, x: number, y: number, r?: nu
 }
 
 /** Which half a player stands in and how far from the net, through the court's homography (court y 0 → 18 m, net at 9). */
-export function halfOf(h: Hmg, box: [number, number, number, number]): { half: Half; netDist: number } {
-  const [fx, fy] = feet(box), [, cy] = project(h, fx, fy);
-  return { half: cy < 9 ? "near" : "far", netDist: Math.abs(cy - 9) };
+export function halfOf(h: Hmg, box: [number, number, number, number]): { half: Half; netDist: number; at: [number, number] } {
+  const [fx, fy] = feet(box), [cx, cy] = project(h, fx, fy);
+  return { half: cy < 9 ? "near" : "far", netDist: Math.abs(cy - 9), at: [Math.round(cx * 10) / 10, Math.round(cy * 10) / 10] };
 }
 
 /** Name every touch in a rally from its order and side. Mutates and returns the touches. */

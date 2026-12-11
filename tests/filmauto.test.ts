@@ -124,3 +124,17 @@ test("the touch that won the point: the winner's last attack, serve or block; no
   assert.equal(scoringTouch({ winner: "near", touches: [T("near", "serve"), T("far", "receive"), T("far", "set"), T("far", "attack"), T("near", "dig")] }), -1); // our dig was our last touch: the point came from their error
   assert.equal(scoringTouch({ winner: null, touches: [T("near", "serve")] }), -1);
 });
+
+test("film plays carry where the ball went, on the app's court, so the court charts fill in from film", async () => {
+  const { landing, toAppCourt } = await import("../src/film/auto/toEvents");
+  // camera behind our baseline: our right-back corner (zone 1) is near-right; theirs is far-left
+  assert.deepEqual(toAppCourt([8, 1], "near"), [8, 17]);
+  assert.deepEqual(toAppCourt([1, 17], "near"), [1, 17 - 16]);
+  assert.deepEqual(toAppCourt([1, 17], "far"), [8, 17]); // we're on the far side this set: our zone 1 is the camera's left
+  const T = (half: "near" | "far", skill: any, at: [number, number]) => ({ t: 0, x: 0, y: 0, track: 1, half, netDist: 1, skill, at });
+  const r = { touches: [T("near", "serve", [7, -0.5]), T("far", "receive", [2, 15]), T("far", "set", [4, 10]), T("far", "attack", [7, 10]), T("near", "block", [2, 8.5]), T("near", "dig", [6, 3])] };
+  assert.deepEqual(landing(r, { code: "SI", touch: 0 }, "near"), [2, 3], "our serve went to their passer");
+  assert.deepEqual(landing(r, { code: "D", touch: 5 }, "near"), [6, 15], "our dig: where our digger stood");
+  assert.equal(landing({ touches: [T("near", "serve", [7, -0.5])] }, { code: "SA", touch: 0 }, "near"), null, "an ace nobody touched");
+  assert.deepEqual(landing(r, { code: "OK", touch: 3 }, "near"), [6, 15], "their swing: past our block, to our digger");
+});

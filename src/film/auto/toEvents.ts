@@ -5,6 +5,25 @@ import type { MatchEvent } from "../../sports/volleyball/engine";
 import { Half, playsOf, RallyRead, DraftPlay } from "./rally";
 
 export const SET_BREAK = 150;
+
+/** Film court metres → the app's court (x 0–9, y 0–18, their side y < 9, ours y ≥ 9, each team's right on its right). */
+export function toAppCourt(at: [number, number], us: Half): [number, number] {
+  const [x, y] = us === "near" ? [at[0], 18 - at[1]] : [9 - at[0], at[1]];
+  const c = (v: number, lo: number, hi: number) => Math.round(Math.max(lo, Math.min(hi, v)) * 10) / 10;
+  return [c(x, -1.5, 10.5), c(y, -1.5, 19.5)];
+}
+const WHERE_IT_WENT = new Set(["K", "KT", "TA", "SA", "SI", "OK", "OA"]), WHERE_WE_PLAYED_IT = new Set(["P3", "P2", "P1", "P0", "D"]);
+/** Where a play's ball went, for the same court charts a coach's taps feed: a serve or attack, where the other side
+ * next played it (not the block: that's at the net); a pass or dig, where our player stood. Null when not seen
+ * (an ace nobody touched, a kill nobody reached). */
+export function landing(r: Pick<RallyRead, "touches">, p: Pick<DraftPlay, "code" | "touch">, us: Half): [number, number] | null {
+  if (p.touch == null) return null;
+  const T = r.touches, me = T[p.touch]; if (!me) return null;
+  let at: [number, number] | undefined;
+  if (WHERE_WE_PLAYED_IT.has(p.code)) at = me.at;
+  else if (WHERE_IT_WENT.has(p.code)) { for (let j = p.touch + 1; j < T.length; j++) if (T[j].half && T[j].half !== me.half && T[j].skill !== "block") { at = T[j].at; break; } }
+  return at ? toAppCourt(at, us) : null;
+}
 const flip = (h: Half): Half => (h === "near" ? "far" : "near");
 
 /** Which set each rally is in, and which half we're on then (we start set 1 on `us1`). */
@@ -35,8 +54,8 @@ export function toEvents(rallies: RallyRead[], us1: Half, who: (ri: number, pi: 
       out.push({ id: mk.id(), ts: mk.base + Math.round(rallies[ri].start * 1000) - 1, t: "NS", serve: srv ? (srv === d.us ? "us" : "them") : "us" } as MatchEvent);
     }
     d.plays.forEach((p, pi) => {
-      const pl = who(ri, pi);
-      out.push({ id: mk.id(), ts: mk.base + Math.round(p.vt * 1000), t: p.code, vt: Math.round(p.vt * 100) / 100, ...(pl ? { p: pl } : {}) } as MatchEvent);
+      const pl = who(ri, pi), at = landing(rallies[ri], p, d.us);
+      out.push({ id: mk.id(), ts: mk.base + Math.round(p.vt * 1000), t: p.code, vt: Math.round(p.vt * 100) / 100, ...(pl ? { p: pl } : {}), ...(at ? { x: at[0], y: at[1] } : {}) } as MatchEvent);
     });
   });
   return out;

@@ -1882,6 +1882,8 @@ const scenarios = {
     await p.getByRole("button", { name: "Players", exact: true }).click().catch(() => p.getByRole("tab", { name: "Players" }).click()); await p.waitForTimeout(300);
     const maya = await p.locator("tr", { hasText: "Maya" }).first().innerText().catch(() => "");
     ok("ai stats: and Maya's kill is on her line", /\b1\b/.test(maya), maya);
+    await go(p, "court"); await p.getByRole("button", { name: "Tendencies", exact: true }).click(); await p.waitForTimeout(500);
+    ok("ai stats: the film's plays put dots on the tendency court (where serves and swings went)", (await p.locator(".page svg circle > title").count()) > 0, String(await p.locator(".page svg circle > title").count()));
     // film with no whistle: read the whole thing; the ball finds the rallies, and they become the film's rallies
     await go(p, "film"); await p.locator(".fr-list button", { hasText: "vs Central" }).first().click(); await p.waitForTimeout(600);
     await p.locator(".fr-stage video").evaluate((v) => v.readyState >= 2 ? 0 : new Promise((r) => v.addEventListener("loadeddata", r, { once: true })));
