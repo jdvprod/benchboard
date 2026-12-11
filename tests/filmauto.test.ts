@@ -115,3 +115,12 @@ test("jersey numbers: our players' biggest looks, a majority vote per player, an
   const L = layout(PER_SHEET * 5);
   assert.equal(L[PER_SHEET].sheet, 1); assert.equal(L[PER_SHEET * 4].label, 1); assert.equal(L[PER_SHEET * 4 - 1].label, PER_SHEET * 4);
 });
+
+test("the touch that won the point: the winner's last attack, serve or block; none when the loser erred", async () => {
+  const { scoringTouch } = await import("../src/film/auto/toEvents");
+  const T = (half: "near" | "far", skill: any) => ({ t: 0, x: 0, y: 0, track: null, netDist: null, half, skill });
+  assert.equal(scoringTouch({ winner: "near", touches: [T("near", "serve"), T("far", "receive"), T("far", "set"), T("far", "attack"), T("near", "dig"), T("near", "set"), T("near", "attack"), T("far", "dig")] }), 6); // a kill through their dig
+  assert.equal(scoringTouch({ winner: "far", touches: [T("far", "serve"), T("near", "receive")] }), 0); // an ace
+  assert.equal(scoringTouch({ winner: "near", touches: [T("near", "serve"), T("far", "receive"), T("far", "set"), T("far", "attack"), T("near", "dig")] }), -1); // our dig was our last touch: the point came from their error
+  assert.equal(scoringTouch({ winner: null, touches: [T("near", "serve")] }), -1);
+});

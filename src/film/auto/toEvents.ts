@@ -41,3 +41,14 @@ export function toEvents(rallies: RallyRead[], us1: Half, who: (ri: number, pi: 
   });
   return out;
 }
+
+/** The touch that won the rally, if the read knows who won: the winning side's last attack, serve, block or
+ * overpass (a kill, an ace, a stuff block). -1 when the point came from the other side's error or isn't known. */
+export function scoringTouch(r: Pick<RallyRead, "touches" | "winner">): number {
+  if (!r.winner) return -1;
+  for (let i = r.touches.length - 1; i >= 0; i--) {
+    const t = r.touches[i]; if (t.half !== r.winner) continue;
+    return t.skill === "attack" || t.skill === "serve" || t.skill === "block" || t.skill === "over" ? i : -1;
+  }
+  return -1;
+}

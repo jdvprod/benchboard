@@ -1867,6 +1867,9 @@ const scenarios = {
     ok("clips by skill: counts each skill from the film", /Attacks 1/.test((await sk.innerText()).replace(/\s+/g, " ")) && /Digs 1/.test((await sk.innerText()).replace(/\s+/g, " ")), (await sk.innerText()).slice(0, 200));
     await sk.getByRole("button", { name: "Both" }).click();
     ok("clips by skill: both teams' attacks", /Attacks 2/.test((await sk.innerText()).replace(/\s+/g, " ")));
+    await sk.getByLabel(/Only plays that won the point/).check();
+    { const t = (await sk.innerText()).replace(/\s+/g, " "); ok("clips by skill: just the plays that won the point: the kill and the ace", /Attacks 1/.test(t) && /Serves 1/.test(t) && /Digs 0/.test(t), t.slice(0, 200)); }
+    await sk.getByLabel(/Only plays that won the point/).uncheck();
     await sk.getByLabel("Player").selectOption({ label: "#7 Maya" });
     await sk.getByRole("button", { name: "Make 1 clip" }).click(); await p.waitForTimeout(500);
     ok("clips by skill: one player's attacks become a film session", (await p.getByRole("tab", { name: "Film sessions" }).getAttribute("aria-selected")) === "true" && /Maya/.test(await p.locator(".fr-side").innerText()), (await p.locator(".fr-side").innerText()).slice(0, 200));
