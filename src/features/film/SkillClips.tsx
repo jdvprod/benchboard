@@ -83,8 +83,8 @@ function FilmLines({ touches, side, who, set }: { touches: NonNullable<Match["to
         arrows={lines.map((l) => ({ x1: l.from[0], y1: l.from[1], x2: l.to[0], y2: l.to[1], color: l.h === "us" ? "var(--us)" : "var(--them)", dashed: !l.won, title: `${l.p ? playerName(l.p) + ": " : ""}${l.won ? (kind === "attack" ? "kill" : "ace") : "kept in play"}${l.n ? `, set ${l.n}` : ""}` }))} />
       <p className="small muted" style={{ margin: 0 }}>{lines.length} {kind === "attack" ? "swings" : "serves"} from where they were played to where the other side played them{won ? `; solid lines won the point (${won})` : ""}. Points with no one reaching the ball have no line.</p>
     </> : <p className="small muted">No {kind === "attack" ? "swings" : "serves"} with both ends seen for this pick.</p>}
-    {kind === "attack" && tempo.length > 0 && <div className="tbl"><table className="sk-tempo"><caption className="small muted">Set to swing, from the film (lower is a quicker set)</caption>
-      <thead><tr><th>Hitter</th><th>Swings</th><th>Kills</th><th>Set to swing</th></tr></thead>
-      <tbody>{tempo.map((x) => <tr key={x.p || "-"}><td>{x.p ? playerName(x.p) : "Not named"}</td><td>{x.swings}</td><td>{x.kills}</td><td>{x.avg.toFixed(2)} s</td></tr>)}</tbody></table></div>}
+    {kind === "attack" && tempo.length > 0 && <div className="tbl"><table className="sk-tempo"><caption className="small muted">Hitting from the film: first ball is off the serve receive, transition off a dig or free ball. Set to swing: lower is a quicker set.</caption>
+      <thead><tr><th>Hitter</th><th>Swings</th><th>Kills</th><th>First ball</th><th>Transition</th><th>Set to swing</th></tr></thead>
+      <tbody>{tempo.map((x) => <tr key={x.p || "-"}><td className="l">{x.p ? playerName(x.p) : "Not named"}</td><td>{x.swings}</td><td>{x.kills}</td><td>{x.fbk}/{x.fb}</td><td>{x.trk}/{x.tr}</td><td>{x.avg == null ? "–" : x.avg.toFixed(2) + " s"}</td></tr>)}</tbody></table></div>}
   </div>;
 }

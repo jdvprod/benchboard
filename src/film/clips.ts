@@ -102,3 +102,13 @@ export function highlightPick(clips: Clip[], max = 12): Clip[] {
 }
 
 export const clock = (sec: number) => { let s = Math.max(0, Math.round(sec)); const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60); s %= 60; return (h ? h + ":" + String(m).padStart(2, "0") : m) + ":" + String(s).padStart(2, "0"); };
+
+/** Her plays the film reader saw and named (by jersey number or from tracked stats) that aren't already a tracked
+ * play: the kills, aces and stuff blocks, and her digs. */
+export function filmTouchClips(m: { id: string; video?: string; date: string; opp: string; touches?: { t: number; s: string; h: string | null; p?: string; w?: true; n?: number }[] }, id: string, have: Clip[]): Clip[] {
+  if (!m.video) return [];
+  const pick: Record<string, [string, string, number, number]> = { attack: ["K", "Kill", 4, 2], over: ["K", "Kill", 4, 2], serve: ["SA", "Ace", 2, 3], block: ["BS", "Stuff block", 4, 2], dig: ["D", "Dig", 4, 2] };
+  return (m.touches || []).filter((x) => x.p === id && x.h === "us" && pick[x.s] && (x.w || x.s === "dig"))
+    .filter((x) => !have.some((c) => c.matchId === m.id && x.t >= c.start - 1 && x.t <= c.end + 1))
+    .map((x) => { const [code, name, a, b] = pick[x.s]; return { id: `${m.id}:ft${Math.round(x.t * 100)}`, matchId: m.id, url: m.video!, start: Math.max(0, Math.round((x.t - a) * 10) / 10), end: Math.round((x.t + b) * 10) / 10, label: name, t: code, p: id, date: m.date, opp: m.opp, set: x.n }; });
+}

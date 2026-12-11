@@ -7,7 +7,7 @@ import { ACTIONS } from "../sports/volleyball/actions";
 import { aggregate } from "../sports/volleyball/engine";
 import { fmtAvg, fmtHit, fmtNum, hitting, passAvg, playerMetrics } from "../sports/volleyball/metrics";
 import { Seg, download } from "../ui/kit";
-import { Clip, clipsFrom, filmTiming, highlightPick, LOCAL, playName, videoKind } from "./clips";
+import { Clip, clipsFrom, filmTiming, filmTouchClips, highlightPick, LOCAL, playName, videoKind } from "./clips";
 import { localVideo } from "./localVideos";
 import { canMakeReel, reelLength, renderReel } from "./reel";
 
@@ -17,6 +17,7 @@ export function reelClips(id: string): { clips: Clip[]; elsewhere: number } {
   for (const m of matchesOf().filter((x) => x.kind === "match" && x.video && (!t.activeSeasonId || x.seasonId === t.activeSeasonId)).reverse()) {
     const R = replayOf(m); if (!R) continue;
     const cs = clipsFrom(m, filmTiming(m, R, eventsOf(m.id)), R.log, (l) => l.kind === "stat" && l.p === id, (l) => playName((l as any).t, (ACTIONS as any)[(l as any).t]?.long));
+    cs.push(...filmTouchClips(m, id, cs));
     const k = videoKind(m.video!); if (k === "file" || k === "local") out.push(...cs); else elsewhere += cs.length;
   }
   return { clips: out, elsewhere };

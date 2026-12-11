@@ -30,16 +30,21 @@ export function linesOf(touches: NamedTouch[], kind: "attack" | "serve", o: { si
   return out;
 }
 
-/** Set tempo: seconds from the set to the swing, for each hitter (and "" for unnamed), on one side. Faster is lower. */
-export function setTempo(touches: NamedTouch[], side: "us" | "them" = "us"): { p: string; swings: number; avg: number; kills: number }[] {
-  const T = touches.slice().sort((a, b) => a.t - b.t), by = new Map<string, { n: number; sum: number; kills: number }>();
+/** Each hitter's swings from film (and "" for unnamed), on one side: kills, first-ball swings (off the serve receive,
+ * the side-out) and transition swings (off a dig or free ball), and set tempo: seconds from the set to the swing,
+ * where a set was seen (lower is a quicker set). */
+export function setTempo(touches: NamedTouch[], side: "us" | "them" = "us"): { p: string; swings: number; avg: number | null; kills: number; fb: number; fbk: number; tr: number; trk: number }[] {
+  const T = touches.slice().sort((a, b) => a.t - b.t), by = new Map<string, { n: number; timed: number; sum: number; kills: number; fb: number; fbk: number; tr: number; trk: number }>();
   T.forEach((a, i) => {
-    if (a.s !== "attack" || a.h !== side || i === 0) return;
+    if (a.s !== "attack" || a.h !== side) return;
+    const k = a.p || "", x = by.get(k) || { n: 0, timed: 0, sum: 0, kills: 0, fb: 0, fbk: 0, tr: 0, trk: 0 };
+    x.n++; if (a.w) x.kills++;
+    // this possession's first touch: a pass makes it first ball; a dig or anything else, transition
+    let j = i; while (j > 0 && T[j - 1].r === a.r && T[j - 1].h === side && a.t - T[j - 1].t < 4) j--;
+    if (j < i && T[j].s === "receive") { x.fb++; if (a.w) x.fbk++; } else { x.tr++; if (a.w) x.trk++; }
     const s = T[i - 1];
-    if (s.r !== a.r || s.s !== "set" || s.h !== side) return;
-    const dt = a.t - s.t; if (dt <= 0.2 || dt > 3) return; // not a set-and-swing we can trust
-    const k = a.p || "", x = by.get(k) || { n: 0, sum: 0, kills: 0 };
-    x.n++; x.sum += dt; if (a.w) x.kills++; by.set(k, x);
+    if (s && s.r === a.r && s.s === "set" && s.h === side) { const dt = a.t - s.t; if (dt > 0.2 && dt <= 3) { x.timed++; x.sum += dt; } } // a set-and-swing we can trust
+    by.set(k, x);
   });
-  return [...by].map(([p, x]) => ({ p, swings: x.n, avg: Math.round((x.sum / x.n) * 100) / 100, kills: x.kills })).sort((a, b) => b.swings - a.swings);
+  return [...by].map(([p, x]) => ({ p, swings: x.n, avg: x.timed ? Math.round((x.sum / x.timed) * 100) / 100 : null, kills: x.kills, fb: x.fb, fbk: x.fbk, tr: x.tr, trk: x.trk })).sort((a, b) => b.swings - a.swings);
 }

@@ -149,6 +149,6 @@ test("attack and serve lines go from where the ball was played to where the othe
   assert.deepEqual(linesOf(touches, "serve", { side: "them" }).map((l) => l.to), [[2, 15]]);
   assert.equal(linesOf(touches, "serve", { side: "us" }).length, 0, "our serve in set 2: nobody played it");
   assert.equal(linesOf(touches, "attack", { who: "zoe" }).length, 0);
-  assert.deepEqual(setTempo(touches, "us"), [{ p: "maya", swings: 1, avg: 0.8, kills: 0 }]);
-  assert.deepEqual(setTempo(touches, "them"), [{ p: "", swings: 1, avg: 0.9, kills: 1 }]);
+  assert.deepEqual(setTempo(touches, "us"), [{ p: "maya", swings: 1, avg: 0.8, kills: 0, fb: 1, fbk: 0, tr: 0, trk: 0 }], "off our pass: first ball");
+  assert.deepEqual(setTempo(touches, "them"), [{ p: "", swings: 1, avg: 0.9, kills: 1, fb: 0, fbk: 0, tr: 1, trk: 1 }], "off their dig: a transition kill");
 });

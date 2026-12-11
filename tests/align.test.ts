@@ -78,3 +78,14 @@ test("the film reader's touches take names from the tapped plays of their rally,
   const named = namesFromStats(touches, R, log);
   assert.deepEqual(named.map((t) => t.p), ["maya", "ava", undefined, "zoe", "coachpick", undefined, undefined]);
 });
+
+test("a highlight reel takes the film reader's named kills, aces, stuff blocks and digs, unless a tracked play covers them", async () => {
+  const { filmTouchClips } = await import("../src/film/clips");
+  const m = { id: "m1", video: "local:m1", date: "2026-12-01", opp: "Central", touches: [
+    { t: 10, s: "attack", h: "us", p: "maya", w: true as const, n: 1 }, { t: 30, s: "attack", h: "us", p: "maya" }, { t: 50, s: "dig", h: "us", p: "maya" },
+    { t: 70, s: "serve", h: "us", p: "maya", w: true as const }, { t: 90, s: "attack", h: "us", p: "ava", w: true as const }, { t: 110, s: "attack", h: "us", p: "maya", w: true as const } ] };
+  const have = [{ id: "m1:e1", matchId: "m1", url: "local:m1", start: 102, end: 112, label: "Kill", t: "K", date: "", opp: "" }];
+  const cs = filmTouchClips(m, "maya", have as any);
+  assert.deepEqual(cs.map((c) => [c.t, c.start, c.end]), [["K", 6, 12], ["D", 46, 52], ["SA", 68, 73]]);
+  assert.equal(cs[0].set, 1);
+});
