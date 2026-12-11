@@ -5,8 +5,9 @@ export const FEES = false;
 
 /** Paid plans (see the "FloorCall pricing and payments plan" doc). Off: every team has every feature, nobody pays.
  * On: anyone can make an account and gets a free trial, then the team needs a plan. Players and families on a team
- * with a plan are included. Payments go through Stripe Checkout and a Supabase `billing` function (not built yet;
- * it needs the Stripe keys in Supabase secrets) that sets the team's plan and paid-through date. */
+ * with a plan are included. Payments go through Stripe Checkout: the `billing` function opens checkout and Stripe's
+ * billing page, and the `billing-webhook` function sets plans in the database from what Stripe says (schema 45,
+ * src/app/billing.ts, Settings → Plan). Built and tested; turning it on also needs the Stripe secrets (LAUNCH.md). */
 export const BILLING = false;
 export type Plan = "team" | "club" | "player" | "trainer";
 /** FloorCall Live is the only free product. Beach and Recruit's athlete tools need an account (SiteGate) and,
@@ -17,6 +18,10 @@ export const PLANS: Record<Plan, { name: string; price: string; per: string }> =
   player: { name: "Player", price: "$4.99", per: "a month, or $39 a year: Beach and the recruiting tools" },
   trainer: { name: "Trainer", price: "$9.99", per: "a month, or $89 a year: FloorCall Lessons, with the trainer's athletes and parents included (included with a Team or Club plan)" },
 };
+/** Prices in dollars by plan and billing period (Club is per team, yearly only). Keep in step with PLANS above, the
+ * pricing page, and the Stripe prices named in the billing function's STRIPE_PRICES secret. */
+export const PRICES: Record<Plan, Partial<Record<"month" | "year", number>>> = { team: { year: 149, month: 19 }, club: { year: 99 }, player: { month: 4.99, year: 39 }, trainer: { month: 9.99, year: 89 } };
+export const CLUB_MIN = 4;
 export const TRIAL_HOURS = 24, TRIAL_MAX_DAYS = 14;
 /** A Team or Club plan covers this many players on a roster (proposal; see the pricing doc). Past it, the coach asks
  * us for a bigger roster. Only shown once BILLING is on. */

@@ -1892,6 +1892,41 @@ const scenarios = {
     ok("ai stats: no errors", !p.errors.length, p.errors.slice(0, 2).join("; "));
     await p.context().close();
   },
+  async billing(browser) {
+    // billing off (now): the Plan card says everything is free and until when
+    {
+      const p = await newPage(browser, { cloud: false });
+      await go(p, "track"); await p.getByRole("button", { name: "Use without an account" }).click(); await p.getByLabel("Team name").fill("Free For Now"); await p.getByRole("button", { name: "Create team" }).click(); await p.waitForTimeout(400);
+      await go(p, "settings"); await p.waitForTimeout(300);
+      const card = p.locator(".card", { has: p.getByRole("heading", { name: "Plan", exact: true }) });
+      ok("billing off: Settings says every feature is free through December 31, 2026", /free for every team through December 31, 2026/.test(await card.innerText()) && (await card.getByRole("button").count()) === 0);
+      await p.context().close();
+    }
+    // billing on (2027): a coach buys the Team plan through (pretend) Stripe, comes back, and the plan is on
+    const A = await newPage(browser);
+    await A.context().addInitScript(() => { globalThis.__FC_TEST_BILLING = "on"; });
+    await go(A, "track"); { const ca = A.getByRole("button", { name: "Create an account" }); if (await ca.count()) await ca.click(); }
+    await A.getByLabel("Email").fill("paycoach@e2e.test"); await A.locator("#auth-pw").fill("secret123"); await A.locator("#auth-name").fill("Pay Coach"); await A.locator(".auth-agree input").first().check(); await A.getByRole("button", { name: "Create account" }).click(); await A.waitForTimeout(900);
+    await A.getByLabel("Team name").fill("Paid Panthers"); await A.getByRole("button", { name: "Create team" }).click(); await A.waitForTimeout(1500);
+    await go(A, "settings"); await A.waitForTimeout(600);
+    const card = A.locator(".card", { has: A.getByRole("heading", { name: "Plan", exact: true }) });
+    ok("billing: a new team is on its free trial", /Free trial/.test(await card.innerText()), (await card.innerText()).slice(0, 200));
+    ok("billing: the Team plan is $149 a year", (await card.getByRole("button", { name: "Team plan: $149 a year" }).count()) === 1);
+    await card.getByRole("button", { name: "Monthly" }).click();
+    ok("billing: or $19 a month", (await card.getByRole("button", { name: "Team plan: $19 a month" }).count()) === 1);
+    await card.getByRole("button", { name: "Yearly" }).click();
+    await Promise.all([A.waitForURL(/billing=done|#\/settings/, { timeout: 15000 }), card.getByRole("button", { name: "Team plan: $149 a year" }).click()]);
+    await A.waitForTimeout(2500);
+    const last = await (await fetch(`http://localhost:${MOCK_PORT}/__mock/billing`, { headers: { apikey: "anon" } })).json();
+    ok("billing: checkout is for this team's Team plan, yearly", last && last.plan === "team" && last.period === "year" && last.teams.length === 1 && /#\/settings$/.test(last.back), JSON.stringify(last));
+    const txt = await A.locator(".card", { has: A.getByRole("heading", { name: "Plan", exact: true }) }).innerText();
+    ok("billing: back from checkout, the team's plan is on", /Team plan, paid through/.test(txt) && /renews/.test(txt), txt.slice(0, 300));
+    ok("billing: the note from Stripe is taken off the address", !/billing=/.test(A.url()), A.url());
+    ok("billing: and the coach can manage billing", (await A.getByRole("button", { name: "Manage billing" }).count()) === 1);
+    ok("billing: no page errors", !A.errors.length, A.errors.slice(0, 3).join(" | "));
+    await A.context().close();
+  },
+
   async livestream(browser) {
     // a parent goes live from their phone during a match; a signed-in follower watches with the score on top; the coach stops it
     const A = await newPage(browser);
@@ -3299,7 +3334,8 @@ Match 4  11:00 AM  Legacy 16 Red (SC)  vs  SCVC 16 Black (SC)  W: Mavericks 16-1
     ok("admin: find an account shows its teams and roles, with support buttons", /Cloud Club/.test(await A.locator(".admin-acct").locator("..").innerText()) && (await A.getByRole("button", { name: "Send password reset" }).count()) === 1, (await A.locator(".card", { hasText: "Find an account" }).innerText()).slice(0, 300));
     await go(A, "settings"); await A.waitForTimeout(600); await A.getByRole("button", { name: "Run check" }).click(); await A.waitForTimeout(1000);
     const notOk = await A.locator(".check-list li:not(.sc-ok) b").allInnerTexts();
-    ok("setup check: the cloud, account, sync and AI are all ✓", (await A.locator(".check-list li.sc-ok").count()) >= 5 && notOk.every((x) => ["Installed on this device", "Privacy contact", "Sign-up emails"].includes(x)) && notOk.includes("Sign-up emails"), notOk.join(", "));
+    ok("setup check: the cloud, account, sync and AI are all ✓", (await A.locator(".check-list li.sc-ok").count()) >= 5 && notOk.every((x) => ["Installed on this device", "Privacy contact", "Sign-up emails", "Plans and billing"].includes(x)) && notOk.includes("Sign-up emails"), notOk.join(", "));
+    ok("setup check: billing is deployed but waits for 2027", /billing function is deployed with Stripe/.test(await A.locator(".check-list li", { hasText: "Plans and billing" }).innerText()));
     // player fees sync to the team's coaches, and only to them
     if (FEES_ON) { await go(A, "team"); const card = A.locator(".card", { has: A.getByRole("heading", { name: "Player fees" }) });
       await card.getByLabel("Fee per player").fill("300"); await card.getByRole("button", { name: "Start tracking fees" }).click(); await A.waitForTimeout(150);

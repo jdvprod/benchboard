@@ -8,7 +8,8 @@ import { useEffect, useState } from "react";
 import { FORMATS, SCORING } from "../track/TrackPage";
 import { canPrompt, installed, isIOS, onInstallChange, promptInstall } from "../../app/install";
 import { all, patch, setPrefs, setSettings, state, team, toast } from "../../data/store";
-import { AI_DAILY_DEFAULT, AI_MODE } from "../../app/flags";
+import { AI_DAILY_DEFAULT, AI_MODE, BILLING } from "../../app/flags";
+import { PlanCard } from "./PlanCard";
 import { Card, ConfirmButton, copyText, Seg, SetRow, Switch } from "../../ui/kit";
 import { ask, AiError, getKey, setKey } from "../../ai/client";
 import { authSettings, cloudAvailable, config, currentUser, fn, rpc, setConfig, signOut, forgetDevices } from "../../cloud/client";
@@ -51,6 +52,7 @@ export function SettingsPage() {
       <SetRow title="Focus mode button" sub="A Focus button on the Track screen that hides the side panels and makes the buttons bigger, for an assistant tracking on a phone. Saved on this device."><Switch checked={!!p.labsFocus} onChange={(v) => setPrefs({ labsFocus: v, focus: v ? p.focus : false })} label="Focus mode button" /></SetRow>
       <SetRow title="Zone numbers on drawing boards"><Switch checked={!s.hideZones} onChange={(v) => setSettings({ hideZones: !v })} label="Show zone numbers" /></SetRow>
     </Card>}
+    <PlanCard />
     <InstallCard />
     {t && !isViewer(t.id) && <Card title="Families">
       <SetRow title="Wait rule for playing-time talks" sub="Many clubs ask families to wait a day or two after a match before talking with a coach about playing time or decisions. If you have one, it shows on your team page on FloorCall Live, next to the family guide.">
@@ -159,7 +161,7 @@ function AiKey(_: { admin: boolean }) {
 }
 
 /** Setup check: walks through what the live app needs (Supabase schema, sign-in, sync, AI) and says what's missing. */
-const SCHEMA_VERSION = 44;
+const SCHEMA_VERSION = 45;
 type Check = { label: string; state: "ok" | "warn" | "todo" | "wait"; detail: string };
 function SetupCheck() {
   const [checks, setChecks] = useState<Check[] | null>(null), [busy, setBusy] = useState(false);
@@ -211,6 +213,12 @@ function SetupCheck() {
         out.push(e?.status === 404 ? { label: "Livestreams", state: "todo", detail: "Optional: turn on Cloudflare Stream, then deploy the stream Edge Function (supabase/functions/stream/index.ts) and add CF_ACCOUNT_ID and CF_STREAM_TOKEN in Supabase → Edge Functions → Secrets. See LAUNCH.md." }
           : e?.status === 503 ? { label: "Livestreams", state: "todo", detail: "The stream function is deployed but has no Cloudflare keys. Add CF_ACCOUNT_ID and CF_STREAM_TOKEN in Supabase → Edge Functions → Secrets." }
           : { label: "Livestreams", state: "warn", detail: "The stream function didn't answer: " + (e?.message || "unknown error") + "." });
+      }
+      try { const r = await fn("billing", { ping: true }); out.push({ label: "Plans and billing", state: BILLING ? "ok" : "wait", detail: `The billing function is deployed with Stripe (${(r?.prices || []).join(", ") || "no prices"}).${BILLING ? "" : " Plans stay off until BILLING is turned on in src/app/flags.ts."} The billing-webhook function can't be checked from here: send a test event from Stripe → Webhooks.` }); }
+      catch (e: any) {
+        out.push(e?.status === 404 ? { label: "Plans and billing", state: BILLING ? "todo" : "wait", detail: "For 2027: deploy the billing and billing-webhook Edge Functions and add the Stripe secrets. See LAUNCH.md, Plans and billing." }
+          : e?.status === 503 ? { label: "Plans and billing", state: BILLING ? "todo" : "wait", detail: "The billing function is deployed but has no Stripe keys. Add STRIPE_SECRET_KEY and STRIPE_PRICES in Supabase → Edge Functions → Secrets." }
+          : { label: "Plans and billing", state: "warn", detail: "The billing function didn't answer: " + (e?.message || "unknown error") + "." });
       }
     }
     out.push(LEGAL_EMAIL ? { label: "Privacy contact", state: "ok", detail: "Your Privacy Policy and Terms list " + LEGAL_EMAIL + " for questions." } : { label: "Privacy contact", state: "todo", detail: "Your Privacy Policy needs a contact email for privacy requests. Add it as legal.email in package.json (or ask your developer)." });

@@ -22,6 +22,7 @@ const pushSubs = new Map(), pushSent = new Set(), pushes = []; // notify functio
 let clock = Date.now();
 const now = () => new Date(++clock).toISOString();
 const uid = () => "u" + Math.random().toString(36).slice(2, 10);
+const BILL = { plans: new Map(), me: new Map(), subs: new Map(), customers: new Set(), last: null };
 const isMember = (t, u) => members.some((m) => m.team_id === t && m.user_id === u && m.status !== "pending");
 const canEdit = (t, u) => members.some((m) => m.team_id === t && m.user_id === u && m.role !== "viewer" && m.status !== "pending");
 // verified coaches (version 30): accounts whose email has "unverified" in it start unverified; everyone else is verified
@@ -53,7 +54,7 @@ module.exports = (port) => new Promise((ok) => { const srv = http.createServer((
     if (p === "/__mock/otp") return send(res, 200, { code: otps.get(url.searchParams.get("email")) || null }); // test inspection only: "read the email"
     if (p === "/__mock/records") return send(res, 200, [...records.values()]); // test inspection only
     if (p === "/__mock/users") return send(res, 200, [...users.values()].map((u) => ({ email: u.email, meta: u.meta }))); // test inspection only
-    if (!req.headers.apikey) return send(res, 401, { message: "no apikey" });
+    if (!req.headers.apikey && p !== "/__mock/stripe-checkout") return send(res, 401, { message: "no apikey" });
     // auth
     if (p === "/auth/v1/signup") { if ([...users.values()].some((u) => u.email === b.email)) return send(res, 400, { msg: "User already registered" }); const u = { id: uid(), email: b.email, pw: b.password, meta: b.data || {}, band: (b.data || {}).age || null }; users.set(u.id, u); return send(res, 200, session(u)); }
     if (p === "/auth/v1/token" && url.searchParams.get("grant_type") === "password") { const u = [...users.values()].find((x) => x.email === b.email && x.pw === b.password); return u ? send(res, 200, session(u)) : send(res, 400, { error_description: "Invalid login credentials" }); }
@@ -219,7 +220,7 @@ module.exports = (port) => new Promise((ok) => { const srv = http.createServer((
       users.delete(me); for (const [k, v] of tokens) if (v === me) tokens.delete(k); return send(res, 204);
     }
     if (p === "/auth/v1/settings") return send(res, 200, { mailer_autoconfirm: true, disable_signup: false });
-    if (p === "/rest/v1/rpc/schema_version") return send(res, 200, 44);
+    if (p === "/rest/v1/rpc/schema_version") return send(res, 200, 45);
     if (p === "/rest/v1/rpc/server_time") return send(res, 200, Date.now() + (+process.env.MOCK_CLOCK_SKEW || 0));
     if (p === "/rest/v1/rpc/recruit_view") { const r = recruits.get(String(b.share).toUpperCase()); return send(res, 200, r ? { html: r.html, data: r.data || null, updated_at: r.updated_at } : null); }
     if (p === "/rest/v1/rpc/recruit_board") { const bd = boards.get(String(b.share).toUpperCase()); if (!bd) return send(res, 200, null); const tr = [...records.values()].find((r) => r.store === "teams" && r.id === bd.team_id && !r.deleted);
@@ -249,6 +250,29 @@ module.exports = (port) => new Promise((ok) => { const srv = http.createServer((
     if (p === "/rest/v1/rpc/stream_set") { if (!canEdit(b.t, me)) return send(res, 400, { message: "Coaches only" }); ST.settings.set(b.t, { ...stSet(b.t), enabled: !!b.on_ }); if (!b.on_) ST.sessions.forEach((x) => { if (x.team_id === b.t) x.ended = true; }); return send(res, 200, null); }
     if (p === "/rest/v1/rpc/stream_guardian_decide") { if (!canEdit(b.t, me)) return send(res, 400, { message: "Coaches only" }); if (b.approve) ST.guardians.set(b.t + "|" + b.uid, "approved"); else ST.guardians.delete(b.t + "|" + b.uid); return send(res, 200, null); }
     if (p === "/rest/v1/rpc/stream_stop") { const s = ST.sessions.find((x) => x.id === b.sid); if (s && s.user_id !== me && !canEdit(s.team_id, me)) return send(res, 400, { message: "Only the person streaming or the team's coaches can stop it." }); if (s) s.ended = true; return send(res, 200, null); }
+    // plans and billing (version 45): a pretend Stripe that takes the payment at once and tells the server
+    if (p === "/rest/v1/rpc/my_billing") { if (!me) return send(res, 401, { message: "Sign in" });
+      return send(res, 200, { teams: [...BILL.plans].filter(([t]) => isMember(t, me)).map(([team, x]) => ({ team, ...x })), me: BILL.me.get(me) || [], subs: BILL.subs.get(me) || [], customer: BILL.customers.has(me) }); }
+    if (p === "/functions/v1/billing") {
+      if (b.ping) return send(res, 200, { ok: true, prices: ["club_year", "player_month", "player_year", "team_month", "team_year", "trainer_month", "trainer_year"] });
+      if (!me) return send(res, 401, { error: "Sign in first." });
+      if (b.action === "checkout") {
+        const teams = b.plan === "team" || b.plan === "club" ? b.teams || [] : [];
+        if (teams.some((t) => !canEdit(t, me))) return send(res, 403, { error: "Only a team's coaches can buy its plan." });
+        BILL.last = { ...b, me };
+        return send(res, 200, { url: `http://${req.headers.host}/__mock/stripe-checkout?d=${encodeURIComponent(JSON.stringify({ plan: b.plan, period: b.period, teams, back: b.back, me }))}` });
+      }
+      if (b.action === "portal") return BILL.customers.has(me) ? send(res, 200, { url: b.back }) : send(res, 404, { error: "There's no billing on this account yet." });
+      return send(res, 400, { error: "Unknown action." });
+    }
+    if (p === "/__mock/stripe-checkout") {
+      const d = JSON.parse(new URL(req.url, "http://x").searchParams.get("d")), until = new Date(Date.now() + (d.period === "month" ? 31 : 366) * 864e5).toISOString().slice(0, 10);
+      if (d.plan === "team" || d.plan === "club") d.teams.forEach((t) => BILL.plans.set(t, { plan: d.plan, until })); else BILL.me.set(d.me, [...(BILL.me.get(d.me) || []), { plan: d.plan, until }]);
+      BILL.subs.set(d.me, [...(BILL.subs.get(d.me) || []), { plan: d.plan, period: d.period, status: "active", until, cancel: false, quantity: d.teams.length || 1, teams: d.teams }]); BILL.customers.add(d.me);
+      const back = new URL(d.back); back.searchParams.set("billing", "done");
+      res.writeHead(302, { location: back.href, "access-control-allow-origin": "*" }); return res.end();
+    }
+    if (p === "/__mock/billing") return send(res, 200, BILL.last);
     if (p === "/functions/v1/stream") {
       if (b.ping) return send(res, 200, { ok: true });
       if (!me) return send(res, 401, { error: "Sign in to stream." });

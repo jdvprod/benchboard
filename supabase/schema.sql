@@ -1028,7 +1028,7 @@ revoke all on function public.tryout_publish(text, jsonb), public.tryout_open(te
 grant execute on function public.tryout_publish(text, jsonb), public.tryout_open(text), public.tryout_rate(text, text, jsonb), public.tryout_all(text), public.tryout_unshare(text) to authenticated;
 
 -- 25: the team page also lists upcoming practices (see season_view). 26: tryouts shared with evaluators. 27: a practice plan the coach chose to show.
-create or replace function public.schema_version() returns int language sql immutable as $$ select 44 $$;
+create or replace function public.schema_version() returns int language sql immutable as $$ select 45 $$;
 grant execute on function public.schema_version() to anon, authenticated;
 
 -- ---------- server clock: devices correct their clocks so plays from several phones merge in order ----------
@@ -2260,6 +2260,117 @@ begin
   insert into stream_settings (team_id, cap) values (t, greatest(0, cap_)) on conflict (team_id) do update set cap = excluded.cap;
 end $$;
 
+-- ---------- version 45: plans and billing (built; off until the app's BILLING flag is turned on) ----------
+-- Stripe is the record of who paid. The `billing` edge function opens Stripe Checkout and the Stripe customer portal;
+-- the `billing-webhook` function hears from Stripe and calls billing_apply, the only thing that writes a plan.
+-- Nobody can give themselves a plan from the app: these tables have row security on and no policies, the writers
+-- are server-only, and the app reads plans through my_billing().
+create table if not exists public.billing_customers (user_id uuid primary key references auth.users(id) on delete cascade, customer text not null unique, created_at timestamptz not null default now());
+create table if not exists public.subscriptions (id text primary key, user_id uuid references auth.users(id) on delete set null, customer text,
+  plan text not null check (plan in ('team', 'club', 'player', 'trainer')), period text check (period in ('month', 'year')), status text not null,
+  quantity int not null default 1, teams text[] not null default '{}', period_end timestamptz, cancel_at_end boolean not null default false, updated_at timestamptz not null default now());
+create table if not exists public.team_plans (team_id text primary key references public.teams_cloud(id) on delete cascade,
+  plan text not null check (plan in ('team', 'club')), paid_until date not null, sub_id text not null, updated_at timestamptz not null default now());
+create table if not exists public.user_plans (user_id uuid not null references auth.users(id) on delete cascade, plan text not null check (plan in ('player', 'trainer')),
+  paid_until date not null, sub_id text not null, updated_at timestamptz not null default now(), primary key (user_id, plan));
+create table if not exists public.billing_events (id text primary key, at timestamptz not null default now()); -- Stripe events already handled (Stripe can send one twice)
+alter table public.billing_customers enable row level security; alter table public.subscriptions enable row level security;
+alter table public.team_plans enable row level security; alter table public.user_plans enable row level security; alter table public.billing_events enable row level security;
+
+/** Server only: the Stripe customer for an account, or null. */
+create or replace function public.billing_customer(uid uuid) returns text language sql stable security definer set search_path = public as $$
+  select customer from billing_customers where user_id = uid
+$$;
+create or replace function public.billing_customer_set(uid uuid, cust text) returns void language sql security definer set search_path = public as $$
+  insert into billing_customers (user_id, customer) values (uid, cust) on conflict (user_id) do nothing
+$$;
+/** Server only: once per Stripe event. True the first time, false after. */
+create or replace function public.billing_event_once(eid text) returns boolean language plpgsql security definer set search_path = public as $$
+begin
+  insert into billing_events (id) values (eid);
+  return true;
+exception when unique_violation then return false;
+end $$;
+
+/** Server only: a subscription as Stripe says it is now. Paying (active, trialing, or past due while Stripe retries,
+ * with a week's grace) covers its teams or its person through the end of the period; anything else ends the cover it
+ * gave. A team covered by two subscriptions keeps the later date. */
+create or replace function public.billing_apply(sub jsonb) returns jsonb language plpgsql security definer set search_path = public as $$
+declare
+  sid text := sub->>'id'; pl text := sub->>'plan'; st text := coalesce(sub->>'status', 'incomplete');
+  u uuid := nullif(sub->>'user_id', '')::uuid; ends timestamptz := (sub->>'period_end')::timestamptz;
+  ts text[] := coalesce((select array_agg(x) from jsonb_array_elements_text(coalesce(sub->'teams', '[]')) x), '{}');
+  paying boolean; until date; n int := 0;
+begin
+  if sid is null or pl not in ('team', 'club', 'player', 'trainer') then raise exception 'Not a FloorCall subscription.'; end if;
+  insert into subscriptions (id, user_id, customer, plan, period, status, quantity, teams, period_end, cancel_at_end, updated_at)
+    values (sid, u, sub->>'customer', pl, sub->>'period', st, greatest(1, coalesce((sub->>'quantity')::int, 1)), ts, ends, coalesce((sub->>'cancel_at_end')::boolean, false), now())
+    on conflict (id) do update set user_id = coalesce(excluded.user_id, subscriptions.user_id), customer = coalesce(excluded.customer, subscriptions.customer),
+      plan = excluded.plan, period = excluded.period, status = excluded.status, quantity = excluded.quantity,
+      teams = case when cardinality(excluded.teams) > 0 then excluded.teams else subscriptions.teams end,
+      period_end = excluded.period_end, cancel_at_end = excluded.cancel_at_end, updated_at = now();
+  select teams, user_id into ts, u from subscriptions where id = sid;
+  paying := st in ('active', 'trialing', 'past_due') and ends is not null;
+  until := ((case when st = 'past_due' then ends + interval '7 days' else ends end) at time zone 'UTC')::date; -- Stripe's dates are UTC
+  -- what this subscription covered before and no longer does
+  delete from team_plans where sub_id = sid and (not paying or team_id <> all(ts));
+  delete from user_plans where sub_id = sid and not paying;
+  if paying then
+    if pl in ('team', 'club') then
+      insert into team_plans (team_id, plan, paid_until, sub_id)
+        select t, pl, until, sid from unnest(ts) t where exists (select 1 from teams_cloud where id = t)
+        on conflict (team_id) do update set plan = excluded.plan, paid_until = excluded.paid_until, sub_id = excluded.sub_id, updated_at = now()
+        where team_plans.sub_id = excluded.sub_id or team_plans.paid_until <= excluded.paid_until;
+      get diagnostics n = row_count;
+    elsif u is not null then
+      insert into user_plans (user_id, plan, paid_until, sub_id) values (u, pl, until, sid)
+        on conflict (user_id, plan) do update set paid_until = excluded.paid_until, sub_id = excluded.sub_id, updated_at = now()
+        where user_plans.sub_id = excluded.sub_id or user_plans.paid_until <= excluded.paid_until;
+      get diagnostics n = row_count;
+    end if;
+  end if;
+  return jsonb_build_object('paying', paying, 'until', until, 'covered', n);
+end $$;
+
+/** Whether the person calling may buy a plan for these teams: a verified adult coach of each one. Club plans are for
+ * 4 teams or more. Used by the billing function, as the person calling. */
+create or replace function public.billing_can_buy(pl text, ts text[]) returns jsonb language plpgsql stable security definer set search_path = public as $$
+begin
+  if auth.uid() is null then return jsonb_build_object('ok', false, 'why', 'sign-in'); end if;
+  if is_blocked(auth.uid()) then return jsonb_build_object('ok', false, 'why', 'blocked'); end if;
+  if is_minor(auth.uid()) then return jsonb_build_object('ok', false, 'why', 'adult'); end if;
+  if pl in ('team', 'club') then
+    if cardinality(ts) = 0 or (pl = 'team' and cardinality(ts) <> 1) or (pl = 'club' and cardinality(ts) < 4) then return jsonb_build_object('ok', false, 'why', 'teams'); end if;
+    if exists (select 1 from unnest(ts) t where not can_edit(t)) then return jsonb_build_object('ok', false, 'why', 'coach'); end if;
+    if exists (select 1 from team_plans where team_id = any(ts) and paid_until >= current_date) then return jsonb_build_object('ok', false, 'why', 'covered'); end if;
+  elsif pl in ('player', 'trainer') then
+    if exists (select 1 from user_plans where user_id = auth.uid() and plan = pl and paid_until >= current_date) then return jsonb_build_object('ok', false, 'why', 'covered'); end if;
+  else return jsonb_build_object('ok', false, 'why', 'plan');
+  end if;
+  return jsonb_build_object('ok', true, 'uid', auth.uid(), 'email', (select email from auth.users where id = auth.uid()));
+end $$;
+
+/** What the person calling has: plans on their teams (any member sees them, so players and families are covered),
+ * their own Player or Trainer plan, and the subscriptions they pay for. */
+create or replace function public.my_billing() returns jsonb language sql stable security definer set search_path = public as $$
+  select jsonb_build_object(
+    'teams', coalesce((select jsonb_agg(jsonb_build_object('team', p.team_id, 'plan', p.plan, 'until', p.paid_until)) from team_plans p where is_member(p.team_id)), '[]'),
+    'me', coalesce((select jsonb_agg(jsonb_build_object('plan', p.plan, 'until', p.paid_until)) from user_plans p where p.user_id = auth.uid()), '[]'),
+    'subs', coalesce((select jsonb_agg(jsonb_build_object('plan', s.plan, 'period', s.period, 'status', s.status, 'until', s.period_end, 'cancel', s.cancel_at_end, 'quantity', s.quantity, 'teams', s.teams) order by s.updated_at desc) from subscriptions s where s.user_id = auth.uid()), '[]'),
+    'customer', exists (select 1 from billing_customers where user_id = auth.uid()))
+$$;
+
+/** Admins: the plans in force, for the admin page. */
+create or replace function public.admin_billing() returns jsonb language plpgsql stable security definer set search_path = public, auth as $$
+begin
+  if not is_admin() then raise exception 'Admins only.'; end if;
+  return jsonb_build_object(
+    'teams', (select count(*) from team_plans where paid_until >= current_date),
+    'people', (select count(*) from user_plans where paid_until >= current_date),
+    'subs', coalesce((select jsonb_agg(jsonb_build_object('plan', s.plan, 'period', s.period, 'status', s.status, 'until', s.period_end, 'teams', cardinality(s.teams), 'email', u.email) order by s.updated_at desc)
+      from (select * from subscriptions order by updated_at desc limit 200) s left join auth.users u on u.id = s.user_id), '[]'));
+end $$;
+
 -- ---------- hardening (version 28): least privilege, re-applied every time this file runs ----------
 -- Postgres lets everyone run every function, and Supabase hands anon and authenticated every table, by default.
 -- Row security already guards the tables; this takes the defaults away as well and gives back exactly what each role uses.
@@ -2271,11 +2382,13 @@ grant execute on function public.watch(text), public.season_view(text), public.r
   public.helper_open(text), public.helper_push(text, text, jsonb, text), public.stream_check(text, text) to anon;
 -- Signed in: every function (each checks who is calling), except the server-only AI counter.
 grant execute on all functions in schema public to authenticated;
-revoke execute on function public.ai_bump(uuid), public.code_key(), public.code_gate(), public.code_miss(text), public.ai_limit_for(uuid), public.error_digest(int), public.ops_digest(), public.ops_cleanup(), public.transfer_team_to(text, uuid) from authenticated;
+revoke execute on function public.ai_bump(uuid), public.code_key(), public.code_gate(), public.code_miss(text), public.ai_limit_for(uuid), public.error_digest(int), public.ops_digest(), public.ops_cleanup(), public.transfer_team_to(text, uuid),
+  public.billing_customer(uuid), public.billing_customer_set(uuid, text), public.billing_event_once(text), public.billing_apply(jsonb) from authenticated;
 -- the edge functions' server role keeps what they need (Supabase grants this by default; said out loud so it can't be lost)
 do $$ begin
   if exists (select 1 from pg_roles where rolname = 'service_role') then
-    grant execute on function public.ai_bump(uuid), public.ai_limit_for(uuid), public.is_blocked(uuid) to service_role;
+    grant execute on function public.ai_bump(uuid), public.ai_limit_for(uuid), public.is_blocked(uuid),
+      public.billing_customer(uuid), public.billing_customer_set(uuid, text), public.billing_event_once(text), public.billing_apply(jsonb) to service_role;
     grant usage on schema public to service_role;
     grant select, insert, update on public.stream_sessions to service_role;
   end if;

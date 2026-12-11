@@ -61,7 +61,7 @@ check "select recruit_board('b1b1b1')->'players'->0->>'clips';" "1" "recruiting 
 expect "$(q -c "set role anon; select count(*) from recruit_boards;" 2>&1 | grep -c 'permission denied')" "1" "anon can't read boards directly"
 expect "$(q -c "set role anon; select count(*) from push_subs;" 2>&1 | grep -c 'permission denied')" "1" "anon can't read notification subscriptions"
 expect "$(q -c "set role anon; select count(*) from records;" 2>&1 | grep -c 'permission denied')" "1" "anon can't read records directly"
-check "select schema_version();" "44" "schema version is reported"
+check "select schema_version();" "45" "schema version is reported"
 check "select abs(server_time() - (extract(epoch from now()) * 1000)::bigint) < 5000;" "t" "server time is in milliseconds"
 # row level security as signed-in coaches: A owns a team, B is a stranger until invited as a viewer
 A=aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa; B=bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb
@@ -536,4 +536,27 @@ expect "$(q -c "select ops_cleanup()->>'streams';")" "0" "the cleanup keeps a st
 expect "$(as $TM "select stream_admin('tk')->>'used';")" "1" "coaches see this month's minutes"
 as $TM "select stream_set('tk', false);" >/dev/null
 expect "$(as $PAR "select stream_check('strm01', 'm1')->>'stream';")" "off" "coaches can turn streaming off for the team"
+# ---------- plans and billing (version 45) ----------
+expect "$(as $TM "select billing_can_buy('team', array['tk'])->>'ok';")" "true" "a team's coach can buy it a plan"
+expect "$(as $GMA "select billing_can_buy('team', array['tk'])->>'why';")" "coach" "someone who isn't its coach can't"
+expect "$(as $TM "select billing_can_buy('club', array['tk'])->>'why';")" "teams" "a club plan needs 4 teams or more"
+expect "$(as $TM "select billing_can_buy('pro', array[]::text[])->>'why';")" "plan" "only real plans"
+expect "$(asall $TM "insert into team_plans values ('tk', 'team', '2099-01-01', 'sub_fake');" | grep -c 'permission denied\|row-level security')" "1" "nobody gives their team a plan from the app"
+expect "$(asall $TM "select billing_apply('{\"id\":\"sub_x\",\"plan\":\"team\",\"status\":\"active\",\"teams\":[\"tk\"],\"period_end\":\"2099-01-01\"}');" | grep -c 'permission denied')" "1" "only the server applies what Stripe says"
+SVC() { q -c "set role service_role; $1" | tail -1; }
+END=$(date -u -d '+1 year' +%Y-%m-%d)
+expect "$(SVC "select billing_apply('{\"id\":\"sub_t1\",\"plan\":\"team\",\"period\":\"year\",\"status\":\"active\",\"user_id\":\"$TM\",\"customer\":\"cus_1\",\"teams\":[\"tk\"],\"period_end\":\"${END}T00:00:00Z\"}')->>'covered';")" "1" "a paid Team plan covers its team"
+expect "$(as $TM "select my_billing()->'teams'->0->>'until';")" "$END" "the coach sees the team's plan and paid-through date"
+q -c "insert into members (team_id, user_id, role, status) values ('tk', '$PAR', 'viewer', 'active') on conflict do nothing;" >/dev/null
+expect "$(as $PAR "select my_billing()->'teams'->0->>'plan';")" "team" "so do the team's view-only families (they're covered too)"
+expect "$(as $TM "select my_billing()->'subs'->0->>'status';")" "active" "the coach sees the subscription they pay for"
+expect "$(as $TM "select billing_can_buy('team', array['tk'])->>'why';")" "covered" "a team that's paid for can't be bought twice"
+expect "$(SVC "select billing_apply('{\"id\":\"sub_t1\",\"plan\":\"team\",\"status\":\"past_due\",\"period_end\":\"${END}T00:00:00Z\"}')->>'until';")" "$(date -u -d "$END +7 days" +%Y-%m-%d)" "a missed payment gets a week's grace while Stripe retries (and keeps its teams)"
+expect "$(SVC "select billing_apply('{\"id\":\"sub_t1\",\"plan\":\"team\",\"status\":\"canceled\",\"period_end\":\"${END}T00:00:00Z\"}')->>'paying';")" "false" "a canceled subscription stops paying"
+expect "$(q -c "select count(*) from team_plans where team_id = 'tk';")" "0" "and its team's plan ends"
+expect "$(SVC "select billing_apply('{\"id\":\"sub_p1\",\"plan\":\"player\",\"status\":\"active\",\"user_id\":\"$PAR\",\"period_end\":\"${END}T00:00:00Z\"}')->>'covered';")" "1" "a Player plan covers its person"
+expect "$(as $PAR "select my_billing()->'me'->0->>'plan';")" "player" "who sees it"
+expect "$(SVC "select billing_event_once('evt_1')::text || billing_event_once('evt_1')::text;")" "truefalse" "each Stripe event is handled once"
+expect "$(SVC "select billing_customer_set('$TM', 'cus_1'); select billing_customer('$TM');")" "cus_1" "the server keeps each account's Stripe customer"
+expect "$(as $TM "select my_billing()->>'customer';")" "true" "and the app knows there's a billing account to manage"
 echo "schema OK"

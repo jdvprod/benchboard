@@ -56,7 +56,7 @@ export interface Team {
   /** Girls', boys' or coed team: groups teams in the switcher and picks drills meant for them. */
   gender?: Gender;
   /** Set by the billing function once a team pays (see BILLING in src/app/flags.ts). */
-  plan?: "team" | "club"; paidUntil?: string;
+  /** @deprecated plans live on the server (src/app/billing.ts); ignored */ plan?: "team" | "club"; paidUntil?: string;
   color: string;           // primary team color (hex)
   /** Where the team practices and plays home matches (an address or a gym name); the calendar's default location. */
   gym?: string;
