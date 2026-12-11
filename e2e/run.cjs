@@ -1676,7 +1676,7 @@ const scenarios = {
     const innerWidthOf = (pg) => pg.viewportSize().width;
     // getfloorcall.com: product, pricing and about pages share one nav and fit a phone
     const p = await newPage(browser, { phone: true });
-    for (const [file, h1] of [["about.html", null], ["pricing.html", "Free during early access."], ["about-us.html", "Built from the bench."]]) {
+    for (const [file, h1] of [["about.html", null], ["pricing.html", "Free full access until the new year."], ["about-us.html", "Built from the bench."]]) {
       await p.goto(U + file); await p.waitForTimeout(300);
       ok(`${file}: loads and fits a phone`, (await overflow(p)) <= 0 && (!h1 || (await p.locator("h1").innerText()) === h1) && !/%[A-Z_]+%/.test(await p.content()), file);
     }
@@ -1688,7 +1688,7 @@ const scenarios = {
       ok("the product site is white, every page", bgs.every((b) => b.startsWith("rgb(255, 255, 255)") && b.endsWith("none")), bgs.join(" | ")); }
     await p.goto(U + "pricing.html");
     ok("pricing shows Free, Team, Player, Club and Trainer", (await p.locator(".plan h3").allInnerTexts()).join(",") === "Free,Team,Player,Club,Trainer" && (await p.locator(".plan.main .price").innerText()).startsWith("$149"));
-    await p.locator(".faq summary", { hasText: "How long is early access free?" }).click();
+    await p.locator(".faq summary", { hasText: "How long is full access free?" }).click();
     ok("pricing questions open", (await p.locator(".faq details[open]").count()) === 1);
     if (process.env.SHOTS) await p.screenshot({ path: path.join(process.env.SHOTS, "site-pricing-phone.png"), fullPage: true });
     await p.context().close();
@@ -1830,7 +1830,7 @@ const scenarios = {
     await p.getByLabel("Game video file").setInputFiles(path.join(__dirname, "fixtures", "game.webm"));
     await p.getByPlaceholder("e.g. Buchanan").fill("Central"); await p.getByRole("button", { name: "Start · we serve first" }).click(); await p.waitForTimeout(600);
     await p.locator(".fr-stage video").evaluate((v) => v.readyState >= 2 ? 0 : new Promise((r) => v.addEventListener("loadeddata", r, { once: true })));
-    await p.getByRole("tab", { name: "AI stats" }).click();
+    await p.getByRole("tab", { name: "AI film" }).click();
     ok("ai stats: explains what it does", /every touch, which side and player made it/.test(await p.locator(".as").innerText()));
     await p.getByRole("button", { name: "Use this frame" }).click();
     const court = p.locator(".as-court"); const bb = await court.boundingBox();
@@ -1846,6 +1846,15 @@ const scenarios = {
     ok("ai stats: drafts our plays: serve, dig, assist, kill", /Serve in[\s\S]*Dig[\s\S]*Set assist[\s\S]*Kill/.test(first));
     await p.getByLabel(/^Who: Kill at /).first().selectOption({ label: "#7 Maya" });
     await p.getByLabel(/^Who: Dig at /).first().selectOption({ label: "#4 Jordan" });
+    // clips by skill from the same read: every attack, ours; then just Maya's
+    const sk = p.locator(".sk");
+    ok("clips by skill: counts each skill from the film", /Attacks 1/.test((await sk.innerText()).replace(/\s+/g, " ")) && /Digs 1/.test((await sk.innerText()).replace(/\s+/g, " ")), (await sk.innerText()).slice(0, 200));
+    await sk.getByRole("button", { name: "Both" }).click();
+    ok("clips by skill: both teams' attacks", /Attacks 2/.test((await sk.innerText()).replace(/\s+/g, " ")));
+    await sk.getByLabel("Player").selectOption({ label: "#7 Maya" });
+    await sk.getByRole("button", { name: "Make 1 clip" }).click(); await p.waitForTimeout(500);
+    ok("clips by skill: one player's attacks become a film session", (await p.getByRole("tab", { name: "Film sessions" }).getAttribute("aria-selected")) === "true" && /Maya/.test(await p.locator(".fr-side").innerText()), (await p.locator(".fr-side").innerText()).slice(0, 200));
+    await p.getByRole("tab", { name: "AI film" }).click(); await p.waitForTimeout(300);
     ok("ai stats: the second rally is an ace", /Ace/.test(await p.locator(".as-rallies > li").nth(1).innerText()), (await p.locator(".as-rallies > li").nth(1).innerText()).slice(0, 300));
     ok("ai stats: first rally text", true, first.slice(0, 400));
     await p.getByRole("button", { name: /^Add \d+ plays to this match$/ }).click(); await p.waitForTimeout(400);
@@ -1908,6 +1917,22 @@ const scenarios = {
     ok("livestream: coaches can turn it off for the team", (await V.getByRole("button", { name: "Go live from this phone" }).count()) === 0);
     ok("livestream: no errors", !A.errors.length && !P.errors.length && !V.errors.length, [...A.errors, ...P.errors, ...V.errors].slice(0, 3).join("; "));
     for (const x of [A, P, V]) await x.context().close();
+  },
+  async family(browser) {
+    // a parent signs up in the coach app: their FloorCall (Live, Motion, Lessons…), following a team with a code; no coaching setup
+    const p = await newPage(browser, { phone: true });
+    await p.goto(U + "#/home"); await p.waitForTimeout(400); { const ca = p.getByRole("button", { name: "Create an account" }); if (await ca.count()) await ca.click(); }
+    await p.getByRole("radio", { name: "Parent" }).check();
+    await p.getByLabel("Email").fill("famparent@e2e.test"); await p.locator("#auth-pw").fill("secret123"); await p.locator("#auth-name").fill("Pat Parent"); await p.locator(".auth-agree input").first().check();
+    await p.getByRole("button", { name: "Create account" }).click(); await p.waitForTimeout(1200);
+    const t = await p.locator(".auth").innerText();
+    ok("family: a parent gets their FloorCall, not team setup", /Your FloorCall/.test(t) && (await p.getByRole("button", { name: "Create team" }).count()) === 0, t.slice(0, 200));
+    ok("family: with Live, the Motion lab and Lessons", /FloorCall Live/.test(t) && /Motion lab/.test(t) && /Lessons/.test(t) && !/Recruit/.test(t));
+    ok("family: and a place for the coach's view-only code", (await p.getByLabel("View-only code").count()) === 1);
+    await p.goto(U + "#/team/new"); await p.waitForTimeout(500);
+    ok("family: can't add a team by its address either", (await p.getByRole("button", { name: "Create team" }).count()) === 0);
+    ok("family: no errors", !p.errors.length, p.errors.slice(0, 2).join("; "));
+    await p.context().close();
   },
   async calendar(browser) {
     // the Calendar tab: matches, practices and team events by month and by week, on a laptop and a phone

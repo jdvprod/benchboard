@@ -1,4 +1,6 @@
 /** Home: the dashboard the app opens to. What's live, next and last; every section with what's waiting in it; the season so far. */
+import { FreeUntilNote } from "../../app/freeUntil";
+import { FamilyLinks, isFamily } from "../team/FamilyHub";
 import { COACH_ONLY, isViewer } from "../../app/viewAs";
 import { lazy, Suspense, useState } from "react";
 import { all, currentMatch, ensureOpponent, matchesOf, newMatch, oppKey, opponentsOf, plansOf, playerName, replayOf, setTeamPatch, team, teamPlayers, todayISO, toast } from "../../data/store";
@@ -62,6 +64,8 @@ export function Home() {
       {done.length > 0 && <div className="hm-record" aria-label={`Season record ${W} wins, ${L} losses${T ? `, ${T} ties` : ""}`}>
         <b className="num">{W}–{L}{T ? "–" + T : ""}</b><span>{streak || "this season"}</span></div>}
     </header>
+    {!isViewer(t.id) && !t.sample && <FreeUntilNote />}
+    {isFamily() && <section className="card"><h2>Also on FloorCall</h2><FamilyLinks /></section>}
     {todaysTournament() && <Suspense fallback={null}><TournamentToday /></Suspense>}
     <UpNext next={next} vs={vsNext.length ? `${vsNext.filter((g) => g.R.wonUs > g.R.wonThem && g.R.matchOver).length}–${vsNext.filter((g) => g.R.wonThem > g.R.wonUs && g.R.matchOver).length} against them this season` : "First meeting this season"} onStart={startNext} />
     {!isViewer(t.id) && <Setup />}

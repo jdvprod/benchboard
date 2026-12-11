@@ -11,7 +11,7 @@ interface Adm { enabled: boolean; cap: number; used: number; guardians: { user_i
 
 export function StreamCard() {
   const t = team()!, [a, setA] = useState<Adm | null>(null), [err, setErr] = useState("");
-  const load = () => rpc("stream_admin", { t: t.id }).then(setA).catch((e: any) => setErr(/stream_admin|function/i.test(e?.message || "") ? "Run supabase/schema.sql (version 43) to turn on livestreams." : e?.message || "Couldn't load livestreams."));
+  const load = () => rpc("stream_admin", { t: t.id }).then(setA).catch((e: any) => setErr(/stream_admin|function/i.test(e?.message || "") ? "Livestreams aren't available yet. They're coming soon." : e?.message || "Couldn't load livestreams."));
   // fresh while it's open: new requests to stream, streams starting and stopping
   useEffect(() => { if (!isLinked(t.id)) return; load(); const i = setInterval(() => { if (document.visibilityState === "visible") load(); }, 20000); return () => clearInterval(i); }, [t.id]);
   if (!isLinked(t.id) || isViewer(t.id)) return null;

@@ -20,6 +20,7 @@ import { Card, ConfirmButton, download, fmtDate, plural, Seg } from "../../ui/ki
 import { exportAll, importBackup } from "../../data/backup";
 import { TEAM_COLORS } from "../../app/theme";
 import { NewTeamForm } from "./Welcome";
+import { FamilyHub, isFamily } from "./FamilyHub";
 import { go } from "../../app/router";
 import { setUi, ui } from "../../app/ui";
 import { AiCard } from "../../ui/ai";
@@ -34,7 +35,7 @@ import { SeasonOptions } from "../../ui/SeasonOptions";
 import { FromCoach } from "../practice/FloorCallLibrary";
 
 export function TeamPage({ sub }: { sub?: string }) {
-  if (sub === "new") return <div className="page"><Card title="Add a team"><NewTeamForm /></Card></div>;
+  if (sub === "new") return <div className="page">{isFamily() ? <Card title="Your FloorCall"><FamilyHub /></Card> : <Card title="Add a team"><NewTeamForm /></Card>}</div>;
   if (isViewer(team()!.id)) return <ViewerTeam />;
   return <div className="page">
     <div className="pagehead"><h1>{team()!.name}</h1></div>

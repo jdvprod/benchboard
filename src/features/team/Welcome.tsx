@@ -8,6 +8,7 @@ import { go } from "../../app/router";
 import { AuthShell } from "../../cloud/AuthPage";
 import { cloudAvailable, currentUser , userMeta } from "../../cloud/client";
 import { joinWithCode, joinedMsg, linkTeam, pendingTeams } from "../../cloud/sync";
+import { FamilyHub, isFamily } from "./FamilyHub";
 
 const LEVELS = ["Varsity", "JV", "Frosh/Soph", "Middle school", "14U Club", "15U Club", "16U Club", "17U Club", "18U Club", "College", "Professional", "Adult / rec"];
 
@@ -25,6 +26,7 @@ export function Welcome() {
   const [msg, setMsg] = useState(""), [code, setCode] = useState(""), [busy, setBusy] = useState(false);
   const user = currentUser();
   const onFile = (f?: File | null) => { if (!f) return; const r = new FileReader(); r.onload = () => { const res = importBackup(String(r.result || "")); setMsg(res.message); if (res.ok) go("team"); }; r.readAsText(f); };
+  if (isFamily()) return <AuthShell><FamilyHub /></AuthShell>;
   return <AuthShell>
     <h1 className="auth-title">Set up your team</h1>
     <p className="auth-sub">{user && (userMeta().kind === "athlete" || userMeta().kind === "parent") ? <>Signed in as <b>{user.email}</b>. Enter the view-only code from your coach to follow your team.</> : user ? <>Signed in as <b>{user.email}</b>. Add your team, or join one a coach invited you to.</> : "Add your team to start tracking. You can change any of this later."}</p>

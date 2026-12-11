@@ -71,7 +71,7 @@ export function SettingsPage() {
       <AdminLink />
       <SetupCheck />
     </section>}
-    {AI_MODE !== "off" && (admin || (t && !isViewer(t.id))) && <AiKey />}
+    {AI_MODE !== "off" && (admin || (t && !isViewer(t.id))) && <AiKey admin={admin} />}
     <Card title="Your data">
       <p className="small">Saved on this device: {counts.teams} {counts.teams === 1 ? "team" : "teams"}, {counts.players} {counts.players === 1 ? "player" : "players"}, {counts.matches} {counts.matches === 1 ? "match or practice" : "matches and practices"}, {counts.events.toLocaleString()} recorded plays.</p>
       <p className="small muted" style={{ marginTop: 6 }}>{state.persistent ? "Your browser has agreed to keep this data." : "Your browser may clear this data if space runs low."} Save a backup from Team → Backup to move data to another device or keep a copy.</p>
@@ -126,7 +126,7 @@ function AdminLink() {
 
 /** AI in this app: a switch to hide the AI buttons on this device, and a coach's own Anthropic key (calls then go on
  * the coach's own bill, straight from this browser; the key stays on this device). */
-function AiKey() {
+function AiKey(_: { admin: boolean }) {
   const [key, setK] = useState(getKey()), [show, setShow] = useState(false), [testing, setTesting] = useState(false), [msg, setMsg] = useState(""), [, bump] = useState(0);
   const [me, setMe] = useState<{ used: number; limit: number | null; own_key: boolean } | null>(null);
   useEffect(() => { if (cloudAvailable() && currentUser()) rpc("my_ai", {}).then(setMe).catch(() => setMe(null)); }, []);
@@ -159,7 +159,7 @@ function AiKey() {
 }
 
 /** Setup check: walks through what the live app needs (Supabase schema, sign-in, sync, AI) and says what's missing. */
-const SCHEMA_VERSION = 41;
+const SCHEMA_VERSION = 43;
 type Check = { label: string; state: "ok" | "warn" | "todo" | "wait"; detail: string };
 function SetupCheck() {
   const [checks, setChecks] = useState<Check[] | null>(null), [busy, setBusy] = useState(false);
@@ -205,6 +205,12 @@ function SetupCheck() {
         out.push(e?.status === 404 ? { label: "Family notifications", state: "todo", detail: "Optional: deploy the notify Edge Function (supabase/functions/notify/index.ts, with Verify JWT turned off) so families get a notification when a match starts and ends. Then add its keys below." }
           : e?.status === 503 ? { label: "Family notifications", state: "todo", detail: "The notify function is deployed but has no keys. Make them below and add them in Supabase → Edge Functions → Secrets." }
           : { label: "Family notifications", state: "warn", detail: "The notify function didn't answer: " + (e?.message || "unknown error") + "." });
+      }
+      try { await fn("stream", { ping: true }); out.push({ label: "Livestreams", state: "ok", detail: "The stream Edge Function is deployed with its Cloudflare keys. Parents can go live on FloorCall Live." }); }
+      catch (e: any) {
+        out.push(e?.status === 404 ? { label: "Livestreams", state: "todo", detail: "Optional: turn on Cloudflare Stream, then deploy the stream Edge Function (supabase/functions/stream/index.ts) and add CF_ACCOUNT_ID and CF_STREAM_TOKEN in Supabase → Edge Functions → Secrets. See LAUNCH.md." }
+          : e?.status === 503 ? { label: "Livestreams", state: "todo", detail: "The stream function is deployed but has no Cloudflare keys. Add CF_ACCOUNT_ID and CF_STREAM_TOKEN in Supabase → Edge Functions → Secrets." }
+          : { label: "Livestreams", state: "warn", detail: "The stream function didn't answer: " + (e?.message || "unknown error") + "." });
       }
     }
     out.push(LEGAL_EMAIL ? { label: "Privacy contact", state: "ok", detail: "Your Privacy Policy and Terms list " + LEGAL_EMAIL + " for questions." } : { label: "Privacy contact", state: "todo", detail: "Your Privacy Policy needs a contact email for privacy requests. Add it as legal.email in package.json (or ask your developer)." });

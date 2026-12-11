@@ -1,5 +1,6 @@
 /** The team switcher: a button showing the current team, opening a menu of every team, the club overview and Add a team.
  * Used at the top of the sidebar and in the phone's top bar. Keyboard: Enter/Space/↓ opens, ↑↓ move, Esc closes. */
+import { isFamily } from "../features/team/FamilyHub";
 import { useEffect, useRef, useState } from "react";
 import { all, archivedTeams, liveTeams, setPrefs, team } from "../data/store";
 import type { Team } from "../data/model";
@@ -60,7 +61,7 @@ export function TeamMenu({ compact }: { compact?: boolean }) {
       <div className="tm-sep" role="separator" />
       {real.length > 1 && <button role="menuitem" className="tm-item plain" onClick={() => pick(() => { location.hash = "#/club"; })}><span className="tm-ico" aria-hidden="true"><svg viewBox="0 0 16 16"><rect x="2" y="2" width="5" height="5" rx="1" /><rect x="9" y="2" width="5" height="5" rx="1" /><rect x="2" y="9" width="5" height="5" rx="1" /><rect x="9" y="9" width="5" height="5" rx="1" /></svg></span>All teams overview</button>}
       {shelved > 0 && <button role="menuitem" className="tm-item plain quiet" onClick={() => pick(() => { location.hash = "#/archive"; })}><span className="tm-ico" aria-hidden="true"><svg viewBox="0 0 16 16"><rect x="2" y="3" width="12" height="3" rx="1" /><path d="M3 6v6.5a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1V6M6.5 9h3" /></svg></span>Archive</button>}
-      <button role="menuitem" className="tm-item plain" onClick={() => pick(() => { location.hash = "#/team/new"; })}><span className="tm-ico" aria-hidden="true"><svg viewBox="0 0 16 16"><path d="M8 3v10M3 8h10" /></svg></span>Add a team</button>
+      {!isFamily() && <button role="menuitem" className="tm-item plain" onClick={() => pick(() => { location.hash = "#/team/new"; })}><span className="tm-ico" aria-hidden="true"><svg viewBox="0 0 16 16"><path d="M8 3v10M3 8h10" /></svg></span>Add a team</button>}
     </div>}
   </div>;
 }

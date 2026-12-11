@@ -2,11 +2,11 @@
  * them, names who made each play, and adds them. Everything runs on this device. */
 import { useMemo, useRef, useState, type MouseEvent } from "react";
 import type { Match } from "../../data/model";
-import { activePlayers, get, patch, save, toast, useVersion } from "../../data/store";
+import { activePlayers, get, logsOf, patch, save, toast, useVersion } from "../../data/store";
 import { Seg } from "../../ui/kit";
 import { ACTIONS, ActionCode } from "../../sports/volleyball/actions";
 import { readFilm, FilmRead } from "../../film/auto/run";
-import { draftPlays, toEvents } from "../../film/auto/toEvents";
+import { draftPlays, setsOf, toEvents } from "../../film/auto/toEvents";
 import type { Half } from "../../film/auto/rally";
 
 const ORDER = ["near left", "near right", "far right", "far left"];
@@ -14,13 +14,22 @@ const TEAM_CODES = new Set<ActionCode>(["OK", "OA", "OE", "TP", "UP"]);
 const clock = (s: number) => { const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), x = Math.floor(s % 60); return (h ? h + ":" + String(m).padStart(2, "0") : String(m)) + ":" + String(x).padStart(2, "0"); };
 const SKILL: Record<string, string> = { serve: "serve", receive: "pass", set: "set", attack: "attack", block: "block", dig: "dig", over: "over" };
 
+interface Kept { read: FilmRead | null; who: Record<string, string>; drop: Set<number> }
+const KEPT = new Map<string, Kept>();
+
 export function AutoStat({ m, vid, onSeek }: { m: Match; vid: { current: HTMLVideoElement | null }; onSeek: (t: number) => void }) {
   useVersion();
   const court = m.autoCourt, rallies = m.rallies || [];
   const [shot, setShot] = useState<string | null>(null), [dims, setDims] = useState<[number, number]>([1920, 1080]), [taps, setTaps] = useState<[number, number][]>(court?.corners || []);
   const [us1, setUs1] = useState<Half>(court?.us || "near");
   const [busy, setBusy] = useState<{ f: number; msg: string } | null>(null), stop = useRef(false), [err, setErr] = useState("");
-  const [read, setRead] = useState<FilmRead | null>(null), [who, setWho] = useState<Record<string, string>>({}), [drop, setDrop] = useState<Set<number>>(new Set());
+  // the read (and the names picked) survive switching tabs while the app is open
+  const kept = KEPT.get(m.id);
+  const [read, setRead0] = useState<FilmRead | null>(kept?.read || null), [who, setWho0] = useState<Record<string, string>>(kept?.who || {}), [drop, setDrop0] = useState<Set<number>>(kept?.drop || new Set());
+  const keep = (p: Partial<Kept>) => KEPT.set(m.id, { read, who, drop, ...KEPT.get(m.id), ...p });
+  const setRead = (r: FilmRead | null) => { keep({ read: r }); setRead0(r); };
+  const setWho = (f: (w: Record<string, string>) => Record<string, string>) => setWho0((w) => { const n = f(w); keep({ who: n }); return n; });
+  const setDrop = (f: (d: Set<number>) => Set<number>) => setDrop0((d) => { const n = f(d); keep({ drop: n }); return n; });
   const players = activePlayers(m.teamId);
   const grab = () => {
     const v = vid.current; if (!v || !v.videoWidth) { setErr("Load the video first."); return; }
@@ -41,8 +50,15 @@ export function AutoStat({ m, vid, onSeek }: { m: Match; vid: { current: HTMLVid
   };
   const run = async (fromHere: boolean) => {
     if (!court || !vid.current) return;
-    setErr(""); setRead(null); setWho({}); setDrop(new Set()); stop.current = false; setBusy({ f: 0, msg: "loading the detector" });
-    try { setRead(await readFilm(vid.current, court.corners, windows(fromHere), { onProgress: (f, msg) => setBusy({ f, msg }), stop: () => stop.current })); }
+    setErr(""); setRead(null); setWho(() => ({})); setDrop(() => new Set()); stop.current = false; setBusy({ f: 0, msg: "loading the detector" });
+    try {
+      const r = await readFilm(vid.current, court.corners, windows(fromHere), { onProgress: (f, msg) => setBusy({ f, msg }), stop: () => stop.current });
+      setRead(r);
+      // keep every touch on the match: the clip maker works from these (no sound needed)
+      const S = setsOf(r.rallies, court.us), keep = fromHere ? (m.touches || []).filter((x) => x.t < r.rallies[0]?.start - 1 || x.t > (r.rallies[r.rallies.length - 1]?.end ?? 0) + 1) : [];
+      const touches = keep.concat(r.rallies.flatMap((ra, ri) => ra.touches.filter((t) => t.skill).map((t) => ({ t: Math.round(t.t * 100) / 100, s: t.skill!, h: t.half ? (t.half === S[ri].us ? "us" as const : "them" as const) : null, r: ri })))).sort((a, b) => a.t - b.t);
+      patch("matches", m.id, { touches });
+    }
     catch (e: any) { setErr(e?.message || "Couldn't read the film on this device."); }
     setBusy(null);
   };
@@ -54,6 +70,10 @@ export function AutoStat({ m, vid, onSeek }: { m: Match; vid: { current: HTMLVid
     if (tr != null) for (let j = 0; j < drafts[ri].plays.length; j++) { const w = who[`${ri}:${j}`]; if (w && drafts[ri].plays[j].track === tr) return w; }
     return "";
   };
+  const nameTouch = (t: number, pid: string) => { const cur = get("matches", m.id)?.touches; if (!cur) return; patch("matches", m.id, { touches: cur.map((x) => (Math.abs(x.t - t) < 0.02 ? { ...x, p: pid || undefined } : x)) }); };
+  // a match tracked live already has its stats: the film read is for clips only, so nothing counts twice
+  const tapped = logsOf(m.id).filter((l) => l.device !== "film-ai").reduce((n, l) => n + l.events.filter((e) => e.t !== "NS" && e.t !== "LU").length, 0);
+  const clipsOnly = !m.film && tapped > 0;
   const counts = drafts.reduce((a, d, i) => (drop.has(i) ? a : a + d.plays.length), 0);
   const add = () => {
     if (!read) return;
@@ -97,11 +117,12 @@ export function AutoStat({ m, vid, onSeek }: { m: Match; vid: { current: HTMLVid
         {d.plays.length > 0 && <ul className="as-plays">{d.plays.map((p, pi) => <li key={pi}>
           <button className="btn sm ghost" onClick={() => onSeek(Math.max(0, p.vt - 1.5))} aria-label={`Watch ${ACTIONS[p.code].long} at ${clock(p.vt)}`}>{clock(p.vt)}</button>
           <span>{ACTIONS[p.code].long}</span>
-          {!TEAM_CODES.has(p.code) && <select className="input" aria-label={`Who: ${ACTIONS[p.code].long} at ${clock(p.vt)}`} value={pick(ri, pi)} onChange={(e) => setWho((w) => ({ ...w, [`${ri}:${pi}`]: e.target.value }))}>
+          {!TEAM_CODES.has(p.code) && <select className="input" aria-label={`Who: ${ACTIONS[p.code].long} at ${clock(p.vt)}`} value={pick(ri, pi)} onChange={(e) => { const v = e.target.value; setWho((w) => ({ ...w, [`${ri}:${pi}`]: v })); nameTouch(p.vt, v); }}>
             <option value="">Who?</option>{players.map((pl) => <option key={pl.id} value={pl.id}>#{pl.num} {pl.first}</option>)}</select>}
         </li>)}</ul>}
       </li>; })}</ol>
-      <div className="row"><button className="btn primary" disabled={!counts} onClick={add}>Add {counts} plays to this match</button><button className="btn ghost" onClick={() => setRead(null)}>Discard</button></div>
+      {clipsOnly ? <p className="small muted">This match was tracked live, so its stats are already in. Use the read for clips: Find clips → Clips by skill. Naming players above names their clips.</p>
+        : <div className="row"><button className="btn primary" disabled={!counts} onClick={add}>Add {counts} plays to this match</button><button className="btn ghost" onClick={() => setRead(null)}>Discard</button></div>}
     </div>}
   </div>;
 }

@@ -5,6 +5,7 @@ import { LEGAL } from "../app/legal";
 import { FormEvent, ReactNode, useEffect, useRef, useState } from "react";
 import { setPrefs, state, team, toast } from "../data/store";
 import { placeUrl } from "./links";
+import { freeNow } from "../app/freeUntil";
 import { acceptTerms, CloudError, cloudAvailable, currentUser, resendConfirmation, sendDeviceCode, sendPasswordReset, signIn, verifyDeviceCode, signOut, signUp, updateMeta, updatePassword, userMeta } from "./client";
 import { isLinked, linkTeam, pendingCount, restoreTeams, status, syncNow } from "./sync";
 import { go } from "../app/router";
@@ -54,6 +55,7 @@ export function AuthShell({ children, wide }: { children: ReactNode; wide?: bool
           <li>Hitting, passing, side-out and rotation metrics</li>
           <li>Lineups, rotations and practice plans</li>
           <li>Assistants track together. Parents follow live.</li>
+          {freeNow() && <li><b style={{ color: "#9BD3F2" }}>Free full access through Dec 31, 2026</b></li>}
         </ul>
         <ul className="soon">
           <li><a href={placeUrl("home")} style={{ color: "#9BD3F2" }}>See everything FloorCall does</a><span style={{ border: 0 }} /></li>

@@ -1723,3 +1723,7 @@ body.nav-mini .nav-gh-btn{justify-content:center;padding:6px 0}
 .as-plays{list-style:none;margin:0;padding:0;display:grid;gap:4px}
 .as-plays li{display:grid;grid-template-columns:auto 1fr minmax(120px,auto);align-items:center;gap:8px;font-size:14px}
 .as-plays select{padding:4px 6px;min-height:0}
+.free-note{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;border:1px solid var(--us);background:var(--us-soft,rgba(31,111,168,.1));border-radius:10px;padding:10px 14px;margin:0 0 14px}
+.free-note p{margin:0;font-size:14px;max-width:80ch}
+.fam-tiles{display:grid;gap:8px;grid-template-columns:repeat(auto-fill,minmax(220px,1fr))}
+.fam .auth-join{margin:8px 0}

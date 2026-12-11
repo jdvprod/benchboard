@@ -219,7 +219,7 @@ module.exports = (port) => new Promise((ok) => { const srv = http.createServer((
       users.delete(me); for (const [k, v] of tokens) if (v === me) tokens.delete(k); return send(res, 204);
     }
     if (p === "/auth/v1/settings") return send(res, 200, { mailer_autoconfirm: true, disable_signup: false });
-    if (p === "/rest/v1/rpc/schema_version") return send(res, 200, 41);
+    if (p === "/rest/v1/rpc/schema_version") return send(res, 200, 43);
     if (p === "/rest/v1/rpc/server_time") return send(res, 200, Date.now() + (+process.env.MOCK_CLOCK_SKEW || 0));
     if (p === "/rest/v1/rpc/recruit_view") { const r = recruits.get(String(b.share).toUpperCase()); return send(res, 200, r ? { html: r.html, data: r.data || null, updated_at: r.updated_at } : null); }
     if (p === "/rest/v1/rpc/recruit_board") { const bd = boards.get(String(b.share).toUpperCase()); if (!bd) return send(res, 200, null); const tr = [...records.values()].find((r) => r.store === "teams" && r.id === bd.team_id && !r.deleted);
@@ -250,6 +250,7 @@ module.exports = (port) => new Promise((ok) => { const srv = http.createServer((
     if (p === "/rest/v1/rpc/stream_guardian_decide") { if (!canEdit(b.t, me)) return send(res, 400, { message: "Coaches only" }); if (b.approve) ST.guardians.set(b.t + "|" + b.uid, "approved"); else ST.guardians.delete(b.t + "|" + b.uid); return send(res, 200, null); }
     if (p === "/rest/v1/rpc/stream_stop") { const s = ST.sessions.find((x) => x.id === b.sid); if (s && s.user_id !== me && !canEdit(s.team_id, me)) return send(res, 400, { message: "Only the person streaming or the team's coaches can stop it." }); if (s) s.ended = true; return send(res, 200, null); }
     if (p === "/functions/v1/stream") {
+      if (b.ping) return send(res, 200, { ok: true });
       if (!me) return send(res, 401, { error: "Sign in to stream." });
       if (b.action === "start") { const t = stTeam(b.code); const who = t ? stWho(t, me) : "none"; if (who !== "ok") return send(res, 403, { error: "You can't stream this match.", why: who }); if (stLive(t, b.match_id)) return send(res, 403, { error: "Someone is already streaming this match." });
         const id = "st" + uid(); ST.sessions.push({ id, team_id: t, match_id: b.match_id, user_id: me, whep: "mock:whep/" + id, at: now() }); return send(res, 200, { id, whip: "mock:whip/" + id }); }
