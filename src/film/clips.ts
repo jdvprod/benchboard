@@ -1,6 +1,7 @@
 /** Clips: every tracked play is a few seconds of the match video. Times come from when the play was entered,
  * lined up with "First serve at" on the Film card. Pure functions, so the app and FloorCall Recruit share them. */
 import type { LogEntry, MatchEvent, Replay } from "../sports/volleyball/engine";
+import { rallyOfPlays } from "./align";
 
 export interface Clip { id: string; matchId: string; url: string; start: number; end: number; label: string; t: string; p?: string; date: string; opp: string; score?: string; set?: number }
 export type VideoKind = "youtube" | "vimeo" | "file" | "local" | "other";
@@ -29,27 +30,48 @@ export function vimeoId(url: string): string | null { const m = url.match(/vimeo
 /** Clips from this video can be shared on a public profile (a local file can't). */
 export const shareable = (url: string) => ["youtube", "vimeo", "file"].includes(videoKind(url));
 
-export interface FilmTiming { base: number; offset: number; ts: Map<string, number>; vt?: Map<string, number> }
-export function filmTiming(m: { filmStart?: number | null; videoOffset?: number }, R: Replay, events: MatchEvent[]): FilmTiming {
+/** rally: each play's rally in the film, [start, end] seconds, once the whistle found the rallies (see align.ts). */
+export interface FilmTiming { base: number; offset: number; ts: Map<string, number>; vt?: Map<string, number>; rally?: Map<string, [number, number]> }
+const PAIRED = new Map<string, Map<string, [number, number]>>(); // the pairing, kept while nothing it used changed (Film Room redraws as the video plays)
+export function filmTiming(m: { id?: string; filmStart?: number | null; videoOffset?: number; rallies?: { start: number; end: number }[] }, R: Replay, events: MatchEvent[]): FilmTiming {
   const ts = new Map(events.map((e) => [e.id, e.ts]));
   const vt = new Map(events.filter((e) => typeof e.vt === "number").map((e) => [e.id, e.vt as number]));
-  return { base: m.filmStart || R.firstTs || events[0]?.ts || 0, offset: m.videoOffset || 0, ts, vt };
+  const base = m.filmStart || R.firstTs || events[0]?.ts || 0, offset = m.videoOffset || 0;
+  // a first serve time the coach set is a hint for the pairing; the default one is only a guess, so rhythm decides
+  let rally: Map<string, [number, number]> | undefined;
+  if (m.rallies?.length) {
+    const rs = m.rallies, last = R.log[R.log.length - 1];
+    const key = [m.id, rs.length, rs[0].start, rs[rs.length - 1].end, R.log.length, last?.id, m.filmStart, offset, vt.size].join("|");
+    rally = PAIRED.get(key);
+    if (!rally) { rally = rallyOfPlays(rs, R.log, ts, vt, m.filmStart ? base / 1000 - offset : undefined); if (PAIRED.size > 30) PAIRED.clear(); PAIRED.set(key, rally); }
+  }
+  return { base, offset, ts, vt, rally };
 }
-/** Seconds into the video for a play. */
-/** Plays statted in Film Room carry their exact video time; others are timed from when they were entered. */
-export const videoTime = (T: FilmTiming, id: string) => T.vt?.get(id) ?? ((T.ts.get(id) ?? T.base) - T.base) / 1000 + T.offset;
+/** Seconds into the video for a play. Plays statted in Film Room carry their exact video time; plays tracked live
+ * go by their rally once the whistle found it (a couple of seconds before its end whistle), else by when they were
+ * entered. */
+export const videoTime = (T: FilmTiming, id: string) => T.vt?.get(id) ?? (T.rally?.get(id) ? Math.max(T.rally.get(id)![0], T.rally.get(id)![1] - 4) : ((T.ts.get(id) ?? T.base) - T.base) / 1000 + T.offset);
+/** The play's whole rally, serve whistle to end whistle, when known. */
+export const rallyTime = (T: FilmTiming, id: string) => T.rally?.get(id) || null;
 
 const HIGHLIGHT: Record<string, number> = { K: 5, KT: 5, SA: 5, BS: 5, BA: 4, BT: 2, D: 2, AST: 1, P3: 1 };
 const NAMES: Record<string, string> = { K: "Kill", KT: "Kill off the block", SA: "Ace", BS: "Solo block", BA: "Block", BT: "Block touch", D: "Dig", AST: "Set for a kill", P3: "Perfect pass", AE: "Attack error", AB: "Blocked", SEN: "Serve error", SEO: "Serve error", P0: "Shanked pass", DE: "Dig error", OK: "Their kill", OA: "Their ace", OE: "Their error" };
 export const playName = (t: string, long?: string) => NAMES[t] || long || t;
 
-/** Clips for the plays in `log` that pass `keep`, against the match video. lead/tail in seconds. */
-export function clipsFrom(m: { id: string; video?: string; date: string; opp: string }, T: FilmTiming, log: LogEntry[], keep: (l: LogEntry) => boolean, name: (l: LogEntry) => string, lead = 8, tail = 2): Clip[] {
+/** Clips for the plays in `log` that pass `keep`, against the match video. lead/tail in seconds.
+ * A play tracked live whose rally the whistle found is clipped as that whole rally (its tap time is only roughly
+ * when it happened); `whole` clips every play that way, film-statted ones too. */
+export function clipsFrom(m: { id: string; video?: string; date: string; opp: string }, T: FilmTiming, log: LogEntry[], keep: (l: LogEntry) => boolean, name: (l: LogEntry) => string, lead = 8, tail = 2, whole = false): Clip[] {
   if (!m.video) return [];
+  const seen = new Map<string, Clip>();
   return log.filter((l) => (l.kind === "stat" || l.kind === "tag") && keep(l)).map((l) => {
-    const at = videoTime(T, l.id), s = l as any;
-    return { id: m.id + ":" + l.id, matchId: m.id, url: m.video!, start: Math.max(0, Math.round((at - lead) * 10) / 10), end: Math.round((at + tail) * 10) / 10, label: name(l), t: s.t || "TAG", p: s.p, date: m.date, opp: m.opp, score: s.w ? `${s.us}–${s.them}` : undefined, set: s.set };
-  });
+    const at = videoTime(T, l.id), s = l as any, r = rallyTime(T, l.id), useRally = !!r && (whole || !T.vt?.has(l.id));
+    const start = useRally ? r![0] : Math.max(0, Math.round((at - lead) * 10) / 10), end = useRally ? r![1] : Math.round((at + tail) * 10) / 10;
+    const c: Clip = { id: m.id + ":" + l.id, matchId: m.id, url: m.video!, start, end, label: name(l), t: s.t || "TAG", p: s.p, date: m.date, opp: m.opp, score: s.w ? `${s.us}–${s.them}` : undefined, set: s.set };
+    // two plays in one rally, each clipped as the rally: one clip that names both
+    if (useRally) { const k = start + "-" + end, first = seen.get(k); if (first) { if (!first.label.includes(c.label)) first.label += " + " + c.label; return null; } seen.set(k, c); }
+    return c;
+  }).filter((c): c is Clip => !!c);
 }
 
 /** How much a play's moment matters: a point late in a close set counts more than one at 3–1. From the score after the

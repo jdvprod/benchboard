@@ -289,8 +289,8 @@ function FilmWork({ m }: { m: Match }) {
           <FilmNumbers R={R} />
           {src ? <Tracker m={m} /> : <p className="empty">Add the video to start statting.</p>}
         </div>}
-        {tab === "auto" && (src ? <><AutoStat m={m} vid={vid} onSeek={(t) => seek(t)} />{(m.touches?.length || 0) > 0 && <SkillClips m={m} onAdded={(sid) => { setOpenSession(sid); setTab("sessions"); }} />}</> : <p className="empty">Add the video to read it.</p>)}
-        {tab === "find" && src && <SkillClips m={m} onAdded={(sid) => { setOpenSession(sid); setTab("sessions"); }} onRead={() => setTab("auto")} />}
+        {tab === "auto" && (src ? <><AutoStat m={m} vid={vid} onSeek={(t) => seek(t)} />{(m.touches?.length || 0) > 0 && <SkillClips m={m} T={T} log={R.log} onAdded={(sid) => { setOpenSession(sid); setTab("sessions"); }} />}</> : <p className="empty">Add the video to read it.</p>)}
+        {tab === "find" && src && <SkillClips m={m} T={T} log={R.log} onAdded={(sid) => { setOpenSession(sid); setTab("sessions"); }} onRead={() => setTab("auto")} />}
         {tab === "find" && <FindClips m={m} R={R} T={T} onSeek={(t) => { seek(t); vid.current?.play().catch(() => {}); }} onAdded={(sid) => { setOpenSession(sid); setTab("sessions"); }} />}
         {tab === "breakdown" && <Breakdown m={m} R={R} T={T} onSeek={(t) => { seek(t); vid.current?.play().catch(() => {}); }} onAdded={(sid) => { setOpenSession(sid); setTab("sessions"); }} />}
         {tab === "sessions" && <SessionsPanel m={m} src={src} open={openSession} setOpen={setOpenSession} nowAt={() => vid.current?.currentTime || 0} lead={m.film ? 5 : 8} />}
@@ -339,7 +339,8 @@ function FindClips({ m, R, T, onSeek, onAdded }: { m: Match; R: Replay; T: Retur
     setBusy(false);
   };
   const rows = q ? R.log.filter((l) => matchQuery(q.q, l)) : [];
-  const clips = q && m.video ? clipsFrom(m, T, rows, () => true, label, lead, tail) : [];
+  const [whole, setWhole] = useState(false), lined = T.rally?.size || 0;
+  const clips = q && m.video ? clipsFrom(m, T, rows, () => true, label, lead, tail, whole) : [];
   const playable = clips.filter((c) => resolve(c));
   const onePlayer = q && q.q.players.length === 1 ? q.q.players[0] : null;
   const title = text.trim() ? text.trim()[0].toUpperCase() + text.trim().slice(1) : "Clips";
@@ -354,7 +355,9 @@ function FindClips({ m, R, T, onSeek, onAdded }: { m: Match; R: Replay; T: Retur
       <div className="fr-understood"><span className="small muted">{q.by === "ai" ? "Read as" : "Looking for"}</span>{q.chips.map((c) => <span key={c} className="fr-chip">{c}</span>)}</div>
       <div className="row" style={{ justifyContent: "space-between" }}>
         <b>{rows.length ? plural(rows.length, "play") : "No plays match"}</b>
-        <span className="row small" style={{ gap: 6 }}>Clip from <input className="input" type="number" min={0} max={20} value={lead} onChange={(e) => setLead(Math.max(0, Math.min(20, +e.target.value || 0)))} style={{ width: 56 }} aria-label="Seconds before" /> s before to <input className="input" type="number" min={0} max={10} value={tail} onChange={(e) => setTail(Math.max(0, Math.min(10, +e.target.value || 0)))} style={{ width: 52 }} aria-label="Seconds after" /> s after</span>
+        {!m.film && lined > 0 ? <span className="small muted">Each clip is its whole rally, lined up with the whistle ({lined} plays matched)</span> : <>
+        {lined > 0 && <label className="row small" style={{ gap: 6 }}><input type="checkbox" checked={whole} onChange={(e) => setWhole(e.target.checked)} /> Whole rally, whistle to whistle</label>}
+        {!whole && <span className="row small" style={{ gap: 6 }}>Clip from <input className="input" type="number" min={0} max={20} value={lead} onChange={(e) => setLead(Math.max(0, Math.min(20, +e.target.value || 0)))} style={{ width: 56 }} aria-label="Seconds before" /> s before to <input className="input" type="number" min={0} max={10} value={tail} onChange={(e) => setTail(Math.max(0, Math.min(10, +e.target.value || 0)))} style={{ width: 52 }} aria-label="Seconds after" /> s after</span>}</>}
       </div>
       {rows.length > 0 && <div className="row">
         {playable.length > 0 && <button className={"btn" + (play ? "" : " primary")} onClick={() => setPlay(!play)}>{play ? "Hide clips" : `Watch ${plural(playable.length, "clip")} back to back`}</button>}

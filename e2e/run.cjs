@@ -1159,6 +1159,7 @@ const scenarios = {
     await p.getByLabel("Ask for clips").fill("Maya's kills"); await p.getByRole("button", { name: "Find", exact: true }).click(); await p.waitForTimeout(200);
     ok("clip search: understands a player and a play", /Kills/.test(await p.locator(".fr-understood").innerText()) && /#7 Maya/.test(await p.locator(".fr-understood").innerText()), await p.locator(".fr-understood").innerText());
     ok("clip search: finds the kill at its moment", (await p.locator(".fr-rows li").count()) === 1 && /^0:04/.test(await p.locator(".fr-rows li").first().innerText()), await p.locator(".fr-find").innerText());
+    ok("clip search: once the whistle found the rallies, a clip can be the whole rally", (await p.getByLabel("Whole rally, whistle to whistle").count()) === 1);
     await p.getByRole("button", { name: "All solo blocks" }).click(); await p.waitForTimeout(200);
     if (process.env.SHOTS) await p.screenshot({ path: path.join(process.env.SHOTS, "film-find.png"), fullPage: true });
     ok("clip search: one tap examples", (await p.locator(".fr-rows li").count()) === 1 && /Zoe/.test(await p.locator(".fr-rows").innerText()));
