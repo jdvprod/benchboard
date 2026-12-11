@@ -12,8 +12,9 @@ q <<'SQL'
 create schema auth;
 create table auth.users (id uuid primary key, email text, created_at timestamptz not null default now(), raw_user_meta_data jsonb not null default '{}');
 create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
-create role anon; create role authenticated;
+create role anon; create role authenticated; create role service_role bypassrls;
 -- what Supabase does before our schema runs: anon and authenticated get every new table and function by default
+-- (service_role is left out here on purpose: the schema must grant the edge functions' server role what they call)
 grant usage on schema public to anon, authenticated;
 alter default privileges in schema public grant select, insert, update, delete on tables to anon, authenticated;
 alter default privileges in schema public grant usage, select on sequences to anon, authenticated;
@@ -60,7 +61,7 @@ check "select recruit_board('b1b1b1')->'players'->0->>'clips';" "1" "recruiting 
 expect "$(q -c "set role anon; select count(*) from recruit_boards;" 2>&1 | grep -c 'permission denied')" "1" "anon can't read boards directly"
 expect "$(q -c "set role anon; select count(*) from push_subs;" 2>&1 | grep -c 'permission denied')" "1" "anon can't read notification subscriptions"
 expect "$(q -c "set role anon; select count(*) from records;" 2>&1 | grep -c 'permission denied')" "1" "anon can't read records directly"
-check "select schema_version();" "43" "schema version is reported"
+check "select schema_version();" "44" "schema version is reported"
 check "select abs(server_time() - (extract(epoch from now()) * 1000)::bigint) < 5000;" "t" "server time is in milliseconds"
 # row level security as signed-in coaches: A owns a team, B is a stranger until invited as a viewer
 A=aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa; B=bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb
@@ -442,6 +443,9 @@ expect "$(q -c "select coalesce(string_agg(proname, ','), '') from pg_proc p joi
 expect "$(q -c "select string_agg(proname, ',' order by proname) from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and has_function_privilege('anon', p.oid, 'execute');")" "beach_view,helper_open,helper_push,lesson_public,lesson_signup,recruit_board,recruit_seen,recruit_view,schema_version,season_view,server_time,stream_check,support_send,watch" "without an account only the public page functions run"
 expect "$(q -c "select coalesce(string_agg(table_name || ':' || privilege_type, ','), '') from information_schema.role_table_grants where grantee = 'anon' and table_schema = 'public';")" "app_errors:INSERT" "without an account no table can be read or changed"
 expect "$(q -c "select has_function_privilege('authenticated', 'public.ai_bump(uuid)', 'execute');")" "f" "the AI counter is server-only"
+expect "$(q -c "select has_function_privilege('service_role', 'public.ai_bump(uuid)', 'execute') and has_function_privilege('service_role', 'public.ai_limit_for(uuid)', 'execute') and has_function_privilege('service_role', 'public.is_blocked(uuid)', 'execute');")" "t" "the AI function's server role can count requests, read limits and see blocked accounts"
+expect "$(q -c "select has_table_privilege('service_role', 'public.stream_sessions', 'insert') and has_table_privilege('service_role', 'public.stream_sessions', 'update');")" "t" "the stream function's server role can open and close streams"
+expect "$(q -c "set role service_role; select ai_bump('11111111-1111-1111-1111-111111111111'); select ai_bump('11111111-1111-1111-1111-111111111111');" | tail -1)" "2" "the server role counts a coach's AI requests"
 expect "$(q -c "set role anon; select count(*) from records;" 2>&1 | grep -c 'permission denied')" "1" "anon can't read team data directly"
 expect "$(q -c "set role anon; select admin_overview();" 2>&1 | grep -c 'permission denied')" "1" "anon can't call admin functions"
 expect "$(q -c "set role authenticated; select set_config('request.jwt.claim.sub', '$E', false); select admin_overview();" 2>&1 | grep -c 'Admins only')" "1" "signed-in non-admins are turned away by admin functions"
@@ -527,6 +531,8 @@ q -c "update stream_settings set cap = 3000 where team_id = 'tk';" >/dev/null
 expect "$(asall $GMA "select stream_stop('$SID');" | grep -c 'Only the person')" "1" "a viewer can't stop someone's stream"
 as $TM "select stream_stop('$SID');" >/dev/null
 expect "$(as $PAR "select stream_alive('$SID')->>'go';")" "false" "a coach stops it; the phone hears on its next check-in"
+expect "$(q -c "select count(*) from stream_beats where session_id = '$SID';")" "0" "once a stream ends, who watched it isn't kept"
+expect "$(q -c "select ops_cleanup()->>'streams';")" "0" "the cleanup keeps a stream's record for 90 days"
 expect "$(as $TM "select stream_admin('tk')->>'used';")" "1" "coaches see this month's minutes"
 as $TM "select stream_set('tk', false);" >/dev/null
 expect "$(as $PAR "select stream_check('strm01', 'm1')->>'stream';")" "off" "coaches can turn streaming off for the team"

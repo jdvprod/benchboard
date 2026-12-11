@@ -1,5 +1,5 @@
 /** Film Room's AI stats: FloorCall reads the film (src/film/auto) and drafts the match's stats; the coach checks
- * them, names who made each play, and adds them. Everything runs on this device. */
+ * them, names who made each play, and adds them. The film is read on this device; only "Name players from jersey numbers" sends cut-out pictures of our players to Claude. */
 import { useMemo, useRef, useState, type MouseEvent } from "react";
 import type { Match } from "../../data/model";
 import { activePlayers, get, logsOf, patch, save, toast, useVersion } from "../../data/store";
@@ -8,7 +8,7 @@ import { ACTIONS, ActionCode } from "../../sports/volleyball/actions";
 import { readFilm, FilmRead } from "../../film/auto/run";
 import { draftPlays, scoringTouch, setsOf, toEvents } from "../../film/auto/toEvents";
 import type { Half } from "../../film/auto/rally";
-import { readJerseys, shotsFor, voteNumbers } from "../../film/auto/jerseys";
+import { PER_SHEET, SHEETS_PER_ASK, readJerseys, shotsFor, voteNumbers } from "../../film/auto/jerseys";
 import { seekVideo } from "../../motion/pose";
 import { aiAvailable, askJson } from "../../ai/client";
 
@@ -95,6 +95,7 @@ export function AutoStat({ m, vid, onSeek }: { m: Match; vid: { current: HTMLVid
   const already = get("logs", m.id + "|film-ai")?.events.length || 0;
   // names from jersey numbers: close looks at our players who touched the ball, read by Claude
   const [jBusy, setJBusy] = useState<number | null>(null), [jMsg, setJMsg] = useState("");
+  const asks = useMemo(() => { if (!read || !court) return 0; const S = setsOf(read.rallies, court.us); return Math.ceil(shotsFor(read.rallies, (ri) => S[ri].us).length / (PER_SHEET * SHEETS_PER_ASK)); }, [read, court]);
   const readNumbers = async () => {
     if (!read || !vid.current || !court) return;
     const S = setsOf(read.rallies, court.us), shots = shotsFor(read.rallies, (ri) => S[ri].us);
@@ -142,7 +143,7 @@ export function AutoStat({ m, vid, onSeek }: { m: Match; vid: { current: HTMLVid
     {read && <div className="as-step"><b>4. Check and add</b>
       <p className="small">{read.rallies.length} rallies read in {Math.round(read.sec)} s. {read.rallies.filter((r) => r.winnerFrom === "next-serve").length} have the winner from the next serve; the rest are a best guess (marked). Blocks are the hardest call from behind the baseline: check them.</p>
       <div className="row">{jBusy != null ? <><progress max={1} value={jBusy} aria-label="Reading jersey numbers" /><button className="btn sm" onClick={() => { stop.current = true; }}>Stop</button></>
-        : aiAvailable() ? <button className="btn" onClick={readNumbers}>Name players from jersey numbers</button>
+        : aiAvailable() ? <button className="btn" onClick={readNumbers}>Name players from jersey numbers{asks ? ` (${asks} AI request${asks === 1 ? "" : "s"})` : ""}</button>
         : <span className="small muted">Sign in to name players from their jersey numbers with AI.</span>}
         {jMsg && <span className="small" role="status">{jMsg}</span>}</div>
       {jBusy == null && aiAvailable() && !jMsg && <span className="small muted">Close looks at our players who touched the ball go to Claude to read their numbers. Nothing else from the film leaves this device.</span>}

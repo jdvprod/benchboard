@@ -4,7 +4,7 @@
 // Secrets (Edge Functions → Secrets): CF_ACCOUNT_ID (your Cloudflare account ID) and CF_STREAM_TOKEN (a Cloudflare API
 //         token with the "Stream: Edit" permission). Supabase provides SUPABASE_URL, SUPABASE_ANON_KEY and
 //         SUPABASE_SERVICE_ROLE_KEY.
-// Who may do what is decided in the database (stream_check, stream_stop in supabase/schema.sql, version 43); this
+// Who may do what is decided in the database (stream_check, stream_stop in supabase/schema.sql, version 43 or later); this
 // function only opens and closes streams at Cloudflare.
 //
 // Actions (POST JSON, signed in):
@@ -14,7 +14,7 @@
 
 const cors = { "access-control-allow-origin": "*", "access-control-allow-headers": "authorization, apikey, content-type", "access-control-allow-methods": "POST, OPTIONS" };
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { ...cors, "content-type": "application/json" } });
-const URL_ = Deno.env.get("SUPABASE_URL")!, SERVICE = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, ANON = Deno.env.get("SUPABASE_ANON_KEY")!;
+const URL_ = Deno.env.get("SUPABASE_URL")!, SERVICE = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, ANON = Deno.env.get("SUPABASE_ANON_KEY") || Deno.env.get("SUPABASE_PUBLISHABLE_KEY") || "";
 const ACC = Deno.env.get("CF_ACCOUNT_ID"), TOKEN = Deno.env.get("CF_STREAM_TOKEN");
 const svc = { apikey: SERVICE, authorization: "Bearer " + SERVICE, "content-type": "application/json" };
 const rest = (path: string, init: RequestInit = {}) => fetch(`${URL_}/rest/v1/${path}`, { ...init, headers: { ...svc, ...(init.headers || {}) } });
@@ -51,8 +51,11 @@ Deno.serve(async (req) => {
     const made = await cf("live_inputs", { method: "POST", body: JSON.stringify({ meta: { name: `FloorCall ${team} ${mid}`.slice(0, 120) }, recording: { mode: "off" } }) }).then((r) => r.json()).catch(() => null);
     const inp = made?.result;
     if (!inp?.uid || !inp.webRTC?.url || !inp.webRTCPlayback?.url) return json(502, { error: "Cloudflare didn't open the stream. Try again in a minute." });
-    const row = await rest("stream_sessions", { method: "POST", headers: { prefer: "return=representation" }, body: JSON.stringify({ team_id: team, match_id: mid, user_id: who.id, input_uid: inp.uid, whep: inp.webRTCPlayback.url }) }).then((r) => r.json());
-    return json(200, { id: row?.[0]?.id, whip: inp.webRTC.url });
+    const row = await rest("stream_sessions", { method: "POST", headers: { prefer: "return=representation" }, body: JSON.stringify({ team_id: team, match_id: mid, user_id: who.id, input_uid: inp.uid, whep: inp.webRTCPlayback.url }) }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+    const id = row?.[0]?.id;
+    // a stream FloorCall can't keep track of (count, stop, sweep) is closed at once rather than left running
+    if (!id) { await cf(`live_inputs/${inp.uid}`, { method: "DELETE" }).catch(() => null); return json(503, { error: "The stream couldn't be saved. The server needs the latest database setup (schema.sql)." }); }
+    return json(200, { id, whip: inp.webRTC.url });
   }
 
   if (b.action === "stop") {

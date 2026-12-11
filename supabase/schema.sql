@@ -1028,7 +1028,7 @@ revoke all on function public.tryout_publish(text, jsonb), public.tryout_open(te
 grant execute on function public.tryout_publish(text, jsonb), public.tryout_open(text), public.tryout_rate(text, text, jsonb), public.tryout_all(text), public.tryout_unshare(text) to authenticated;
 
 -- 25: the team page also lists upcoming practices (see season_view). 26: tryouts shared with evaluators. 27: a practice plan the coach chose to show.
-create or replace function public.schema_version() returns int language sql immutable as $$ select 43 $$;
+create or replace function public.schema_version() returns int language sql immutable as $$ select 44 $$;
 grant execute on function public.schema_version() to anon, authenticated;
 
 -- ---------- server clock: devices correct their clocks so plays from several phones merge in order ----------
@@ -1721,13 +1721,18 @@ revoke execute on function public.ops_digest() from public, anon, authenticated;
 -- answered Contact messages after 2 years.
 create or replace function public.ops_cleanup() returns jsonb
 language plpgsql security definer set search_path = public as $$
-declare a int; b int; c int; d int;
+declare a int; b int; c int; d int; e int := 0;
 begin
   delete from app_errors where at < now() - interval '90 days'; get diagnostics a = row_count;
   delete from app_alerts where at < now() - interval '90 days'; get diagnostics b = row_count;
   delete from ai_usage where day < current_date - 90; get diagnostics c = row_count;
   delete from support_messages where status = 'done' and created_at < now() - interval '2 years'; get diagnostics d = row_count;
-  return jsonb_build_object('errors', a, 'alerts', b, 'ai_usage', c, 'messages', d);
+  -- livestreams: who was watching is only for counting minutes while it's live; the record of a stream lasts 90 days
+  if to_regclass('public.stream_sessions') is not null then
+    delete from stream_beats b using stream_sessions s where b.session_id = s.id and (s.ended_at is not null or s.alive_at < now() - interval '1 day');
+    delete from stream_sessions where started_at < now() - interval '90 days'; get diagnostics e = row_count;
+  end if;
+  return jsonb_build_object('errors', a, 'alerts', b, 'ai_usage', c, 'messages', d, 'streams', e);
 end $$;
 revoke execute on function public.ops_cleanup() from public, anon, authenticated;
 
@@ -2247,6 +2252,7 @@ begin
   if s.id is null then return; end if;
   if s.user_id <> auth.uid() and not can_edit(s.team_id) then raise exception 'Only the person streaming or the team''s coaches can stop it.'; end if;
   update stream_sessions set ended_at = now() where id = sid and ended_at is null;
+  delete from stream_beats where session_id = sid; -- who watched isn't kept once it's over
 end $$;
 create or replace function public.admin_stream_cap(t text, cap_ int) returns void language plpgsql security definer set search_path = public as $$
 begin
@@ -2266,6 +2272,14 @@ grant execute on function public.watch(text), public.season_view(text), public.r
 -- Signed in: every function (each checks who is calling), except the server-only AI counter.
 grant execute on all functions in schema public to authenticated;
 revoke execute on function public.ai_bump(uuid), public.code_key(), public.code_gate(), public.code_miss(text), public.ai_limit_for(uuid), public.error_digest(int), public.ops_digest(), public.ops_cleanup(), public.transfer_team_to(text, uuid) from authenticated;
+-- the edge functions' server role keeps what they need (Supabase grants this by default; said out loud so it can't be lost)
+do $$ begin
+  if exists (select 1 from pg_roles where rolname = 'service_role') then
+    grant execute on function public.ai_bump(uuid), public.ai_limit_for(uuid), public.is_blocked(uuid) to service_role;
+    grant usage on schema public to service_role;
+    grant select, insert, update on public.stream_sessions to service_role;
+  end if;
+end $$;
 -- Functions added later start closed to anyone without an account.
 alter default privileges in schema public revoke execute on functions from public, anon;
 -- Tables: no account needed only to send a crash report; everything else goes through the functions above.

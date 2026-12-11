@@ -59,6 +59,9 @@
 <h3>FloorCall Lessons</h3>
 <p>Trainers enter their athletes (name, graduation year, position, club, a contact detail and private notes), sessions (time, place, focus, rep counts, notes shared with the athlete, and whether a lesson was marked paid), and who booked open sessions. Athletes and parents who join with a trainer's code are linked to that athlete. If a trainer publishes a clinic sign-up page, anyone can request a spot by giving a name, a contact detail and an optional note, which only that trainer sees. FloorCall doesn't process lesson payments.</p>
 
+<h3>Parent livestreams on FloorCall Live</h3>
+<p>If a team's coaches turn livestreams on, a parent or guardian the coaches approved can stream a match from their phone to the team's FloorCall Live page. The video and sound go through Cloudflare Stream to signed-in followers of that team while it's live, with the gamecast's score and stats shown over it. Streams aren't recorded: when a stream ends, the video is gone. We keep who streamed which match and when (for 90 days), which guardians the coaches approved, and how many minutes the team's viewers watched each month, to apply the team's monthly limit. While a stream is live we note which signed-in accounts are watching it so each viewer's minutes count once; that list is deleted when the stream ends. The coaches or the person streaming can end a stream at any time.</p>
+
 <h3>FloorCall Beach and the drill library</h3>
 <p>Beach matches are kept on the scorer's device. A shared match link carries the match inside the link; if the scorer chooses "Go live", the match is kept on our servers only while it's shared. Drills a coach sends to the team are kept with the team so its players can see them; we don't collect health or fitness data in the drill library. If you're signed in, the drills you star as favorites and drills you write yourself are kept with your account so they appear on every device; a coach's own drill is visible to their team only if the coach sends it to them. If your coach sends you drills, we keep which drills the team's coaches picked.</p>
 
@@ -66,7 +69,7 @@
 <p>When you use the Contact page or a Help link, we keep your name, email, topic, message, which site you wrote from and, if you report a problem, basic device details (browser and app version) so we can help.</p>
 
 <h3>AI features</h3>
-<p>AI features (for example match and season reports, scouting reports, timeout talking points, report cards, film summaries and lineup or practice suggestions) run only when someone taps them. Then a summary of the relevant statistics, and notes the coaches wrote for that purpose, is sent to our AI provider to write the answer. Players appear in it by jersey number and first name, never by last name, contact details, photos or coaches' private player notes. We count AI requests per account to apply daily limits. You can hide AI features in Settings. If an account uses its own AI key, those requests go straight from the device to that provider under the account holder's agreement with it.</p>
+<p>AI features (for example match and season reports, scouting reports, timeout talking points, report cards, film summaries and lineup or practice suggestions) run only when someone taps them. Then a summary of the relevant statistics, and notes the coaches wrote for that purpose, is sent to our AI provider to write the answer. Players appear in it by jersey number and first name, never by last name, contact details or coaches' private player notes. No pictures are sent, with one exception the coach chooses: in Film Room, "Name players from jersey numbers" sends small cut-out pictures of the coach's own players who touched the ball in that film, so the AI can read the numbers on their jerseys. The rest of the film stays on the coach's device, FloorCall doesn't keep the pictures, and our AI provider doesn't train on them. Film Room's AI stats, rally finder and clip maker otherwise read the video on the coach's device and upload nothing. We count AI requests per account to apply daily limits. You can hide AI features in Settings. If an account uses its own AI key, those requests go straight from the device to that provider under the account holder's agreement with it.</p>
 
 <h3>Information stored on your device</h3>
 <p>FloorCall works offline, so it keeps your teams, settings, sign-in session and changes waiting to sync in your browser's storage (IndexedDB and local storage) on your device. The only cookie FloorCall sets is the device check above. We don't use advertising, analytics or tracking cookies or pixels.</p>
@@ -109,6 +112,7 @@
 <tr><td>Team film session</td><td>Signed-in people with the session's link</td><td>The clips and notes the coach chose. The coach sees who opened it and how many clips they watched.</td></tr>
 <tr><td>Shared tryout</td><td>The head coach and the evaluators with the code</td><td>Names, numbers, positions and grades of players trying out, with ratings and notes.</td></tr>
 <tr><td>FloorCall Lessons</td><td>The trainer; each athlete and their parents (only their own lessons); a clinic page: anyone with its link</td><td>Athletes see their own sessions, shared notes and rep counts. Trainers' private notes stay private. A clinic page shows the clinic, not who signed up.</td></tr>
+<tr><td>Parent livestream</td><td>Signed-in followers of the team, while it's live</td><td>Whatever the camera shows, with the gamecast's score and stats. Not recorded.</td></tr>
 <tr><td>Beach live match</td><td>Anyone with that match's link, while the scorer shares it</td><td>The names the scorer typed, the score and stats.</td></tr>
 <tr><td>Profile views</td><td>The player's coaches</td><td>How many times a shared profile was opened and when. Visitors aren't identified.</td></tr>
 </tbody>
@@ -121,7 +125,7 @@
 <li><b>With service providers</b> that run FloorCall for us, under contracts that limit their use of the information to providing their service:
 <ul>
 <li>Supabase: database, accounts and sign-in, file storage and server functions.</li>
-<li>Cloudflare: hosting and delivery of the websites and app.</li>
+<li>Cloudflare: hosting and delivery of the websites and app, and carrying parent livestreams (Cloudflare Stream), which aren't recorded.</li>
 <li>Resend: delivery of account, security and (if you opted in) news emails.</li>
 <li>Anthropic: AI features, only when someone uses one. Anthropic doesn't train its models on this information.</li>
 <li>Stripe: payments, if and when you buy a paid plan. Stripe receives your payment details directly; we don't store card numbers.</li>

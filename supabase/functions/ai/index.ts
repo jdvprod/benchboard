@@ -31,19 +31,25 @@ Deno.serve(async (req) => {
   if (!prompt) return json(400, { error: "Nothing to ask." });
   const maxTokens = Math.min(2000, Math.max(100, +body?.max_tokens || 1800));
   // pictures (the film reader's jersey sheets): up to 4 JPEG/PNG, each under 1.5 MB of base64
-  const images = (Array.isArray(body?.images) ? body.images : []).slice(0, 4)
-    .filter((im: any) => (im?.media_type === "image/jpeg" || im?.media_type === "image/png") && typeof im?.data === "string" && im.data.length < 1_500_000 && /^[A-Za-z0-9+/=]+$/.test(im.data))
-    .map((im: any) => ({ type: "image", source: { type: "base64", media_type: im.media_type, data: im.data } }));
+  // a question about pictures is never sent without them: one bad picture turns the whole request away
+  const raw: any[] = Array.isArray(body?.images) ? body.images : [];
+  const okImage = (im: any) => (im?.media_type === "image/jpeg" || im?.media_type === "image/png") && typeof im?.data === "string" && im.data.length > 100 && im.data.length < 1_500_000 && /^[A-Za-z0-9+/]+={0,2}$/.test(im.data);
+  if (raw.length > 4 || !raw.every(okImage)) return json(400, { error: "Up to 4 pictures, each a JPEG or PNG under about 1 MB." });
+  const images = raw.map((im) => ({ type: "image", source: { type: "base64", media_type: im.media_type, data: im.data } }));
   const content = images.length ? [...images, { type: "text", text: prompt }] : prompt;
 
   // daily limit per coach
   const url = Deno.env.get("SUPABASE_URL")!, service = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
   const h = { apikey: service, authorization: "Bearer " + service, "content-type": "application/json" };
+  const rpc = (name: string) => fetch(`${url}/rest/v1/rpc/${name}`, { method: "POST", headers: h, body: JSON.stringify({ uid }) }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+  if ((await rpc("is_blocked")) === true) return json(403, { error: "This account can't use AI features." });
   const own = await fetch(`${url}/rest/v1/rpc/ai_limit_for`, { method: "POST", headers: h, body: JSON.stringify({ uid }) }).then((r) => (r.ok ? r.json() : -1)).catch(() => -1);
   const limit = +own >= 0 ? +own : +(Deno.env.get("AI_DAILY_LIMIT") || 40);
   if (limit === 0) return json(403, { error: "AI features are off for this account." });
-  const used = await fetch(`${url}/rest/v1/rpc/ai_bump`, { method: "POST", headers: h, body: JSON.stringify({ uid }) }).then((r) => r.ok ? r.json() : 0).catch(() => 0);
-  if (+used > limit) return json(429, { error: `You've used today's ${limit} AI requests. They reset tomorrow. Need more? Ask us from the Help page.` });
+  // count before calling Claude; if the count can't be kept, don't call (no uncounted spending)
+  const used = await rpc("ai_bump");
+  if (typeof used !== "number") return json(503, { error: "AI usage couldn't be counted. The server needs the latest database setup (schema.sql)." });
+  if (used > limit) return json(429, { error: `You've used today's ${limit} AI requests. They reset tomorrow. Need more? Ask us from the Help page.` });
 
   const res = await fetch("https://api.anthropic.com/v1/messages", {
     method: "POST",

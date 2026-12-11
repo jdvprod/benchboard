@@ -1855,7 +1855,7 @@ const scenarios = {
       return r.fulfill({ status: 200, contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: JSON.stringify({ content: [{ type: "text", text: JSON.stringify(reply) }], stop_reason: "end_turn" }) });
     });
     await p.getByRole("tab", { name: "Find clips" }).click(); await p.getByRole("tab", { name: "AI film" }).click(); // re-render now that AI is on (the read is kept)
-    await p.getByRole("button", { name: "Name players from jersey numbers" }).click();
+    await p.getByRole("button", { name: /^Name players from jersey numbers/ }).click();
     await p.locator(".as [role=status]").filter({ hasText: /numbers/ }).waitFor({ timeout: 30000 }).catch(() => {});
     ok("jersey numbers: pictures of our players go to Claude, and the numbers name the plays", Array.isArray(sent) && sent.some((x) => x.type === "image" && x.source?.media_type === "image/jpeg" && x.source.data.length > 1000) && /named [1-9]\d* plays/.test(await p.locator(".as").innerText()) && (await p.getByLabel(/^Who: Kill at /).first().inputValue()) !== "", (await p.locator(".as [role=status]").allInnerTexts()).join(" | ").slice(0, 200));
     if (process.env.SHOTS && Array.isArray(sent)) require("fs").writeFileSync(path.join(process.env.SHOTS, "jersey-sheet.jpg"), Buffer.from(sent.find((x) => x.type === "image").source.data, "base64"));
@@ -1908,6 +1908,8 @@ const scenarios = {
     await P.goto(season); await P.waitForTimeout(1200);
     await P.locator(".lv-notify").getByLabel("Your name").fill("Dana Lopez"); await P.locator(".lv-notify").getByLabel("Email", { exact: true }).fill("dana-stream@example.com"); await P.locator(".lv-notify").getByLabel("Password", { exact: true }).fill("family-pass-1");
     await P.locator(".lv-notify .ma-check input").first().check(); await P.locator(".lv-notify").getByRole("button", { name: "Create free account" }).last().click(); await P.waitForTimeout(900);
+    // the match reaches the team page on the coach's next sync: give it a moment, then look again
+    await P.locator("a[href*='/m/']").first().waitFor({ timeout: 10000 }).catch(async () => { await P.reload(); await P.waitForTimeout(2000); });
     const gameHref = await P.locator("a[href*='/m/']").first().getAttribute("href");
     await P.goto(new URL(gameHref, season).href); await P.waitForTimeout(1500);
     ok("livestream: a parent can go live during the match", (await P.getByRole("button", { name: "Go live from this phone" }).count()) === 1);
