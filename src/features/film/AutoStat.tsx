@@ -8,6 +8,9 @@ import { ACTIONS, ActionCode } from "../../sports/volleyball/actions";
 import { readFilm, FilmRead } from "../../film/auto/run";
 import { draftPlays, setsOf, toEvents } from "../../film/auto/toEvents";
 import type { Half } from "../../film/auto/rally";
+import { readJerseys, shotsFor, voteNumbers } from "../../film/auto/jerseys";
+import { seekVideo } from "../../motion/pose";
+import { aiAvailable, askJson } from "../../ai/client";
 
 const ORDER = ["near left", "near right", "far right", "far left"];
 const TEAM_CODES = new Set<ActionCode>(["OK", "OA", "OE", "TP", "UP"]);
@@ -90,6 +93,30 @@ export function AutoStat({ m, vid, onSeek }: { m: Match; vid: { current: HTMLVid
     setRead(null);
   };
   const already = get("logs", m.id + "|film-ai")?.events.length || 0;
+  // names from jersey numbers: close looks at our players who touched the ball, read by Claude
+  const [jBusy, setJBusy] = useState<number | null>(null), [jMsg, setJMsg] = useState("");
+  const readNumbers = async () => {
+    if (!read || !vid.current || !court) return;
+    const S = setsOf(read.rallies, court.us), shots = shotsFor(read.rallies, (ri) => S[ri].us);
+    if (!shots.length) { setJMsg("No players of ours to look at in this read."); return; }
+    setJBusy(0); setJMsg(""); stop.current = false;
+    try {
+      const res = await readJerseys(vid.current, shots, (prompt, images) => askJson<Record<string, unknown>>(prompt, { images, tier: "default" }), { seek: seekVideo, onProgress: (f) => setJBusy(f), stop: () => stop.current });
+      const nums = voteNumbers(shots, res), byNum = new Map(players.map((p) => [String(p.num), p.id]));
+      const named: Record<string, string> = {}; let plays = 0; const seen = new Set<string>();
+      drafts.forEach((d, ri) => d.plays.forEach((p, pi) => { if (p.track == null || TEAM_CODES.has(p.code)) return; const n = nums.get(`${ri}:${p.track}`), pid = n && byNum.get(n); if (pid && !who[`${ri}:${pi}`]) { named[`${ri}:${pi}`] = pid; plays++; } }));
+      setWho((w) => ({ ...named, ...w }));
+      // every touch in a named player's track, for clips by player
+      const cur = get("matches", m.id)?.touches || [];
+      const tn = new Map<number, string>();
+      read.rallies.forEach((r, ri) => r.touches.forEach((t) => { const n = t.track != null && nums.get(`${ri}:${t.track}`), pid = n && byNum.get(n); if (pid) tn.set(Math.round(t.t * 100) / 100, pid); }));
+      patch("matches", m.id, { touches: cur.map((x) => (x.p || !tn.has(x.t) ? x : { ...x, p: tn.get(x.t) })) });
+      for (const n of nums.values()) seen.add(n);
+      const off = [...seen].filter((n) => !byNum.has(n));
+      setJMsg(nums.size ? `Read ${nums.size} of ${new Set(shots.map((s) => s.key)).size} players' numbers and named ${plays} plays. Check them below.${off.length ? ` Not on your roster: #${off.join(", #")}.` : ""}` : "No numbers were clear enough to read. Name the plays below.");
+    } catch (e: any) { setJMsg(e?.name === "SecurityError" ? "This video can't be cut into pictures (it's from another site). Add the file itself to read numbers." : e?.message || "Couldn't read the numbers."); }
+    setJBusy(null);
+  };
   return <div className="stack as">
     <p className="small">FloorCall reads the film on this device: every touch, which side and player made it, and what it was (serve, pass, set, attack, block, dig), then drafts the stats. You check them and name the players before they count.</p>
     <div className="as-step"><b>1. Mark the court</b>
@@ -114,6 +141,11 @@ export function AutoStat({ m, vid, onSeek }: { m: Match; vid: { current: HTMLVid
     </div>
     {read && <div className="as-step"><b>4. Check and add</b>
       <p className="small">{read.rallies.length} rallies read in {Math.round(read.sec)} s. {read.rallies.filter((r) => r.winnerFrom === "next-serve").length} have the winner from the next serve; the rest are a best guess (marked). Blocks are the hardest call from behind the baseline: check them.</p>
+      <div className="row">{jBusy != null ? <><progress max={1} value={jBusy} aria-label="Reading jersey numbers" /><button className="btn sm" onClick={() => { stop.current = true; }}>Stop</button></>
+        : aiAvailable() ? <button className="btn" onClick={readNumbers}>Name players from jersey numbers</button>
+        : <span className="small muted">Sign in to name players from their jersey numbers with AI.</span>}
+        {jMsg && <span className="small" role="status">{jMsg}</span>}</div>
+      {jBusy == null && aiAvailable() && !jMsg && <span className="small muted">Close looks at our players who touched the ball go to Claude to read their numbers. Nothing else from the film leaves this device.</span>}
       {already > 0 && <p className="hint warn">This match already has {already} plays from an earlier read. Adding more can count rallies twice.</p>}
       <ol className="as-rallies">{drafts.map((d, ri) => { const r = read.rallies[ri]; return <li key={ri} className={drop.has(ri) ? "off" : ""}>
         <div className="as-rh"><label className="row small"><input type="checkbox" checked={!drop.has(ri)} onChange={() => setDrop((s) => { const n = new Set(s); n.has(ri) ? n.delete(ri) : n.add(ri); return n; })} /> Set {d.set} · rally {ri + 1}</label>

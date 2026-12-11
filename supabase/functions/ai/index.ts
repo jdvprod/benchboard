@@ -30,6 +30,11 @@ Deno.serve(async (req) => {
   const prompt = String(body?.prompt || "").slice(0, 60000);
   if (!prompt) return json(400, { error: "Nothing to ask." });
   const maxTokens = Math.min(2000, Math.max(100, +body?.max_tokens || 1800));
+  // pictures (the film reader's jersey sheets): up to 4 JPEG/PNG, each under 1.5 MB of base64
+  const images = (Array.isArray(body?.images) ? body.images : []).slice(0, 4)
+    .filter((im: any) => (im?.media_type === "image/jpeg" || im?.media_type === "image/png") && typeof im?.data === "string" && im.data.length < 1_500_000 && /^[A-Za-z0-9+/=]+$/.test(im.data))
+    .map((im: any) => ({ type: "image", source: { type: "base64", media_type: im.media_type, data: im.data } }));
+  const content = images.length ? [...images, { type: "text", text: prompt }] : prompt;
 
   // daily limit per coach
   const url = Deno.env.get("SUPABASE_URL")!, service = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
@@ -43,7 +48,7 @@ Deno.serve(async (req) => {
   const res = await fetch("https://api.anthropic.com/v1/messages", {
     method: "POST",
     headers: { "content-type": "application/json", "x-api-key": key, "anthropic-version": "2023-06-01" },
-    body: JSON.stringify({ model, max_tokens: maxTokens, messages: [{ role: "user", content: prompt }] }),
+    body: JSON.stringify({ model, max_tokens: maxTokens, messages: [{ role: "user", content }] }),
   }).catch(() => null);
   if (!res) return json(502, { error: "Couldn't reach Claude." });
   const out = await res.json().catch(() => null);

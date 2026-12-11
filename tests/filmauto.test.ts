@@ -101,3 +101,17 @@ test("a quick look finds where the ball is in play: close sightings make one str
   const { playSpans } = await import("../src/film/auto/pipeline");
   assert.deepEqual(playSpans([10, 10.5, 12, 14, 30, 50, 50.5, 51]), [{ start: 7.5, end: 15.5 }, { start: 47.5, end: 52.5 }]);
 });
+
+test("jersey numbers: our players' biggest looks, a majority vote per player, and tiles laid out on sheets", async () => {
+  const { shotsFor, voteNumbers, layout, PER_SHEET } = await import("../src/film/auto/jerseys");
+  const box = (h: number): [number, number, number, number] => [100, 100, h / 2, h];
+  const tracks = [{ id: 1, pts: [{ t: 1, box: box(100), score: 1 }, { t: 1.2, box: box(180), score: 1 }, { t: 2, box: box(170), score: 1 }, { t: 2.1, box: box(175), score: 1, guess: true }] }, { id: 2, pts: [{ t: 1, box: box(90), score: 1 }] }];
+  const rally: any = { start: 0, end: 5, touches: [{ t: 1.2, half: "near", track: 1 }, { t: 1.5, half: "far", track: 2 }, { t: 2, half: "near", track: 1 }], server: null, winner: null, winnerFrom: null, tracks };
+  const shots = shotsFor([rally], () => "near");
+  assert.deepEqual(shots.map((s) => [s.key, s.t]), [["0:1", 1.2], ["0:1", 2]]); // their player is skipped; the guessed box too
+  assert.deepEqual([...voteNumbers(shots, ["#7", "7"])], [["0:1", "7"]]);
+  assert.equal(voteNumbers(shots, ["7", "1"]).size, 0); // they disagree: no guess
+  assert.deepEqual([...voteNumbers(shots, [null, "07"])], [["0:1", "7"]]);
+  const L = layout(PER_SHEET * 5);
+  assert.equal(L[PER_SHEET].sheet, 1); assert.equal(L[PER_SHEET * 4].label, 1); assert.equal(L[PER_SHEET * 4 - 1].label, PER_SHEET * 4);
+});

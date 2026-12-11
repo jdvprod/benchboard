@@ -25,13 +25,17 @@ export const AI_ERRORS: Record<string, string> = {
   upstream: "Claude couldn't finish that. Try again.",
 };
 
-export async function ask(prompt: string, opts: { tier?: Tier; signal?: AbortSignal; maxTokens?: number } = {}): Promise<{ text: string; truncated: boolean }> {
+/** A picture sent along with the prompt (JPEG, base64 without the data: prefix). At most 4, each under ~1.5 MB. */
+export interface AiImage { media_type: "image/jpeg" | "image/png"; data: string }
+const contentOf = (prompt: string, images?: AiImage[]) => (images?.length ? [...images.slice(0, 4).map((im) => ({ type: "image", source: { type: "base64", media_type: im.media_type, data: im.data } })), { type: "text", text: prompt }] : prompt);
+
+export async function ask(prompt: string, opts: { tier?: Tier; signal?: AbortSignal; maxTokens?: number; images?: AiImage[] } = {}): Promise<{ text: string; truncated: boolean }> {
   if (AI_MODE === "off") throw new AiError("server_off", "AI features are off.");
   const key = getKey();
   if (!key) {
     if (AI_MODE !== "included" || !(cloudAvailable() && currentUser())) throw new AiError("no_key", AI_MODE === "included" ? AI_ERRORS.no_key : "Add your own Anthropic API key in Settings → AI features to use this.");
     let b: any;
-    try { b = await fn("ai", { model: MODELS[opts.tier || "default"], max_tokens: opts.maxTokens || 1800, prompt }, opts.signal); }
+    try { b = await fn("ai", { model: MODELS[opts.tier || "default"], max_tokens: opts.maxTokens || 1800, prompt, ...(opts.images?.length ? { images: opts.images.slice(0, 4) } : {}) }, opts.signal); }
     catch (e: any) {
       if (opts.signal?.aborted) throw new AiError("cancelled", AI_ERRORS.cancelled);
       if (e instanceof CloudError) {
@@ -51,7 +55,7 @@ export async function ask(prompt: string, opts: { tier?: Tier; signal?: AbortSig
     res = await fetch("https://api.anthropic.com/v1/messages", {
       method: "POST", signal: opts.signal,
       headers: { "content-type": "application/json", "x-api-key": key, "anthropic-version": "2023-06-01", "anthropic-dangerous-direct-browser-access": "true" },
-      body: JSON.stringify({ model: MODELS[opts.tier || "default"], max_tokens: opts.maxTokens || 1800, messages: [{ role: "user", content: prompt }] }),
+      body: JSON.stringify({ model: MODELS[opts.tier || "default"], max_tokens: opts.maxTokens || 1800, messages: [{ role: "user", content: contentOf(prompt, opts.images) }] }),
     });
   } catch (e: any) {
     if (opts.signal?.aborted) throw new AiError("cancelled", AI_ERRORS.cancelled);
@@ -67,7 +71,7 @@ export async function ask(prompt: string, opts: { tier?: Tier; signal?: AbortSig
   return { text, truncated: body.stop_reason === "max_tokens" };
 }
 
-export async function askJson<T = unknown>(prompt: string, opts: { tier?: Tier; signal?: AbortSignal } = {}): Promise<T> {
+export async function askJson<T = unknown>(prompt: string, opts: { tier?: Tier; signal?: AbortSignal; images?: AiImage[] } = {}): Promise<T> {
   const { text } = await ask(prompt + "\n\nReply with only the JSON value, no other text.", { ...opts, maxTokens: 1500 });
   const tryParse = (s: string) => { try { return { ok: true, v: JSON.parse(s) }; } catch { return { ok: false, v: null }; } };
   let r = tryParse(text.trim());

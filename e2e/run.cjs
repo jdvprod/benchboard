@@ -1845,6 +1845,21 @@ const scenarios = {
     ok("ai stats: the side-out rally, touch by touch", /us serve → them pass → them set → them attack → us dig → us set → us attack/.test(first), first.slice(0, 200));
     ok("ai stats: and the point from who served next", /our point/.test(first) && !/guess/.test(first));
     ok("ai stats: drafts our plays: serve, dig, assist, kill", /Serve in[\s\S]*Dig[\s\S]*Set assist[\s\S]*Kill/.test(first));
+    // jersey numbers: close looks at our players go to Claude as pictures; every number reads 7
+    let sent = null;
+    await p.evaluate(() => localStorage.setItem("bs-ai-key", "sk-ant-test"));
+    await p.route("https://api.anthropic.com/**", (r) => {
+      const c = JSON.parse(r.request().postData() || "{}").messages?.[0]?.content; sent = c;
+      const n = +((Array.isArray(c) ? c.find((x) => x.type === "text")?.text : c) || "").match(/show (\d+) numbered tiles/)?.[1] || 0;
+      const reply = Object.fromEntries(Array.from({ length: n }, (_, i) => [String(i + 1), "7"]));
+      return r.fulfill({ status: 200, contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: JSON.stringify({ content: [{ type: "text", text: JSON.stringify(reply) }], stop_reason: "end_turn" }) });
+    });
+    await p.getByRole("tab", { name: "Find clips" }).click(); await p.getByRole("tab", { name: "AI film" }).click(); // re-render now that AI is on (the read is kept)
+    await p.getByRole("button", { name: "Name players from jersey numbers" }).click();
+    await p.locator(".as [role=status]").filter({ hasText: /numbers/ }).waitFor({ timeout: 30000 }).catch(() => {});
+    ok("jersey numbers: pictures of our players go to Claude, and the numbers name the plays", Array.isArray(sent) && sent.some((x) => x.type === "image" && x.source?.media_type === "image/jpeg" && x.source.data.length > 1000) && /named [1-9]\d* plays/.test(await p.locator(".as").innerText()) && (await p.getByLabel(/^Who: Kill at /).first().inputValue()) !== "", (await p.locator(".as [role=status]").allInnerTexts()).join(" | ").slice(0, 200));
+    if (process.env.SHOTS && Array.isArray(sent)) require("fs").writeFileSync(path.join(process.env.SHOTS, "jersey-sheet.jpg"), Buffer.from(sent.find((x) => x.type === "image").source.data, "base64"));
+    await p.unroute("https://api.anthropic.com/**"); await p.evaluate(() => localStorage.removeItem("bs-ai-key"));
     await p.getByLabel(/^Who: Kill at /).first().selectOption({ label: "#7 Maya" });
     await p.getByLabel(/^Who: Dig at /).first().selectOption({ label: "#4 Jordan" });
     // clips by skill from the same read: every attack, ours; then just Maya's

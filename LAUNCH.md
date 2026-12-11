@@ -165,7 +165,10 @@ Setup (once):
 In a game statted from film, the **AI stats** tab reads the video on the coach's device: it marks every touch, which side and player made it, and what it was (serve, pass, set, attack, block, dig), takes the point from who served next, and drafts the plays. The coach checks them, picks who made each play, and adds them; they land in their own log on the match ("FloorCall film reader"), so they can be told apart from tapped plays.
 - Built on open, commercially licensed pieces: MediaPipe's object detector (EfficientDet-Lite, Apache 2.0) finds people and the ball; player tracking follows the ByteTrack method (MIT); the ball path and touch finding follow the TrackNet line of work (MIT). VolleyVision and Ultralytics YOLO are AGPL and are not used.
 - Best results: a camera high behind one end line, the whole court in view, rallies found from the whistle first. Blocks are the hardest call from behind the baseline.
-- Next steps when real film comes in: a volleyball-trained ball model (TrackNetV3 fine-tuned on volleyball, MIT) and jersey-number reading to name players automatically.
+- **Film with no sound:** "Read the whole film" takes a quick look every half second to find where the ball is in play, reads only those stretches closely, and saves them as the film's rallies.
+- **Names from jersey numbers:** "Name players from jersey numbers" sends contact sheets of close looks at our players who touched the ball (nothing else) to Claude through the `ai` function, which reads the numbers; numbers on the roster name every touch in that player's track. **Redeploy the `ai` edge function** (it now accepts pictures). Each sheet holds 12 looks, 4 sheets per AI request, so a match costs a handful of the coach's daily AI requests.
+- **Live-tracked games:** once the whistle finds the rallies, each tracked point pairs with its rally by rhythm (no first-serve time needed), every play's clip is its whole rally, and the film reader's touches take names from the plays tapped in the same rally.
+- Next step when real film comes in: a volleyball-trained ball model (TrackNetV3 fine-tuned on volleyball, MIT).
 
 ## App stores
 
