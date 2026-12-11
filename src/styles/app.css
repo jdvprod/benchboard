@@ -1734,3 +1734,5 @@ body.nav-mini .nav-gh-btn{justify-content:center;padding:6px 0}
 .st-bench .st-stage { max-height: 34vh; }
 .st-bench video { max-height: 34vh; object-fit: contain; background: #000; }
 .st-last { display: block; font-weight: 600; }
+.bench-live { gap: 8px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 10px; justify-content: space-between; }
+.bench-live b { color: var(--bad); }

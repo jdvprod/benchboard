@@ -4,7 +4,7 @@ import { useWakeLock } from "../../ui/wakeLock";
 import { autoLineup } from "../../sports/volleyball/autoLineup";
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { createInvite, isLinked, liveCode, roleOn } from "../../cloud/sync";
-import { currentUser } from "../../cloud/client";
+import { currentUser, rpc } from "../../cloud/client";
 import { StreamBox } from "../../live/Stream";
 import { findDoubles } from "../../sports/volleyball/duplicates";
 import { setSettings, setTeamPatch, setPrefs, state, stampLog, logsOf, DEVICE, activePlayers, appendEvents, deleteEvent, eventsOf, isMine, patch, patchEvent, player, playerName, replayOf, save, team, toast, undoLast } from "../../data/store";
@@ -166,19 +166,31 @@ export function Tracker({ m }: { m: Match }) {
 }
 
 /* ---------- a parent's livestream, on the bench ---------- */
-/** When a parent is streaming this match to FloorCall Live, the coaches can watch it here and stat from it (from the
- * bench, or from home with no one statting courtside). What they track shows on the stream for families. */
+/** When a parent streams this match to FloorCall Live, what's tracked here shows on the stream for families. The
+ * bench sees a one-line note (no video, nothing downloaded); a coach statting from home can turn the video on, and
+ * that choice is kept on this device. */
+const BENCH_VIDEO = "fc-bench-video";
 function BenchStream({ m, R }: { m: Match; R: Replay }) {
-  const t = team()!, [code, setCode] = useState<string | null>(null), [hide, setHide] = useState(false);
-  // look now and every 20 s until the gamecast exists (the cloud may still be signing in when the tracker opens)
+  const t = team()!, [code, setCode] = useState<string | null>(null), [by, setBy] = useState<string | null>(null);
+  const [watch, setWatch] = useState(() => { try { return localStorage.getItem(BENCH_VIDEO) === "1"; } catch { return false; } });
+  const pick = (on: boolean) => { setWatch(on); try { localStorage.setItem(BENCH_VIDEO, on ? "1" : "0"); } catch { /* private mode */ } };
+  // the gamecast code: look now and every 20 s until it exists (the cloud may still be signing in)
   useEffect(() => {
     if (m.status !== "live" || code) return;
     const look = () => { if (isLinked(t.id) && currentUser()) liveCode(t.id, m.id).then((c) => c && setCode(c)).catch(() => {}); };
     look(); const iv = setInterval(look, 20000); return () => clearInterval(iv);
   }, [m.id, m.status, t.id, code]);
+  // is someone streaming? (just the yes/no and who: no video is fetched unless the coach asks for it)
+  useEffect(() => {
+    if (!code || watch || m.status !== "live") return;
+    const look = () => rpc("stream_check", { code, mid: m.id }).then((x: any) => setBy(x?.live ? x.by || "A parent" : null)).catch(() => {});
+    look(); const iv = setInterval(() => { if (document.visibilityState === "visible") look(); }, 30000); return () => clearInterval(iv);
+  }, [code, watch, m.id, m.status]);
   if (!code || m.status !== "live") return null;
-  if (hide) return <div className="row"><button className="btn sm ghost" onClick={() => setHide(false)}>Show the livestream</button></div>;
-  return <StreamBox code={code} matchId={m.id} live R={R} us={t.name} them={m.opp || "Opponent"} nameOf={(id) => playerName(id)} watchOnly onHide={() => setHide(true)} />;
+  if (watch) return <StreamBox code={code} matchId={m.id} live R={R} us={t.name} them={m.opp || "Opponent"} nameOf={(id) => playerName(id)} watchOnly onHide={() => pick(false)} />;
+  if (!by) return null;
+  return <div className="bench-live row" role="status"><span className="small"><b>● Live</b> {by} is streaming this match. Your stats show on it for families.</span>
+    <button className="btn sm ghost" onClick={() => pick(true)}>Watch it here</button></div>;
 }
 
 /* ---------- banners ---------- */

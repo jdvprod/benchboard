@@ -1971,12 +1971,14 @@ const scenarios = {
     await V.locator(".st .ma-check input").first().check(); await V.locator(".st").getByRole("button", { name: "Create free account" }).last().click(); await V.waitForTimeout(1500);
     const vt = await V.locator(".st").innerText();
     ok("livestream: a signed-in follower watches, with who's filming and the score on top", (await V.locator(".st-stage").count()) === 1 && /filmed by Dana Lopez/.test(vt) && /Stream High/.test(await V.locator(".st-bug").innerText()), vt.slice(0, 200));
-    // the bench: the coach statting the match watches the stream right in the tracker, and the last play shows on it
-    await go(A, "track"); await A.waitForTimeout(1500);
-    await A.locator(".st-bench").waitFor({ timeout: 25000 }).catch(() => {});
-    ok("livestream: the coach statting on the bench watches the parent's stream in the tracker", (await A.locator(".st-bench .st-stage").count()) === 1 && /filmed by Dana Lopez/.test(await A.locator(".st-bench").innerText()));
-    await A.locator(".st-bench").getByRole("button", { name: "Hide video" }).click();
-    ok("livestream: and can hide it to stat", (await A.locator(".st-bench").count()) === 0 && (await A.getByRole("button", { name: "Show the livestream" }).count()) === 1);
+    // the bench: by default just a note that someone's streaming and the stats show on it; the video only on request
+    await go(A, "track"); await A.locator(".bench-live").waitFor({ timeout: 25000 }).catch(() => {});
+    ok("livestream: the bench gets a note, not the video", /Dana Lopez is streaming this match\. Your stats show on it/.test(await A.locator(".bench-live").innerText().catch(() => "")) && (await A.locator(".st-bench").count()) === 0);
+    await A.getByRole("button", { name: "Watch it here" }).click(); await A.waitForTimeout(800);
+    ok("livestream: a coach statting from home can watch it in the tracker", (await A.locator(".st-bench .st-stage").count()) === 1 && /filmed by Dana Lopez/.test(await A.locator(".st-bench").innerText()));
+    await A.locator(".st-bench").getByRole("button", { name: "Hide video" }).click(); await A.waitForTimeout(300);
+    await A.reload(); await A.locator(".bench-live").waitFor({ timeout: 25000 }).catch(() => {});
+    ok("livestream: and hide it again; this device remembers", (await A.locator(".st-bench").count()) === 0 && (await A.locator(".bench-live").count()) === 1);
     // the coach sees it and stops it
     await go(A, "team"); await A.waitForTimeout(800);
     const card = A.locator(".card", { hasText: "Livestreams on FloorCall Live" });
