@@ -1736,3 +1736,9 @@ body.nav-mini .nav-gh-btn{justify-content:center;padding:6px 0}
 .st-last { display: block; font-weight: 600; }
 .bench-live { gap: 8px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 10px; justify-content: space-between; }
 .bench-live b { color: var(--bad); }
+.pred-hero { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+.pred-hero b { font-size: 2.2rem; line-height: 1; font-variant-numeric: tabular-nums; }
+.pred-hero span { color: var(--muted); }
+.pred-bar { height: 8px; border-radius: 4px; background: var(--surface-2); overflow: hidden; }
+.pred-bar span { display: block; height: 100%; background: var(--us); border-radius: 4px; }
+.pred-best td { font-weight: 600; }

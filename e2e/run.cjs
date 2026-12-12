@@ -1904,6 +1904,21 @@ const scenarios = {
     ok("ai stats: no errors", !p.errors.length, p.errors.slice(0, 2).join("; "));
     await p.context().close();
   },
+  async predict(browser) {
+    const p = await newPage(browser, { cloud: false });
+    await go(p, "sample"); await p.waitForTimeout(900);
+    await go(p, "matchup"); await p.waitForTimeout(500);
+    const card = p.locator(".card", { has: p.getByRole("heading", { name: "Match prediction" }) });
+    await card.locator("tbody tr").first().waitFor({ timeout: 8000 }).catch(() => {});
+    const txt = await card.innerText().catch(() => "");
+    ok("prediction: the matchup page gives the chance to win and the rotation to start in", /\d+%\s*chance to win a best-of-\d/.test(txt) && /(Start in rotation \d|rotation \d is slightly best)/.test(txt), txt.slice(0, 300));
+    ok("prediction: every starting rotation, with set and match chances", (await card.locator("tbody tr").count()) === 6 && (await card.locator("tr.pred-best").count()) === 1);
+    await card.getByText("How this is worked out").click();
+    ok("prediction: and how it's worked out, rotation by rotation", /exact chance of every score/.test(await card.innerText()) && /R1 serve \d+%, side-out \d+%/.test(await card.innerText()));
+    if (process.env.SHOTS) await card.screenshot({ path: path.join(process.env.SHOTS, "prediction.png") });
+    ok("prediction: no page errors", !p.errors.length, p.errors.slice(0, 3).join(" | "));
+    await p.context().close();
+  },
   async billing(browser) {
     // billing off (now): the Plan card says everything is free and until when
     {

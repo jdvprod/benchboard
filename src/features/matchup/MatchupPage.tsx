@@ -1,11 +1,12 @@
 /** Matchups: the schedule, and everything you know about the next opponent from every time you've played them. */
+import { predict } from "../../sports/volleyball/predict";
 import { aiOn } from "../../ai/on";
 import { madeWith } from "../../lib/brandMark";
 import { ScoutSummary } from "../film/ScoutFilm";
 import { TheirRotations } from "../stats/StatsPage";
 import { icsToLines, parseSchedule } from "./parseSchedule";
 import { AvailabilityLine, JobsEditor, useAvailability, useSignups } from "./Availability";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { ensureOpponent, get, setOppRoster, matchesOf, newMatch, oppKey, opponentsOf, patch, playerName, replayOf, setTeamPatch, team, teamPlayers, toast, todayISO, uid } from "../../data/store";
 import { Match, Opponent, PlanItem, ScheduleItem } from "../../data/model";
 import { aggregate, Agg, Replay, resultOf } from "../../sports/volleyball/engine";
@@ -127,6 +128,7 @@ function Matchup({ h, next }: { h: H2H; next?: ScheduleItem }) {
         {games.some((g) => g.m.video) && <button className="btn" onClick={() => { setUi({ filmAsk: `every point vs ${o.name}` }); go("film"); }}>Film vs {o.name}</button>}
       </div>
     </section>
+    <Prediction season={season} vs={games.length ? A : null} name={o.name} />
     {!games.length ? <GamePlan o={o} h={h} /> : <>
       <Compare A={A} season={season} />
       <div className="grid2" style={{ alignItems: "start" }}>
@@ -202,6 +204,27 @@ function Tendency({ A, name }: { A: Agg; name: string }) {
       <CourtSvg half={half} counts={{ half, byZone, total: T.total, heat: true, spots: T.points.filter((l) => l.x != null).map((l) => [l.x as number, l.y as number]) }} labels={half === "us" ? { bottom: team()!.name } : { top: name }} label="Zone heat map" />
       <div className="stack"><p className="small muted">{T.total} marked against {name}.</p><ul className="recs">{T.recs.map((r, i) => <li key={i}>{r}</li>)}</ul></div>
     </div>
+  </Card>;
+}
+
+/** How the match should go and which rotation to start in, worked out exactly from our rotations' rates (season,
+ * shifted by how we've done against them). See sports/volleyball/predict.ts. */
+function Prediction({ season, vs, name }: { season: Agg; vs: Agg | null; name: string }) {
+  const t = team()!, bestOf = t.settings.bestOf || 3;
+  const P = useMemo(() => predict(season, vs, { bestOf: bestOf % 2 ? bestOf : 3 }), [season, vs, bestOf]);
+  if (P.rates.n < 30) return <Card title="Match prediction"><p className="empty">Track a few matches and FloorCall predicts how a match against {name} should go, rotation by rotation, and which rotation to start in.</p></Card>;
+  const pct = (x: number) => Math.round(x * 100) + "%", best = P.byStart.find((x) => x.rot === P.best)!, worst = P.byStart.find((x) => x.rot === P.worst)!;
+  const mx = Math.max(...P.byStart.map((x) => x.set)), mn = Math.min(...P.byStart.map((x) => x.set)), small = mx - mn < 0.02;
+  const sp = (x: number) => (small ? (x * 100).toFixed(1) + "%" : pct(x)); // tell close rotations apart
+  return <Card title="Match prediction">
+    <div className="pred-hero"><b>{pct(best.match)}</b><span>chance to win a best-of-{bestOf % 2 ? bestOf : 3} against {name}, starting in rotation {P.best}</span></div>
+    <p className="small" style={{ margin: "4px 0 8px" }}>{small ? <>The starting rotation barely matters here ({sp(worst.set)} to {sp(best.set)} a set); rotation {P.best} is slightly best.</> : <>Start in <b>rotation {P.best}</b>: {pct(best.set)} a set, against {pct(worst.set)} starting in rotation {P.worst}.</>} {Math.round(P.spread.closeShare * 100)}% of sets like this end within 3 points.</p>
+    <div className="tbl"><table><thead><tr><th className="l">Start in</th><th>Set</th><th style={{ width: "34%" }} /><th>Serving first</th><th>Receiving first</th><th>Match</th></tr></thead>
+      <tbody>{P.byStart.map((x) => <tr key={x.rot} className={x.rot === P.best ? "pred-best" : undefined}><td className="l"><b>R{x.rot}</b>{x.rot === P.best ? " ★" : ""}</td><td>{sp(x.set)}</td><td><div className="pred-bar" title={`${sp(x.set)} a set`}><span style={{ width: `${x.set * 100}%` }} /></div></td><td>{sp(x.serveFirst)}</td><td>{sp(x.recvFirst)}</td><td>{sp(x.match)}</td></tr>)}</tbody></table></div>
+    <details className="small muted"><summary>How this is worked out</summary>
+      <p>Each rotation's chance of winning a rally on our serve and of siding out on theirs, from {P.rates.n} rallies this season{vs ? `, shifted by our ${P.rates.vsN} rallies against ${name}` : ""}. Rotations with few rallies lean on the team's overall rates. FloorCall then works out the exact chance of every score, rotation by rotation (the same answer as simulating the match infinitely many times), and checked it against {P.spread.runs.toLocaleString()} simulated sets.</p>
+      <p>Rotation by rotation: {P.byStart.map((x) => `R${x.rot} serve ${pct(P.rates.serve[x.rot - 1])}, side-out ${pct(P.rates.recv[x.rot - 1])}`).join(" · ")}.</p>
+    </details>
   </Card>;
 }
 
