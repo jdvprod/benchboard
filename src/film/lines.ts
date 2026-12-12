@@ -48,3 +48,17 @@ export function setTempo(touches: NamedTouch[], side: "us" | "them" = "us"): { p
   });
   return [...by].map(([p, x]) => ({ p, swings: x.n, avg: x.timed ? Math.round((x.sum / x.timed) * 100) / 100 : null, kills: x.kills, fb: x.fb, fbk: x.fbk, tr: x.tr, trk: x.trk })).sort((a, b) => b.swings - a.swings);
 }
+
+/** Ball speed from the film, per player on one side: serves and swings (with overpasses), fastest and average, in
+ * m/s. "" is the not-yet-named. Speeds come from src/film/auto/speed.ts. */
+export function speedTable(touches: NamedTouch[], side: "us" | "them" = "us"): { p: string; serve: { n: number; top: number; avg: number } | null; swing: { n: number; top: number; avg: number } | null }[] {
+  const by = new Map<string, { s: number[]; a: number[] }>();
+  for (const t of touches) {
+    if (t.h !== side || !t.v) continue;
+    const k = t.p || "", x = by.get(k) || { s: [], a: [] };
+    if (t.s === "serve") x.s.push(t.v[0]); else if (t.s === "attack" || t.s === "over") x.a.push(t.v[0]); else continue;
+    by.set(k, x);
+  }
+  const sum = (xs: number[]) => (xs.length ? { n: xs.length, top: Math.max(...xs), avg: Math.round((xs.reduce((a, b) => a + b, 0) / xs.length) * 10) / 10 } : null);
+  return [...by].map(([p, x]) => ({ p, serve: sum(x.s), swing: sum(x.a) })).sort((a, b) => Math.max(b.serve?.top || 0, b.swing?.top || 0) - Math.max(a.serve?.top || 0, a.swing?.top || 0));
+}

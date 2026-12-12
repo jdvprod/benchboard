@@ -176,7 +176,7 @@ export interface Match {
   /** Film Room's AI stats: the court's corners in the video (pixels; near left, near right, far right, far left) and our side in set 1. */
   autoCourt?: { corners: [number, number][]; us: "near" | "far" };
   /** What the film reader saw: every touch (seconds into the video), its skill, whose side, which rally, and the player once named. */
-  touches?: { t: number; s: "serve" | "receive" | "set" | "attack" | "block" | "dig" | "over"; h: "us" | "them" | null; r: number; p?: string; /** won the point: a kill, ace or stuff block */ w?: true; /** where the player stood, on the app's court */ c?: [number, number]; /** set number */ n?: number }[];
+  touches?: { t: number; s: "serve" | "receive" | "set" | "attack" | "block" | "dig" | "over"; h: "us" | "them" | null; r: number; p?: string; /** won the point: a kill, ace or stuff block */ w?: true; /** where the player stood, on the app's court */ c?: [number, number]; /** set number */ n?: number; /** ball speed off the hand, m/s: [best, low, high] */ v?: [number, number, number] }[];
   /** Rallies found from the referee's whistle, seconds into the video. */
   rallies?: { start: number; end: number; h?: number }[];
   /** No whistles heard: the loudest crowd moments instead, as clips (src/film/rallies.ts loudMoments). */

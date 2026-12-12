@@ -10,7 +10,7 @@ import type { FilmItem } from "../../film/session";
 import { namesFromStats } from "../../film/align";
 import type { FilmTiming } from "../../film/clips";
 import type { LogEntry } from "../../sports/volleyball/engine";
-import { linesOf, setTempo } from "../../film/lines";
+import { linesOf, setTempo, speedTable } from "../../film/lines";
 import { CourtSvg } from "../../ui/court";
 import { ReelMaker } from "../../film/ReelMaker";
 import type { Clip } from "../../film/clips";
@@ -25,16 +25,17 @@ export function clipsOf(touches: NonNullable<Match["touches"]>, skills: Sk[], si
   const pick = touches.filter((t) => (skills.includes(t.s) || (t.s === "over" && skills.includes("attack"))) && (side === "both" || t.h === side) && (!who || t.p === who) && (!scored || t.w) && (!set || t.n === set));
   const used = new Set<number>();
   return pick.flatMap((t, i) => {
+    const fast = t.v && (t.s === "serve" || t.s === "attack" || t.s === "over") ? speedLabel(t.v[0]) : "";
     const name = t.p ? playerName(t.p) : "", won = t.w ? (t.s === "serve" ? "ace" : t.s === "block" ? "stuff block" : "kill") : "";
     const ri = rallies ? rallies.findIndex((r) => t.t >= r.start - 0.5 && t.t <= r.end + 0.5) : -1;
     if (rallies && ri >= 0) {
       if (used.has(ri)) return [];
       used.add(ri); const r = rallies[ri];
-      const label = [won || SKILLS.find((x) => x[0] === t.s)?.[2] || "attack", name, `rally ${ri + 1}`].filter(Boolean).join(" · ");
+      const label = [won || SKILLS.find((x) => x[0] === t.s)?.[2] || "attack", name, fast, `rally ${ri + 1}`].filter(Boolean).join(" · ");
       return [{ id: `skr-${ri}`, start: r.start, end: r.end, label: label.charAt(0).toUpperCase() + label.slice(1), ...(t.p ? { who: [t.p] } : {}) }];
     }
     const [a, b] = WINDOW[t.s];
-    const label = [won || SKILLS.find((x) => x[0] === t.s)?.[2] || "attack", t.h === "us" ? "us" : t.h === "them" ? "them" : "", name].filter(Boolean).join(" · ");
+    const label = [won || SKILLS.find((x) => x[0] === t.s)?.[2] || "attack", fast, t.h === "us" ? "us" : t.h === "them" ? "them" : "", name].filter(Boolean).join(" · ");
     return [{ id: `sk-${Math.round(t.t * 100)}-${i}`, start: Math.max(0, Math.round((t.t - a) * 10) / 10), end: Math.round((t.t + b) * 10) / 10, label: label.charAt(0).toUpperCase() + label.slice(1), ...(t.p ? { who: [t.p] } : {}) }];
   });
 }
@@ -73,6 +74,10 @@ export function SkillClips({ m, T, log, onAdded, onRead }: { m: Match; T?: FilmT
   </section>;
 }
 
+/** A speed as people say it: mph, or km/h where the phone is set to metric. */
+const metric = () => { try { return !/^en(-(US|GB|LR|MM))?$/i.test(navigator.language); } catch { return false; } };
+export const speedLabel = (mps: number) => (metric() ? `${Math.round(mps * 3.6)} km/h` : `${Math.round(mps * 2.23694)} mph`);
+
 /** Clips by skill as highlight-video clips: the label says what it was (Kill, Ace, Dig…), the code ranks it. */
 const CODE: [RegExp, string][] = [[/^Kill/, "K"], [/^Ace/, "SA"], [/^Stuff/, "BS"], [/^Dig/, "D"], [/^Attack/, "TA"], [/^Serve/, "SI"], [/^Pass/, "P3"], [/^Set/, "AST"], [/^Block/, "BT"]];
 export function reelPool(m: Match, items: FilmItem[], who: string): Clip[] {
@@ -84,6 +89,7 @@ function FilmLines({ touches, side, who, set }: { touches: NonNullable<Match["to
   const [kind, setKind] = useState<"attack" | "serve">("attack");
   const lines = linesOf(touches, kind, { side, who, set });
   const tempo = setTempo(touches.filter((t) => !set || t.n === set), side === "them" ? "them" : "us");
+  const speeds = speedTable(touches.filter((t) => (!set || t.n === set) && (!who || t.p === who)), side === "them" ? "them" : "us");
   if (!touches.some((t) => t.c)) return null;
   const won = lines.filter((l) => l.won).length;
   return <div className="sk-lines">
@@ -94,6 +100,9 @@ function FilmLines({ touches, side, who, set }: { touches: NonNullable<Match["to
         arrows={lines.map((l) => ({ x1: l.from[0], y1: l.from[1], x2: l.to[0], y2: l.to[1], color: l.h === "us" ? "var(--us)" : "var(--them)", dashed: !l.won, title: `${l.p ? playerName(l.p) + ": " : ""}${l.won ? (kind === "attack" ? "kill" : "ace") : "kept in play"}${l.n ? `, set ${l.n}` : ""}` }))} />
       <p className="small muted" style={{ margin: 0 }}>{lines.length} {kind === "attack" ? "swings" : "serves"} from where they were played to where the other side played them{won ? `; solid lines won the point (${won})` : ""}. Points with no one reaching the ball have no line.</p>
     </> : <p className="small muted">No {kind === "attack" ? "swings" : "serves"} with both ends seen for this pick.</p>}
+    {speeds.length > 0 && <div className="tbl"><table className="sk-speed"><caption className="small muted">Ball speed off the hand, from the film. <details className="sk-how"><summary>How it's measured</summary>The court's corners fix where the camera is and how it sees; each sighting of the ball in flight is then a line through the gym, and FloorCall finds the one flight (gravity and air drag included) that fits them all, between the hitter and the player who played it next. Within about 3% when the ball is seen in flight from a camera high behind the end line; a short swing straight away from the camera is less sure. Speeds too unsure to mean anything aren't shown.</details></caption>
+      <thead><tr><th className="l">Player</th><th>Fastest serve</th><th>Avg serve</th><th>Fastest swing</th><th>Avg swing</th></tr></thead>
+      <tbody>{speeds.map((x) => <tr key={x.p || "-"}><td className="l">{x.p ? playerName(x.p) : "Not named"}</td><td>{x.serve ? speedLabel(x.serve.top) : "–"}</td><td>{x.serve ? `${speedLabel(x.serve.avg)} (${x.serve.n})` : "–"}</td><td>{x.swing ? speedLabel(x.swing.top) : "–"}</td><td>{x.swing ? `${speedLabel(x.swing.avg)} (${x.swing.n})` : "–"}</td></tr>)}</tbody></table></div>}
     {kind === "attack" && tempo.length > 0 && <div className="tbl"><table className="sk-tempo"><caption className="small muted">Hitting from the film: first ball is off the serve receive, transition off a dig or free ball. Set to swing: lower is a quicker set.</caption>
       <thead><tr><th>Hitter</th><th>Swings</th><th>Kills</th><th>First ball</th><th>Transition</th><th>Set to swing</th></tr></thead>
       <tbody>{tempo.map((x) => <tr key={x.p || "-"}><td className="l">{x.p ? playerName(x.p) : "Not named"}</td><td>{x.swings}</td><td>{x.kills}</td><td>{x.fbk}/{x.fb}</td><td>{x.trk}/{x.tr}</td><td>{x.avg == null ? "–" : x.avg.toFixed(2) + " s"}</td></tr>)}</tbody></table></div>}

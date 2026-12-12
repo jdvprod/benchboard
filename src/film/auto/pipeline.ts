@@ -16,7 +16,7 @@ export function standing(tr: Track, t: number, h: Hmg): ReturnType<typeof halfOf
 
 export interface FrameSeen { t: number; people: Det[]; balls: Cand[] }
 
-export function readRally(frames: FrameSeen[], h: Hmg, opt: { start?: number; end?: number; tracks?: Track[] } = {}): RallyRead & { tracks: Track[]; ballSeen: number } {
+export function readRally(frames: FrameSeen[], h: Hmg, opt: { start?: number; end?: number; tracks?: Track[] } = {}): RallyRead & { tracks: Track[]; ballSeen: number; path: { t: number; x: number; y: number }[] } {
   const tracks = opt.tracks || trackPeople(frames.map((f) => ({ t: f.t, dets: f.people })));
   const U = bodyPx(tracks);
   const ball = linkBall(frames.map((f) => ({ t: f.t, c: f.balls })), { maxSpeed: 25 * U });
@@ -40,7 +40,7 @@ export function readRally(frames: FrameSeen[], h: Hmg, opt: { start?: number; en
     return dv >= 2 || (dv >= 1 && f.d < 1);
   });
   labelTouches(real);
-  return { start: opt.start ?? frames[0]?.t ?? 0, end: opt.end ?? frames[frames.length - 1]?.t ?? 0, touches: real, server: real[0]?.half ?? null, winner: null, winnerFrom: null, tracks, ballSeen: seen };
+  return { start: opt.start ?? frames[0]?.t ?? 0, end: opt.end ?? frames[frames.length - 1]?.t ?? 0, touches: real, server: real[0]?.half ?? null, winner: null, winnerFrom: null, tracks, ballSeen: seen, path: ball.filter((b): b is NonNullable<typeof b> => !!b && !b.filled).map((b) => ({ t: b.t, x: b.x, y: b.y })) };
 }
 
 /** Where the ball was in play, from the times it was seen on a quick look: sightings less than 4 s apart are one

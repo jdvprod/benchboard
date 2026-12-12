@@ -12,7 +12,8 @@ import { RallyRead, winners } from "./rally";
 import type { Track } from "./tracker";
 
 const COURT: [number, number][] = [[0, 0], [9, 0], [9, 18], [0, 18]];
-export interface FilmRead { rallies: (RallyRead & { tracks: Track[]; ballSeen: number })[]; w: number; h: number; sec: number }
+/** fps: how often the film was looked at (the time step for speeds); path: where the ball was actually seen. */
+export interface FilmRead { rallies: (RallyRead & { tracks: Track[]; ballSeen: number; path?: { t: number; x: number; y: number }[] })[]; w: number; h: number; sec: number; fps?: number; corners?: [number, number][] }
 
 /** Split one window's frames into rallies where the ball is gone for `gap` seconds (a whistle window holds one rally;
  * a long stretch of film holds several). */
@@ -42,7 +43,7 @@ export async function readFilm(v: HTMLVideoElement, corners: [number, number][],
   const h = homography(corners, COURT);
   if (!h) throw new Error("Those four corners don't make a court. Tap them again, in order.");
   const det = test ? null : await sceneDetector();
-  const W = v.videoWidth || 1920, H = v.videoHeight || 1080;
+  const W = test ? 1920 : v.videoWidth || 1920, H = test ? 1080 : v.videoHeight || 1080; // the synthetic film is 1080p
   // work on a copy no wider than 1280 (enough for people; the ball gets its own enlarged look)
   const k = Math.min(1, 1280 / W), cw = Math.round(W * k), ch = Math.round(H * k);
   const full = document.createElement("canvas"); full.width = cw; full.height = ch; const fx = full.getContext("2d", { willReadFrequently: true })!;
@@ -97,5 +98,5 @@ export async function readFilm(v: HTMLVideoElement, corners: [number, number][],
     for (const part of splitByBall(frames)) out.push(readRally(part, h));
   }
   winners(out);
-  return { rallies: out, w: W, h: H, sec: Math.round((performance.now() - t0) / 100) / 10 };
+  return { rallies: out, w: W, h: H, sec: Math.round((performance.now() - t0) / 100) / 10, fps, corners };
 }

@@ -1875,6 +1875,7 @@ const scenarios = {
     await sk.locator(".sk-lines").getByRole("button", { name: "Serves", exact: true }).click();
     { const n = await sk.locator(".sk-court polygon").count(); ok("film lines: and serve lines", n >= 1, String(n)); }
     if (process.env.SHOTS) await sk.screenshot({ path: path.join(process.env.SHOTS, "film-lines.png") });
+    { const sp = await sk.locator(".sk-speed").innerText().catch(() => ""); ok("ball speed: serves and swings off the hand, measured through the camera the court's corners give", /Fastest serve/.test(sp) && /\d+ (mph|km\/h)/.test(sp), sp.slice(0, 200)); }
     await sk.locator(".sk-lines").getByRole("button", { name: "Attacks", exact: true }).click();
     await sk.getByRole("button", { name: "Ours", exact: true }).click();
     await sk.getByLabel("Player").selectOption({ label: "#7 Maya" });
