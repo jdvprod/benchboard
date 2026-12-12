@@ -14,7 +14,7 @@ import type { Scope } from "./scope";
 const pts = (v: number) => { const x = Math.round(v * 1000) / 10; return x === 0 ? "0.0" : `${x > 0 ? "+" : "−"}${Math.abs(x).toFixed(1)}`; };
 
 export function ClutchView({ S, A }: { S: Scope; A: Agg }) {
-  const games = S.items.filter(({ m }) => m.kind === "match" && !m.scrim && !m.imported);
+  const games = S.items.filter(({ m }) => m.kind === "match" && !m.scrim && (!m.imported || m.imported.source === "DataVolley"));
   const W = useMemo(() => winAdded(games.map(({ m, R }) => ({ R: S.single?.setN ? { ...R, sets: R.sets.filter((x) => x.n === S.single!.setN) } : R, bestOf: m.bestOf || 5, setTo: m.setTo, cap: m.cap })), 0.03), [S.key, games.length]);
   if (!games.length) return <Card><p className="empty">Win chance is figured from tracked matches. Track a match and it shows here.</p></Card>;
   const rows = [...W.by.entries()].filter(([id]) => player(id)).map(([id, x]) => ({ id, x, pm: playerMetrics(A, id).plusMinus })).sort((a, b) => b.x.plays - a.x.plays);

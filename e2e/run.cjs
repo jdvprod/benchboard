@@ -1904,6 +1904,23 @@ const scenarios = {
     ok("ai stats: no errors", !p.errors.length, p.errors.slice(0, 2).join("; "));
     await p.context().close();
   },
+  async dvwimport(browser) {
+    const p = await newPage(browser, { cloud: false });
+    await go(p, "track"); await p.getByRole("button", { name: "Use without an account" }).click();
+    await p.getByLabel("Team name").fill("Sample Team"); await p.getByRole("button", { name: "Create team" }).click(); await p.waitForTimeout(300);
+    await go(p, "team"); await p.getByRole("button", { name: "Paste a roster" }).click();
+    await p.locator("textarea").first().fill("7 Maya Reyes OH\n12 Ava Lopez L"); await p.getByRole("button", { name: "Add players" }).click(); await p.waitForTimeout(200);
+    const card = p.locator(".card", { hasText: "Import stats from another app" });
+    await card.locator("input[type=file]").setInputFiles([path.join(__dirname, "fixtures", "Central.dvw")]); await p.waitForTimeout(400);
+    const f = card.locator(".imp-file").first(), txt = await f.innerText();
+    ok("DataVolley: a .dvw file reads as a scouting file, rally by rally, with video times", /DataVolley scouting file · Sample Team vs Central/.test(txt) && /5 rallies/.test(txt) && /with video times/.test(txt), txt.slice(0, 300));
+    ok("DataVolley: it picks our team by name and flags who isn't on the roster", (await f.getByRole("button", { name: "Sample Team" }).getAttribute("aria-pressed")) === "true" && /not yet: #3/.test(txt), txt.slice(0, 300));
+    await card.getByRole("button", { name: "Import 1 DataVolley match" }).click(); await p.waitForTimeout(500);
+    await go(p, "stats"); await p.waitForTimeout(300);
+    { const body = await p.locator("body").innerText(); ok("DataVolley: rally numbers work (side-out is real, not a dash)", !/Side-out\s*—/.test(body) && /Side-out/.test(body), body.slice(0, 400).replace(/\s+/g, " ")); }
+    ok("DataVolley: no page errors", !p.errors.length, p.errors.slice(0, 3).join(" | "));
+    await p.context().close();
+  },
   async predict(browser) {
     const p = await newPage(browser, { cloud: false });
     await go(p, "sample"); await p.waitForTimeout(900);

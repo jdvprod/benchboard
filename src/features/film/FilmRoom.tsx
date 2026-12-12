@@ -48,7 +48,7 @@ function FilmHome() {
   const [opp, setOpp] = useState(""), [date, setDate] = useState(todayISO()), [bestOf, setBestOf] = useState(t.settings.bestOf), [scoring, setScoring] = useState(t.settings.scoring || "25");
   const [file, setFile] = useState<File | null>(null), [link, setLink] = useState("");
   const withFilm = matchesOf().filter((x) => x.kind === "match" && (x.film || x.video));
-  const tracked = matchesOf().filter((x) => x.kind === "match" && !x.film && !x.video && !x.imported).slice(0, 12);
+  const tracked = matchesOf().filter((x) => x.kind === "match" && !x.film && !x.video && (!x.imported || x.imported.source === "DataVolley")).slice(0, 12);
   const start = (serve: "us" | "them") => {
     if (!file && !link.trim()) { toast("Pick the game video first."); return; }
     const video = file ? LOCAL + file.name : link.trim();
