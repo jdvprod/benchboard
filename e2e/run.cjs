@@ -202,6 +202,11 @@ const scenarios = {
           const b = p.getByRole("button", { name: t, exact: true }); if (!(await b.count())) continue;
           await b.first().click(); await p.waitForTimeout(120);
           if (opts.phone || opts.tablet) ok(`${tag}: stats ${t} fits`, (await overflow(p)) <= 1);
+          if (t === "Offense" && /^Season/.test(String(sc)) && !opts.phone && !opts.tablet) {
+            const c = p.locator(".card", { has: p.getByRole("heading", { name: "Hitting by setter" }) });
+            const txt = await c.innerText().catch(() => "");
+            ok(`${tag}: hitting by setter shows the setter and who got the sets`, /Ava/.test(txt) && /Jordan \d+ \(/.test(txt), txt.slice(0, 160));
+          }
         }
         void tabs;
       }

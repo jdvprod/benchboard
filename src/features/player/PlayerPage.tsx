@@ -81,6 +81,30 @@ const BY_POS: Record<string, GoalMetric[]> = {
   L: ["passAvg", "perfectPass", "digsPerSet", "serveIn"],
   DS: ["passAvg", "perfectPass", "digsPerSet", "serveIn"],
 };
+/** Season by season, and the whole career with this team: every finished match, archived seasons too. */
+function Career({ id }: { id: string }) {
+  const t = team()!;
+  const rows = useMemo(() => {
+    const seasons = seasonsOf(t.id), by = new Map<string, SetState[]>();
+    for (const m of matchesOf(t.id)) {
+      if (m.status !== "done" || m.kind !== "match") continue;
+      const R = replayOf(m); if (!R) continue;
+      const k = m.seasonId || ""; (by.get(k) || by.set(k, []).get(k)!).push(...R.sets);
+    }
+    const out = [...by].map(([sid, sets]) => { const A = aggregate(sets); const se = seasons.find((x) => x.id === sid); return { name: se?.name || "No season", at: se?.createdAt ?? 0, A, s: A.ps[id] }; }).filter((r) => r.s).sort((a, b) => a.at - b.at);
+    return out;
+  }, [id, t.id]);
+  if (rows.length < 2) return null;
+  const total = rows.reduce((acc, r) => { const x = r.s!; for (const k of Object.keys(x) as (keyof Stat)[]) (acc as any)[k] = ((acc as any)[k] || 0) + ((x as any)[k] || 0); return acc; }, {} as Stat);
+  const sets = (r: { A: Agg }) => r.A.setsPlayed[id] || 0, tSets = rows.reduce((n, r) => n + sets(r), 0);
+  const line = (name: string, x: Stat, n: number, key: string, bold = false) => <tr key={key} className={bold ? "pred-best" : undefined}><td className="l">{name}</td><td>{n}</td><td>{x.K ?? 0}</td><td>{x.AE ?? 0}</td><td>{x.TA ?? 0}</td><td>{fmtHit(hitting(x))}</td><td>{x.SA ?? 0}</td><td>{serveErrors(x)}</td><td>{fmtAvg(passAvg(x))}</td><td>{x.D ?? 0}</td><td>{fmtNum(blocks(x))}</td><td>{x.AST ?? 0}</td></tr>;
+  return <Card title="Career">
+    <div className="tbl"><table><thead><tr><th className="l">Season</th><th>Sets</th><th>K</th><th>E</th><th>TA</th><th>Hit %</th><th>Ace</th><th>SE</th><th>Pass</th><th>Dig</th><th>Blk</th><th>Ast</th></tr></thead>
+      <tbody>{rows.map((r, i) => line(r.name, r.s!, sets(r), "s" + i))}{line("Career", total, tSets, "total", true)}</tbody></table></div>
+    <p className="small muted" style={{ margin: 0 }}>Every finished match with {t.name}, archived seasons included.</p>
+  </Card>;
+}
+
 function keyStats(pid: string, pos: string | undefined, rows: Row[], s: Stat, pm: PlayerMetrics): TrendStat[] {
   const order = BY_POS[(pos || "").toUpperCase()] || ["hitting", "passAvg", "serveIn", "digsPerSet", "killsPerSet"];
   const agg = (list: Row[]) => (list.length ? aggregate(list.flatMap((r) => r.sets)) : null);
@@ -172,6 +196,7 @@ export function PlayerPage({ id }: { id: string }) {
         <thead><tr><th className="l">Date</th><th className="l">Opponent</th><th>Sets</th><th>K</th><th>E</th><th>TA</th><th>Hit %</th><th>Ace</th><th>SE</th><th>Pass</th><th>Dig</th><th>Blk</th><th>Ast</th><th>+/−</th></tr></thead>
         <tbody>{rows.slice().reverse().map((r) => { const x = r.s || ({} as Stat); return <tr key={r.m.id}><td className="l">{fmtDate(r.m.date)}</td><td className="l">{r.m.opp}</td><td>{r.pm.sets}</td><td>{x.K ?? 0}</td><td>{x.AE ?? 0}</td><td>{x.TA ?? 0}</td><td>{r.s ? fmtHit(hitting(x)) : "—"}</td><td>{x.SA ?? 0}</td><td>{r.s ? serveErrors(x) : 0}</td><td>{r.s ? fmtAvg(passAvg(x)) : "—"}</td><td>{x.D ?? 0}</td><td>{r.s ? fmtNum(blocks(x)) : 0}</td><td>{x.AST ?? 0}</td><td>{fmtSigned(r.pm.plusMinus)}</td></tr>; })}</tbody>
       </table></div></Card>
+      <Career id={id} />
       {aiOn("reportCard") && <AiCard key={id} title="Report card" desc="Strengths, growth areas and one measurable goal, written for the player from their numbers." button="Write report card" prompt={() => reportCardPrompt(id)} filename={`${p.first} ${p.last} report card`} />}
     </>}
     <FilmReview id={id} />

@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { aiOn } from "../../ai/on";
 import { patch, player, playerName, replayOf, seasonsOf, team, teamPlayers, toast, todayISO } from "../../data/store";
-import { aggregate, Agg, recordOf, Stat } from "../../sports/volleyball/engine";
+import { aggregate, Agg, recordOf, Stat, type LogEntry } from "../../sports/volleyball/engine";
 import { AttackContext, CONTEXT_LABEL } from "../../sports/volleyball/actions";
 import { teamPointsWon, errorsGiven, blocks, fmtAvg, fmtHit, fmtNum, fmtPct, fmtRatio, fmtSigned, hitting, passAvg, perfectPassPct, playerMetrics, ratio, serveAttempts, serveEfficiency, serveErrors, serveInPct, serves, teamMetrics, netPoints } from "../../sports/volleyball/metrics";
 import { flags } from "../../sports/volleyball/flags";
@@ -41,6 +41,7 @@ import { liberoFor } from "../lineup/LineupPage";
 import { ErrorsView } from "./Errors";
 import { seasonAwards, seasonReportHtml } from "./seasonReport";
 import { rate, situationNotes, situations, WN } from "../../sports/volleyball/situations";
+import { hittingBySetter } from "../../sports/volleyball/splits";
 
 type View = "overview" | "players" | "pick" | "errors" | "offense" | "servepass" | "rotations" | "situations" | "clutch" | "opponent" | "film" | "fix" | "playtime";
 
@@ -100,7 +101,7 @@ export function StatsPage() {
       {vw === "pick" && <CustomView S={S} A={A} />}
       {vw === "errors" && <ErrorsView S={S} A={A} />}
       {vw === "playtime" && !isViewer() && <PlayingTime S={S} />}
-      {vw === "offense" && <Offense A={A} />}
+      {vw === "offense" && <Offense A={A} logs={S.items.map((x) => (S.single?.setN ? x.R.log.filter((l) => l.set === S.single!.setN) : x.R.log))} />}
       {vw === "servepass" && <ServePass A={A} />}
       {vw === "rotations" && <><Rotations A={A} S={S} /><Units A={A} /></>}
       {vw === "situations" && <SituationsView S={S} />}
@@ -211,7 +212,8 @@ function totals(s: Stat, hc: string, pc: string, served = 0) {
 }
 
 /* ---------- offense ---------- */
-function Offense({ A }: { A: Agg }) {
+function Offense({ A, logs }: { A: Agg; logs: LogEntry[][] }) {
+  const bySetter = [...hittingBySetter(logs)].filter(([id, L]) => id && L.TA >= 3).sort((a, b) => b[1].TA - a[1].TA);
   const M = teamMetrics(A);
   const ctxRows = (Object.keys(CONTEXT_LABEL) as AttackContext[]).filter((k) => A.ctx[k]?.team.TA);
   const hitters = teamPlayers().filter((p) => A.ps[p.id]?.TA);
@@ -227,6 +229,10 @@ function Offense({ A }: { A: Agg }) {
       <thead><tr><th className="l">Before the set</th><th>TA</th><th>K</th><th>E</th><th>Hit %</th><th className="l">Who got the set</th></tr></thead>
       <tbody>{ctxRows.map((k) => { const C = A.ctx[k]!, t = C.team; return <tr key={k}><td className="l">{CONTEXT_LABEL[k]}</td><td>{t.TA}</td><td>{t.K}</td><td>{t.E}</td><td><b>{fmtHit(hitting({ K: t.K, AE: t.E, TA: t.TA }))}</b></td><td className="l">{Object.entries(C.p).filter((x) => x[0] !== "_").sort((a, b) => b[1].TA - a[1].TA).slice(0, 3).map(([id, v]) => `${playerName(id)} ${Math.round((100 * v.TA) / t.TA)}%`).join(", ") || "—"}</td></tr>; })}</tbody>
     </table></div><p className="keys" style={{ marginTop: 8 }}>Built from the order of your entries: a pass or dig followed by an attack. Shows how pass quality drives the offense and where the setter goes.</p></Card>
+    {bySetter.length > 0 && <Card title="Hitting by setter"><div className="tbl"><table>
+      <thead><tr><th className="l">Setter</th><th>TA</th><th>K</th><th>E</th><th>Hit %</th><th className="l">Who got the set</th></tr></thead>
+      <tbody>{bySetter.map(([id, L]) => <tr key={id}><td className="l">{playerName(id)}</td><td>{L.TA}</td><td>{L.K}</td><td>{L.AE}</td><td><b>{fmtHit(hitting(L))}</b></td><td className="l">{Object.entries(L.hitters).filter(([h]) => h).sort((a, b) => b[1].TA - a[1].TA).slice(0, 4).map(([h, v]) => `${playerName(h)} ${v.TA} (${fmtHit(hitting(v))})`).join(", ")}</td></tr>)}</tbody>
+    </table></div><p className="keys" style={{ marginTop: 8 }}>Each swing goes to the set tracked next to it in the same rally (an assist or a set attempt, before or just after). Track set attempts, not only assists, for the full picture.</p></Card>}
     <Card title="Hitters by situation"><div className="tbl"><table>
       <thead><tr><th className="l">Hitter</th><th>TA</th><th>Hit %</th><th>In-system</th><th>Out-of-system</th><th>Transition</th><th title="Kills off the block">Tools</th><th title="Share of swings blocked">Blocked</th><th>Share of sets</th></tr></thead>
       <tbody>{hitters.map((p) => { const s = A.ps[p.id]; const i = pctx(p.id, ["P3", "P2"]), o = pctx(p.id, ["P1"]), tr = pctx(p.id, ["DIG", "FREE"]); return <tr key={p.id}><td className="l">{playerName(p.id)}</td><td>{s.TA}</td><td><b>{fmtHit(hitting(s))}</b></td><td>{fmtHit(hitting({ K: i.K, AE: i.E, TA: i.TA }))} <span className="muted small">({i.TA})</span></td><td>{fmtHit(hitting({ K: o.K, AE: o.E, TA: o.TA }))} <span className="muted small">({o.TA})</span></td><td>{fmtHit(hitting({ K: tr.K, AE: tr.E, TA: tr.TA }))} <span className="muted small">({tr.TA})</span></td><td>{s.KT}</td><td>{s.AB ? <>{fmtPct(ratio(s.AB, s.TA))} <span className="muted small">({s.AB})</span></> : "—"}</td><td>{fmtPct(ratio(s.TA, A.T.TA))}</td></tr>; })}</tbody>
