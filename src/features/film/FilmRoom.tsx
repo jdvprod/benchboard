@@ -20,6 +20,7 @@ import { Clip, clipsFrom, clock, filmTiming, LOCAL, playName, videoKind, videoTi
 import { localFile, localVideo, setLocalVideo } from "../../film/localVideos";
 import { ClipQuery, matchQuery, parseQuery, aiQueryPrompt, cleanAiQuery, QueryPlayer } from "../../film/query";
 import { AutoStat } from "./AutoStat";
+import { Movement } from "./Movement";
 import { SkillClips } from "./SkillClips";
 import { bestOf, crossedEnd, DECODE_LIMIT, findWhistles, Frame, frameFromAnalyser, loudMoments, Rally, rallyCheck, ralliesFrom, scanFile, scanStream, withHype } from "../../film/rallies";
 import { canStreamAudio } from "../../film/mp4audio";
@@ -289,7 +290,7 @@ function FilmWork({ m }: { m: Match }) {
           <FilmNumbers R={R} />
           {src ? <Tracker m={m} /> : <p className="empty">Add the video to start statting.</p>}
         </div>}
-        {tab === "auto" && (src ? <><AutoStat m={m} vid={vid} onSeek={(t) => seek(t)} />{(m.touches?.length || 0) > 0 && <SkillClips m={m} T={T} log={R.log} onAdded={(sid) => { setOpenSession(sid); setTab("sessions"); }} />}</> : <p className="empty">Add the video to read it.</p>)}
+        {tab === "auto" && (src ? <><AutoStat m={m} vid={vid} onSeek={(t) => seek(t)} />{(m.touches?.length || 0) > 0 && <SkillClips m={m} T={T} log={R.log} onAdded={(sid) => { setOpenSession(sid); setTab("sessions"); }} />}<Movement m={m} /></> : <p className="empty">Add the video to read it.</p>)}
         {tab === "find" && src && <SkillClips m={m} T={T} log={R.log} onAdded={(sid) => { setOpenSession(sid); setTab("sessions"); }} onRead={() => setTab("auto")} />}
         {tab === "find" && <FindClips m={m} R={R} T={T} onSeek={(t) => { seek(t); vid.current?.play().catch(() => {}); }} onAdded={(sid) => { setOpenSession(sid); setTab("sessions"); }} />}
         {tab === "breakdown" && <Breakdown m={m} R={R} T={T} onSeek={(t) => { seek(t); vid.current?.play().catch(() => {}); }} onAdded={(sid) => { setOpenSession(sid); setTab("sessions"); }} />}

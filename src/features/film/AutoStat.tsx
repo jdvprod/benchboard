@@ -1,6 +1,6 @@
 /** Film Room's AI stats: FloorCall reads the film (src/film/auto) and drafts the match's stats; the coach checks
  * them, names who made each play, and adds them. The film is read on this device; only "Name players from jersey numbers" sends cut-out pictures of our players to Claude. */
-import { useMemo, useRef, useState, type MouseEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
 import type { Match } from "../../data/model";
 import { activePlayers, get, logsOf, patch, save, toast, useVersion } from "../../data/store";
 import { Seg } from "../../ui/kit";
@@ -9,6 +9,8 @@ import { readFilm, FilmRead } from "../../film/auto/run";
 import { draftPlays, scoringTouch, setsOf, toAppCourt, toEvents } from "../../film/auto/toEvents";
 import type { Half } from "../../film/auto/rally";
 import { cameraFromCorners, rallySpeeds } from "../../film/auto/speed";
+import { movesOf } from "../../film/auto/moves";
+import { homography } from "../../motion/movement";
 const round1 = (x: number) => Math.round(x * 10) / 10;
 import { PER_SHEET, SHEETS_PER_ASK, readJerseys, shotsFor, voteNumbers } from "../../film/auto/jerseys";
 import { seekVideo } from "../../motion/pose";
@@ -68,13 +70,24 @@ export function AutoStat({ m, vid, onSeek }: { m: Match; vid: { current: HTMLVid
       // the camera, from the court's corners: what ball speeds are measured with
       const cam = cameraFromCorners(r.corners || court.corners, r.w, r.h);
       const S = setsOf(r.rallies, court.us), keep = fromHere ? (m.touches || []).filter((x) => x.t < r.rallies[0]?.start - 1 || x.t > (r.rallies[r.rallies.length - 1]?.end ?? 0) + 1) : [];
-      const touches = keep.concat(r.rallies.flatMap((ra, ri) => { const w = scoringTouch(ra), sp = cam ? rallySpeeds(ra, cam, 1 / (r.fps || 20)) : null; return ra.touches.map((t, ti) => ({ t, ti })).filter(({ t }) => t.skill).map(({ t, ti }) => { const v = sp?.get(ti); return { t: Math.round(t.t * 100) / 100, s: t.skill!, h: t.half ? (t.half === S[ri].us ? "us" as const : "them" as const) : null, r: ri, n: S[ri].set, ...(t.at ? { c: toAppCourt(t.at, S[ri].us) } : {}), ...(ti === w ? { w: true as const } : {}), ...(v ? { v: [round1(v.v), round1(v.lo), round1(v.hi)] as [number, number, number] } : {}) }; }); })).sort((a, b) => a.t - b.t);
+      const touches = keep.concat(r.rallies.flatMap((ra, ri) => { const w = scoringTouch(ra), sp = cam ? rallySpeeds(ra, cam, 1 / (r.fps || 20)) : null; return ra.touches.map((t, ti) => ({ t, ti })).filter(({ t }) => t.skill).map(({ t, ti }) => { const v = sp?.get(ti); return { t: Math.round(t.t * 100) / 100, s: t.skill!, h: t.half ? (t.half === S[ri].us ? "us" as const : "them" as const) : null, r: ri, n: S[ri].set, ...(t.at ? { c: toAppCourt(t.at, S[ri].us) } : {}), ...(t.track != null ? { k: t.track } : {}), ...(ti === w ? { w: true as const } : {}), ...(v ? { v: [round1(v.v), round1(v.lo), round1(v.hi)] as [number, number, number] } : {}) }; }); })).sort((a, b) => a.t - b.t);
       patch("matches", m.id, { touches });
     }
     catch (e: any) { setErr(e?.message || "Couldn't read the film on this device."); }
     setBusy(null);
   };
   const drafts = useMemo(() => (read ? draftPlays(read.rallies, court?.us || us1) : []), [read, court?.us, us1]);
+  // court covered: each named player's tracks in this read, kept on the match (the read itself isn't saved)
+  useEffect(() => {
+    if (!read || !court) return;
+    const hm = homography(read.corners || court.corners, [[0, 0], [9, 0], [9, 18], [0, 18]]); if (!hm) return;
+    const own = new Map<string, string>(), cur = get("matches", m.id);
+    for (const x of cur?.touches || []) if (x.p && x.k != null) own.set(`${x.r}:${x.k}`, x.p);
+    drafts.forEach((d, ri) => d.plays.forEach((p, pi) => { const pid = who[`${ri}:${pi}`]; if (pid && p.track != null) own.set(`${ri}:${p.track}`, pid); }));
+    if (!own.size) return;
+    const S = setsOf(read.rallies, court.us), mv = movesOf(read.rallies, hm, (ri, k) => own.get(`${ri}:${k}`) || null, (ri) => S[ri].us);
+    if (JSON.stringify(mv) !== JSON.stringify(cur?.moves || {})) patch("matches", m.id, { moves: mv });
+  }, [read, who, m.touches, court]);
   // a player picked for one touch carries to that player's other touches in the same rally
   const pick = (ri: number, pi: number): string => {
     const k = `${ri}:${pi}`; if (who[k] !== undefined) return who[k];

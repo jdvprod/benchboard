@@ -1742,3 +1742,11 @@ body.nav-mini .nav-gh-btn{justify-content:center;padding:6px 0}
 .pred-bar { height: 8px; border-radius: 4px; background: var(--surface-2); overflow: hidden; }
 .pred-bar span { display: block; height: 100%; background: var(--us); border-radius: 4px; }
 .pred-best td { font-weight: 600; }
+.mv { display: grid; gap: 10px; }
+.mv-grid { display: grid; grid-template-columns: minmax(180px, 260px) 1fr; gap: 16px; align-items: center; }
+.mv-court { width: 100%; }
+.mv-nums { display: grid; gap: 10px; }
+.mv-nums div { display: grid; }
+.mv-nums b { font-size: 1.6rem; font-variant-numeric: tabular-nums; line-height: 1.1; }
+.mv-nums span { color: var(--muted); font-size: .85rem; }
+@media (max-width: 560px) { .mv-grid { grid-template-columns: 1fr; } .mv-court { max-width: 260px; justify-self: center; } }
