@@ -10,6 +10,7 @@ import { PHYS_GROUPS, PHYSICAL } from "./physical";
 import { Beta, BetaNote } from "../ui/Beta";
 import { cloudAvailable, currentUser, updateMeta, userMeta } from "../cloud/client";
 import { MiniAuth, SignedIn } from "../cloud/MiniAuth";
+import { SchoolsBody } from "./Schools";
 
 const KEY = "bbr-athlete";
 const BLANK: Athlete = { first: "", last: "", grad: "", pos: "", height: "" };
@@ -38,7 +39,7 @@ function Gate({ Shell, crumb, on, children }: { Shell: any; crumb: string; on: s
 const copy = async (s: string) => { try { await navigator.clipboard.writeText(s); return true; } catch { return false; } };
 
 export function GuideNav({ on }: { on: string }) {
-  return <nav className="rg-nav" aria-label="For athletes">{[["guide", "Recruiting guide"], ["emails", "Emails to coaches"], ["studio", "Reel Studio"]].map(([k, l]) => <a key={k} href={"#/" + k} aria-current={on === k ? "page" : undefined}>{l}</a>)}</nav>;
+  return <nav className="rg-nav" aria-label="For athletes">{[["guide", "Recruiting guide"], ["schools", "My schools"], ["emails", "Emails to coaches"], ["studio", "Reel Studio"]].map(([k, l]) => <a key={k} href={"#/" + k} aria-current={on === k ? "page" : undefined}>{l}</a>)}</nav>;
 }
 
 /* ---------- the guide ---------- */
@@ -89,10 +90,12 @@ function Guide({ Shell }: { Shell: any }) {
 }
 
 /* ---------- email writer ---------- */
+export function SchoolsPage({ Shell }: { Shell: any }) { return <Gate Shell={Shell} crumb="My schools" on="schools">{() => <Shell crumb="My schools"><GuideNav on="schools" /><SchoolsBody /></Shell>}</Gate>; }
 export function EmailsPage({ Shell }: { Shell: any }) { return <Gate Shell={Shell} crumb="Emails to coaches" on="emails">{() => <Emails Shell={Shell} />}</Gate>; }
 function Emails({ Shell }: { Shell: any }) {
   const [a, setA] = useAthlete();
-  const [kind, setKind] = useState<EmailKind>("intro"), [t, setTt] = useState<Target>({}), [copied, setCopied] = useState("");
+  // opened from My schools: the school and coach are filled in
+  const [kind, setKind] = useState<EmailKind>("intro"), [t, setTt] = useState<Target>(() => { const q = new URLSearchParams(location.hash.split("?")[1] || ""); return { ...(q.get("school") ? { school: q.get("school")! } : {}), ...(q.get("coach") ? { coach: q.get("coach")! } : {}) }; }), [copied, setCopied] = useState("");
   const setT = (p: Partial<Target>) => setTt((x) => ({ ...x, ...p }));
   const e = writeEmail(kind, a, t), gaps = emailGaps(kind, a, t);
   const f = (k: keyof Athlete, label: string, ph = "", wide = false) => <label className={"rg-f" + (wide ? " wide" : "")}><span>{label}</span><input value={(a[k] as string) || ""} placeholder={ph} onChange={(x) => setA({ [k]: x.target.value } as any)} /></label>;

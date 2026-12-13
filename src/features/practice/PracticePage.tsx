@@ -43,7 +43,7 @@ export function importDrill(code: string, teamId: string): Drill | null {
 
 export function PracticePage({ id }: { id?: string } = {}) {
   const m = currentMatch();
-  const [tab, setTab] = useState<"plan" | "scrim" | "history" | "drills" | "library">(id?.startsWith("drill:") ? "drills" : id === "library" ? "library" : "plan");
+  const [tab, setTab] = useState<"plan" | "scrim" | "history" | "drills" | "library" | "challenges">(id?.startsWith("drill:") ? "drills" : id === "library" ? "library" : id === "challenges" ? "challenges" : "plan");
   useEffect(() => { if (id === "library") setTab("library"); }, [id]);
   useEffect(() => {
     if (!id?.startsWith("drill:")) return;
@@ -58,7 +58,7 @@ export function PracticePage({ id }: { id?: string } = {}) {
   </div>;
   return <div className="page">
     <div className="pagehead"><h1>Practice</h1>
-      <Seg value={tab} onChange={setTab} options={[["plan", "Plans"], ["scrim", "Scrimmage"], ["drills", "Your drills"], ["library", "FloorCall drills"], ["history", "History"]]} label="Practice section" />
+      <Seg value={tab} onChange={setTab} options={[["plan", "Plans"], ["scrim", "Scrimmage"], ["drills", "Your drills"], ["library", "FloorCall drills"], ["challenges", "Challenges"], ["history", "History"]]} label="Practice section" />
     </div>
     {m && <div className="banner"><p>A match is in progress. Starting practice tracking will finish it.</p></div>}
     {tab === "plan" && <Plans />}
@@ -66,10 +66,12 @@ export function PracticePage({ id }: { id?: string } = {}) {
     {tab === "scrim" && <ScrimSetup />}
     {tab === "drills" && <DrillLibrary />}
     {tab === "library" && <FloorCallLibrary />}
+    {tab === "challenges" && <Challenges />}
     {tab === "history" && <History />}
   </div>;
 }
 
+import { Challenges } from "./Challenges";
 /* ---------- stat-based focus ---------- */
 import { focusAreas } from "./focus";
 export { focusAreas };

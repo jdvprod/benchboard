@@ -19,11 +19,11 @@ import { fmtAvg, fmtHit, fmtNum, fmtPct } from "../sports/volleyball/metrics";
 import type { RecruitData } from "../features/player/recruitData";
 import { College } from "./College";
 import { COLLEGE_SEARCH } from "./flags";
-import { EmailsPage, GuidePage, StudioPage } from "./Guide";
+import { EmailsPage, GuidePage, SchoolsPage, StudioPage } from "./Guide";
 import { SiteSwitch } from "../ui/SiteSwitch";
 import { SiteGate } from "../cloud/SiteGate";
 
-const parse = () => location.hash.replace(/^#\/?/, "").split("/").filter(Boolean);
+const parse = () => location.hash.replace(/^#\/?/, "").split("?")[0].split("/").filter(Boolean);
 function useRoute() { const [r, setR] = useState(parse()); useEffect(() => { const f = () => { setR(parse()); scrollTo(0, 0); }; addEventListener("hashchange", f); return () => removeEventListener("hashchange", f); }, []); return r; }
 const day = (d: string | number) => { const x = typeof d === "number" ? new Date(d) : new Date(d + "T12:00:00"); return isNaN(+x) ? String(d) : x.toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" }); };
 const safeUrl = (u?: string) => { const v = (u || "").trim(); if (!v) return ""; try { const x = new URL(/^[a-z][a-z0-9+.-]*:/i.test(v) ? v : "https://" + v); return x.protocol === "https:" || x.protocol === "http:" ? x.href : ""; } catch { return ""; } };
@@ -159,6 +159,7 @@ function Landing() {
     <h2 id="rg-ath">Getting recruited? Start here.</h2>
     <div className="rg-tiles">
       <a href="#/guide"><b>Recruiting guide</b><span>What coaches look for, what to have ready, and what to do each year of high school.</span></a>
+      <a href="#/schools"><b>My schools</b><span>Your list of programs, where things stand with each, and the next step.</span></a>
       <a href="#/emails"><b>Emails to coaches</b><span>First emails, tournament schedules, follow-ups and thank-yous, written from your details.</span></a>
       <a href="#/studio"><b>Reel Studio</b><span>Drop in clips or a whole game and get a best-of plus a video for each skill, all at once.</span></a>
     </div>
@@ -178,6 +179,7 @@ function RecruitApp() {
     points={["A recruiting profile your coach shares with one link", "Emails to college coaches, written from your stats", "Reel Studio: cut your own highlight video", "College coaches open your profile link without an account"]}>{null}</SiteGate></Shell>);
   if (r[0] === "guide") return gated(<GuidePage Shell={Shell} />);
   if (r[0] === "emails") return gated(<EmailsPage Shell={Shell} />);
+  if (r[0] === "schools") return gated(<SchoolsPage Shell={Shell} />);
   if (r[0] === "studio") return gated(<StudioPage Shell={Shell} />);
   return gated(<Landing />);
 }

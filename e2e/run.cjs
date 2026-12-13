@@ -672,6 +672,29 @@ const scenarios = {
     ok("aes: no page errors", !A.errors.length, A.errors.slice(0, 3).join(" | "));
     await fetch(`http://localhost:${MOCK_PORT}/__mock/aes`, { method: "POST", headers: { apikey: "anon", "content-type": "application/json" }, body: JSON.stringify({ court3: "Court 12" }) });
   },
+  async challenges(browser) {
+    const p = await newPage(browser, { cloud: false });
+    await go(p, "track"); await p.getByRole("button", { name: "Use without an account" }).click(); await p.getByLabel("Team name").fill("Drill Hawks"); await p.getByRole("button", { name: "Create team" }).click(); await p.waitForTimeout(400);
+    await go(p, "team"); await p.getByRole("button", { name: "Paste list" }).click(); await p.locator("textarea").first().fill("7 Maya Chen OH\n9 Riley Park OH\n12 Sofia Nguyen MB"); await p.getByRole("button", { name: "Add players" }).click(); await p.waitForTimeout(300);
+    await go(p, "practice"); await p.getByRole("button", { name: "Challenges", exact: true }).first().click(); await p.waitForTimeout(200);
+    await p.getByRole("button", { name: "New challenge" }).click(); await p.getByRole("button", { name: "Serves in a row" }).click(); await p.getByRole("button", { name: "Add challenge" }).click(); await p.waitForTimeout(200);
+    await p.getByRole("button", { name: "Enter scores" }).click();
+    await p.getByLabel("Day").fill("2026-12-01");
+    await p.getByLabel("Serves in a row: Maya").fill("6"); await p.getByLabel("Serves in a row: Riley").fill("11"); await p.getByLabel("Serves in a row: Sofia").fill("4");
+    await p.getByRole("button", { name: "Save scores" }).click(); await p.waitForTimeout(200);
+    const b1 = await p.locator(".ch-board").innerText();
+    ok("challenges: the leaderboard ranks the best scores", /^1\s*#9 Riley/.test(b1.trim()) && b1.indexOf("Maya") < b1.indexOf("Sofia"), b1);
+    await p.getByRole("button", { name: "Enter scores" }).click(); await p.getByLabel("Day").fill("2026-12-08"); await p.getByLabel("Serves in a row: Maya").fill("14");
+    await p.getByRole("button", { name: "Save scores" }).click(); await p.waitForTimeout(200);
+    const b2 = await p.locator(".ch-board").innerText();
+    ok("challenges: a new personal best goes to the top and is marked", /^1\s*#7 Maya\s*New best/.test(b2.trim()) && /last 14 · 2 tries/.test(b2), b2);
+    await p.reload(); await p.waitForTimeout(400); await p.getByRole("button", { name: "Challenges", exact: true }).first().click();
+    ok("challenges: kept after a reload", /^1\s*#7 Maya/.test((await p.locator(".ch-board").innerText()).trim()));
+    await p.getByRole("button", { name: "Practice leaders" }).click();
+    ok("challenges: practice leaders explain what they need", /Track drill stats or a scrimmage/.test(await p.locator(".page").innerText()));
+    { const ax = await a11y(p); ok("challenges: controls all have names", !ax.length, ax.join(" | ")); }
+    ok("challenges: no page errors", !p.errors.length, p.errors.slice(0, 2).join(" | "));
+  },
   async tournament(browser) {
     const A = await newPage(browser);
     await go(A, "track"); { const ca = A.getByRole("button", { name: "Create an account" }); if (await ca.count()) await ca.click(); }
@@ -1321,7 +1344,7 @@ const scenarios = {
     const p = await newPage(browser);
     await p.goto(U + "recruit/"); await p.waitForTimeout(500);
     await siteSignUp(p, "athlete@e2e.test", "athlete", "Maya Chen");
-    ok("recruit landing points athletes to the guide, emails and Reel Studio", (await p.locator(".rg-tiles a").count()) === 3 && !(await p.getByText("College coach?").count()));
+    ok("recruit landing points athletes to the guide, their schools, emails and Reel Studio", (await p.locator(".rg-tiles a").count()) === 4 && !(await p.getByText("College coach?").count()));
     await p.goto(U + "recruit/#/college"); await p.waitForTimeout(300);
     ok("college coach search is paused (no page)", !(await p.locator(".rc-auth").count()) && (await p.locator(".rg-tiles").count()) === 1);
     await p.goto(U + "recruit/#/guide"); await p.waitForTimeout(300);
@@ -1333,6 +1356,25 @@ const scenarios = {
     ok("guide: the checklist is remembered on this device", /2 of 9 ready/.test(await p.locator(".rg-count").innerText()));
     ok("guide: year-by-year plan", (await p.locator(".rg-years > li").count()) === 4);
     if (process.env.SHOTS) await p.screenshot({ path: path.join(process.env.SHOTS, "recruit-guide.png"), fullPage: true });
+    // My schools: a recruiting list with where things stand and what's next
+    await p.getByRole("link", { name: "My schools" }).click(); await p.waitForTimeout(300);
+    const addSchool = async (name, level, status, coach, next, due) => { await p.getByRole("button", { name: "Add a school" }).click(); const f = p.locator(".sc-form");
+      await f.getByLabel("School").fill(name); await f.getByLabel("Level").selectOption(level); await f.getByLabel("Where things stand").selectOption({ label: status });
+      if (coach) await f.getByLabel("Coach", { exact: true }).fill(coach); if (next) await f.getByLabel("Next step").fill(next); if (due) await f.getByLabel("By when").fill(due);
+      await f.getByRole("button", { name: "Save" }).click(); await p.waitForTimeout(150); };
+    await addSchool("Fresno State", "D1", "Emailed", "Rivera", "Send tournament schedule", "2020-01-01");
+    await addSchool("Cal Lutheran", "D3", "Talking", "", "", "");
+    await addSchool("Westmont", "NAIA", "Interested", "", "", "");
+    ok("schools: the list with where each stands", (await p.locator(".sc-list li").count()) === 3 && /Talking 1/.test(await p.locator(".sc-pipe").innerText()));
+    ok("schools: an overdue next step is on top", /Fresno State: Send tournament schedule/.test(await p.locator(".sc-due").innerText()));
+    await p.getByLabel("Where things stand with Cal Lutheran").selectOption({ label: "Offer" });
+    await p.locator(".sc-pipe").getByRole("button", { name: /^Offer/ }).click();
+    ok("schools: moving a school along, and filtering", (await p.locator(".sc-list li").count()) === 1 && /Cal Lutheran/.test(await p.locator(".sc-list").innerText()));
+    await p.reload(); await p.waitForTimeout(500);
+    ok("schools: kept after a reload", (await p.locator(".sc-list li").count()) === 3);
+    { const ax = await a11y(p); ok("schools: controls all have names", !ax.length, ax.join(" | ")); }
+    await p.locator(".sc-list li", { hasText: "Fresno State" }).getByRole("link", { name: "Write an email" }).click(); await p.waitForTimeout(400);
+    ok("schools: Write an email fills in the school and coach", (await p.getByLabel("School", { exact: true }).inputValue()) === "Fresno State" && (await p.getByLabel("Coach's name").inputValue()) === "Rivera");
     await p.getByRole("link", { name: "Emails to coaches" }).click(); await p.waitForTimeout(300);
     await p.getByLabel("Coach's name").fill("Rivera"); await p.getByLabel("School", { exact: true }).fill("Fresno State");
     await p.getByLabel("Why this school (one real reason)").fill("your fast offense");

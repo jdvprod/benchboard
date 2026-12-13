@@ -72,6 +72,8 @@ export interface Team {
   sample?: boolean;
   /** Plays the coach drew and saved in the Court playbook. */
   plays?: import("../sports/volleyball/playbook").Play[];
+  /** Practice challenges: a drill score per player per day, for leaderboards and personal bests. */
+  challenges?: Challenge[];
   /** Where players stand in each rotation (serve receive, serving, base defense). */
   formations?: import("../sports/volleyball/formations").Formations | null;
   /** Substitutions planned by rotation, e.g. a DS in for the opposite in rotation 4. */
@@ -132,6 +134,7 @@ export interface Player {
   /** Skill evaluations from the coaches, newest first. */
   evals?: Evaluation[];
 }
+export interface Challenge { id: string; name: string; unit: string; better: "high" | "low"; entries: { p: string; v: number; d: string }[]; done?: boolean }
 /** One evaluation: each skill 1–5, what's going well, what to work on. Sent to the player and family as a note. */
 export interface Evaluation { id: string; date: string; r: Record<string, number>; good: string; work: string; by?: string; sent?: string }
 export interface RecruitProfile extends Partial<Record<import("../recruit/physical").PhysKey, string>> { clipsOff?: boolean; /** Shown to verified college staff in FloorCall Recruit search (needs consent too). */ listed?: boolean; consentAt?: number; consentBy?: string; sharedUrl?: string; club?: string; gpa?: string; email?: string; phone?: string; reach?: string; approach?: string; block?: string; hand?: string; video?: string; about?: string; coachContact?: string }

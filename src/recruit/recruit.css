@@ -153,3 +153,12 @@ body{padding-left:0}
 .rg-phys summary{cursor:pointer;font-weight:700;font-size:14.5px}.rg-phys summary small{font-weight:400;margin-left:6px}
 .rg-phys fieldset{border:0;margin:12px 0 0;padding:0;min-width:0}.rg-phys legend{font-size:13px;font-weight:700;color:var(--ink);padding:0;margin-bottom:6px}
 .rg-phys .rg-form>span{display:contents}.rg-phys>.rg-form{margin-top:12px}
+/* My schools */
+.sc-pipe{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 12px}.sc-pipe button{border:1px solid var(--line,#e2e4e8);background:transparent;border-radius:999px;padding:6px 12px;font:inherit;cursor:pointer;color:inherit}.sc-pipe button[aria-pressed=true]{background:var(--ink,#0b0c0e);color:var(--surface,#fff);border-color:transparent}.sc-pipe b{margin-left:4px}
+.sc-due ul{margin:0;padding-left:18px}.sc-due li{margin:4px 0}
+.sc-list{list-style:none;margin:12px 0;padding:0;display:grid;gap:10px;grid-template-columns:repeat(auto-fill,minmax(260px,1fr))}
+.sc-list li{border:1px solid var(--line,#e2e4e8);border-radius:12px;padding:12px;display:grid;gap:6px}
+.sc-top{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.sc-top b{font-size:16px}.sc-top select{margin-left:auto}
+.sc-lvl{font-size:12px;border:1px solid var(--line,#e2e4e8);border-radius:6px;padding:1px 6px}
+.sc-meta{margin:0;font-size:14px;color:var(--muted,#686e77)}.sc-acts{display:flex;gap:6px}
+.sc-offer,.sc-committed{border-color:var(--accent,#2670a5)!important}.sc-no{opacity:.6}

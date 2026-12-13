@@ -184,6 +184,8 @@ Coaches paste their team's link from AES (results.advancedeventsystems.com) on a
    ```
    It only does work for tournaments happening today; on other days it returns at once.
 
+Version 46 also needs the **notify** function redeployed (paste the new `supabase/functions/notify/index.ts`): families can now choose "Score after every set" (one lock-screen notification that updates through the match), and new coach notes and evaluations give the players and parents they're for a heads-up on their phone (the note itself stays behind sign-in).
+
 It reads AES's public results pages only (the same data the AES site shows), caches each read for a minute, and never writes to AES. Only signed-in accounts can use it. If AES changes its format or turns the server away, coaches still have **Paste the schedule**. Before promoting it widely, ask AES (advancedeventsystems.com) whether they'd like us to use a partner feed instead.
 
 ## Plans and billing (built; off until 2027)
