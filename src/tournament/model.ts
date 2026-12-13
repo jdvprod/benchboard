@@ -8,14 +8,22 @@ export interface TGame {
   matchId?: string;
   /** Who does which job on a work game: job → player ids. */
   crew?: Record<string, string[]>;
+  /** The match id at the tournament's own site (AES), when the game came from there. */
+  src?: string;
+  /** The result the tournament site posted (our points first), for games nobody tracked here. */
+  res?: [number, number][];
 }
-export interface TOther { id: string; a: string; b: string; sets: [number, number][] }
+export interface TOther { id: string; a: string; b: string; sets: [number, number][]; src?: string }
 export interface Tournament {
   id: string; name: string; start: string; end?: string; site?: string;
   poolName?: string; poolTeams: string[]; bracketName?: string;
   games: TGame[]; others: TOther[]; createdAt: number;
   /** What families need the night before, shown on FloorCall Live. */
   info?: TInfo;
+  /** Linked to the event on AES: the schedule refreshes from there, and families get alerts when it changes. */
+  aes?: { key: string; division: string; team: string; teamName?: string; at?: number; watching?: boolean; /** the last schedule read, to tell what changed */ snap?: unknown };
+  /** What changed on the schedule, newest first. */
+  log?: { at: number; text: string }[];
 }
 export interface TInfo { arrive?: string; address?: string; jersey?: string; meet?: string; bring?: string; note?: string }
 /** One of our played (or live) games, as the standings need it. */
@@ -48,7 +56,7 @@ export function standings(us: string, pool: string[], ours: OurResult[], others:
 /** The next game to play: the first scheduled one (in time order) without a finished match. */
 export function nextGame(t: Tournament, done: (matchId: string) => boolean): TGame | null {
   const order = (g: TGame) => (g.day || t.start) + " " + (g.time || "99:99");
-  return t.games.filter((g) => g.stage !== "work" && !(g.matchId && done(g.matchId))).sort((a, b) => order(a).localeCompare(order(b)))[0] || null;
+  return t.games.filter((g) => g.stage !== "work" && !(g.matchId && done(g.matchId)) && !(!g.matchId && g.res?.length)).sort((a, b) => order(a).localeCompare(order(b)))[0] || null;
 }
 
 /** Is the tournament on (or around) this date? */
@@ -78,7 +86,7 @@ export function fairCrew(g: TGame, players: string[], counts: Map<string, number
 
 /** A plain-text update for families: what's next, where, and who's working. */
 export function updateText(t: Tournament, done: (matchId: string) => boolean, name: (id: string) => string, clock: (t?: string) => string): string {
-  const rest = sortGames(t).filter((g) => !(g.matchId && done(g.matchId)));
+  const rest = sortGames(t).filter((g) => !(g.matchId && done(g.matchId)) && !(!g.matchId && g.res?.length));
   if (!rest.length) return `${t.name}: we're done for the day. Thanks for coming!`;
   const line = (g: TGame) => {
     const where = [clock(g.time), g.court ? `Court ${g.court}` : ""].filter(Boolean).join(", ");

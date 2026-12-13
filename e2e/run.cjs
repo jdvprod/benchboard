@@ -624,6 +624,54 @@ const scenarios = {
     await p.context().close();
   },
 
+  async aes(browser) {
+    // not signed in: AES import explains it needs an account
+    {
+      const p = await newPage(browser, { cloud: false });
+      await go(p, "track"); await p.getByRole("button", { name: "Use without an account" }).click(); await p.getByLabel("Team name").fill("Offline Owls"); await p.getByRole("button", { name: "Create team" }).click(); await p.waitForTimeout(400);
+      await go(p, "tournament/new"); await p.getByRole("button", { name: "Import from AES" }).click();
+      ok("aes: without an account, it says signing in is needed", /needs a free FloorCall account/.test(await p.locator(".tn-paste").innerText()));
+      await p.context().close();
+    }
+    const A = await newPage(browser);
+    await go(A, "track"); { const ca = A.getByRole("button", { name: "Create an account" }); if (await ca.count()) await ca.click(); }
+    await A.getByLabel("Email").fill("aes@e2e.test"); await A.locator("#auth-pw").fill("secret123"); await A.locator("#auth-name").fill("AES Coach"); await A.locator(".auth-agree input").first().check(); await A.getByRole("button", { name: "Create account" }).click(); await A.waitForTimeout(900);
+    await A.getByLabel("Team name").fill("Clovis North 16"); await A.getByRole("button", { name: "Create team" }).click(); await A.waitForTimeout(1500);
+    await go(A, "matchup"); await A.getByRole("button", { name: "New tournament" }).click(); await A.waitForTimeout(200);
+    await A.getByRole("button", { name: "Import from AES" }).click();
+    await A.getByLabel("AES link").fill("not a link");
+    ok("aes: a link that isn't AES is caught", /isn't an AES event link/.test(await A.locator(".tn-paste").innerText()));
+    await A.getByLabel("AES link").fill("https://results.advancedeventsystems.com/event/PTAwMDAwMzg4Mzk90/divisions/193839/teams/501/schedule");
+    await A.getByRole("button", { name: "Find the event" }).click(); await A.waitForTimeout(800);
+    const box = A.locator(".tn-paste");
+    ok("aes: finds the event and where it is", /Far Western Qualifier/.test(await box.innerText()) && /Reno-Sparks Convention Center/.test(await box.innerText()));
+    ok("aes: the division and team from the link are picked", (await A.getByLabel("Division").inputValue()) === "193839" && (await A.getByLabel("Your team").inputValue()) === "501");
+    await A.getByRole("button", { name: "Bring in the schedule" }).click(); await A.waitForTimeout(1500);
+    ok("aes: opens the new tournament", /#\/tournament\/tn/.test(A.url()) && (await A.getByRole("heading", { name: "Far Western Qualifier", level: 1 }).count()) === 1, A.url());
+    const games = await A.locator(".tn-games li").allInnerTexts();
+    ok("aes: pool games, our work duties and the bracket match all come in", games.length === 5 && games.some((x) => /vs Legacy 16 Red/.test(x)) && games.some((x) => /Work: Coast 16 Navy vs Legacy 16 Red/.test(x)) && games.some((x) => /vs Rivals 16/.test(x) && /Gold/.test(x)) && games.some((x) => /Work: A5 16 vs Tstreet 16/.test(x)), games.join(" | "));
+    ok("aes: with courts and times", games.some((x) => /10:00 AM/.test(x) && /Ct 12/.test(x) && /Legacy/.test(x)));
+    ok("aes: a result AES already posted shows as a win", games.some((x) => /Mavericks/.test(x) && /W 2–0/.test(x)), games.join(" | "));
+    const st = await A.locator(".card", { has: A.getByRole("heading", { name: "Pool 3 standings" }) }).innerText();
+    ok("aes: the pool and its standings come from AES too", /Mavericks 16-1/.test(st) && /Coast 16 Navy/.test(st) && /1–0/.test(st), st.slice(0, 300));
+    ok("aes: up next skips the game already played", /vs Legacy 16 Red/.test(await A.locator(".tn-next").innerText()));
+    const w = await (await fetch(`http://localhost:${MOCK_PORT}/__mock/aes`, { method: "POST", headers: { apikey: "anon", "content-type": "application/json" }, body: "{}" })).json();
+    ok("aes: alerts for families are turned on for this tournament", w.watches.length === 1 && w.watches[0].team === "501" && /^https?:/.test(w.watches[0].base), JSON.stringify(w));
+    ok("aes: the page says families get alerts", /Families following the team get a phone alert/.test(await A.locator(".tn-aes").innerText()));
+    // AES moves our 10:00 to court 7
+    await fetch(`http://localhost:${MOCK_PORT}/__mock/aes`, { method: "POST", headers: { apikey: "anon", "content-type": "application/json" }, body: JSON.stringify({ court3: "Court 7" }) });
+    await A.getByRole("button", { name: "Check now" }).click(); await A.waitForTimeout(1200);
+    ok("aes: a court change is listed in words", /Court change: vs Legacy 16 Red now on Court 7 at 10:00 AM/.test(await A.locator(".tn-log").innerText()), await A.locator(".tn-aes").innerText());
+    const g2 = await A.locator(".tn-games li").allInnerTexts();
+    if (process.env.AES_SHOT) await A.screenshot({ path: process.env.AES_SHOT, fullPage: true });
+    ok("aes: and the game moves", g2.some((x) => /Legacy/.test(x) && /Ct 7/.test(x)) && g2.length === 5, g2.join(" | "));
+    await A.getByRole("button", { name: "Check now" }).click(); await A.waitForTimeout(900);
+    ok("aes: checking again with nothing new adds nothing", (await A.locator(".tn-log li").count()) === 1);
+    await A.getByRole("button", { name: "Unlink" }).click(); await A.waitForTimeout(400);
+    ok("aes: unlinking keeps the games", (await A.locator(".tn-aes").count()) === 0 && (await A.locator(".tn-games li").count()) === 5);
+    ok("aes: no page errors", !A.errors.length, A.errors.slice(0, 3).join(" | "));
+    await fetch(`http://localhost:${MOCK_PORT}/__mock/aes`, { method: "POST", headers: { apikey: "anon", "content-type": "application/json" }, body: JSON.stringify({ court3: "Court 12" }) });
+  },
   async tournament(browser) {
     const A = await newPage(browser);
     await go(A, "track"); { const ca = A.getByRole("button", { name: "Create an account" }); if (await ca.count()) await ca.click(); }

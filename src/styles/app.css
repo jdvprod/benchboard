@@ -1233,6 +1233,7 @@ body.nav-mini .sm-btn span{display:none}
 .pt-bar i{display:block;height:100%;background:var(--us)}
 @media (max-width:540px){.pt-bar{display:none}}
 /* Tournament: paste the schedule */
+.tn-aes{padding:12px 14px}.tn-log{list-style:none;margin:8px 0 0;padding:8px 0 0;border-top:1px solid var(--line);display:grid;gap:4px;font-size:14px}
 .tn-paste textarea{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:13px}
 .tn-paste-list{list-style:none;margin:0;padding:0;display:grid;gap:6px}
 .tn-paste-list li{border:1px solid var(--line);border-radius:10px;padding:8px 10px}

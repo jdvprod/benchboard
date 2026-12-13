@@ -1,0 +1,298 @@
+// Supabase Edge Function: a team's tournament schedule from AES (Advanced Event Systems), and alerts when it changes.
+// Deploy: Dashboard → Edge Functions → New function "tourney", paste this file. Verify JWT off: it checks callers itself
+//         (a signed-in account for reading schedules, a team coach for watching one, ALERTS_SECRET for the scheduler).
+// Secrets: uses ALERTS_SECRET (same as the "alerts" function) and the VAPID keys (same as "notify") for phone alerts.
+// Schedule (SQL Editor, once; pg_cron and pg_net on): see LAUNCH.md, "Tournament schedules (AES)".
+//
+// Reads only AES's public results pages (results.advancedeventsystems.com), the same JSON the AES site itself loads.
+// Nothing is written to AES. A schedule is read at most once a minute per team, however many people ask.
+//
+// Actions (POST JSON):
+//   { action: "event", link }                       → the event, its divisions, and any division/team in the link
+//   { action: "teams", key, division }              → the division's teams
+//   { action: "schedule", key, division, team }     → the team's schedule, normalised (see Snap)
+//   { action: "watch", team_id, tournament_id, key, division, team, start, until, base } → a coach turns on alerts
+//   { action: "unwatch", team_id, tournament_id }
+//   { kind: "check" } with x-alerts-secret          → the scheduler: re-reads every watched schedule, alerts on changes
+
+/* ---------- the normalised schedule (pure: unit tested, and used by the app) ---------- */
+export interface SMatch {
+  id: string; stage: "pool" | "bracket"; day?: string; time?: string; court?: string; round?: string;
+  a?: string; aId?: string; b?: string; bId?: string; work?: string; workId?: string;
+  sets: [number, number][]; done: boolean; aWon?: boolean;
+}
+export interface Snap {
+  event: string; site?: string; start?: string; end?: string;
+  team: string; teamId: string; division?: string; pool?: string; poolTeams: string[]; matches: SMatch[];
+}
+
+/** The AES event key, division and team in a link from the AES site (or a bare key). */
+export function parseAesLink(s: string): { key: string; division?: string; team?: string } | null {
+  const t = String(s || "").trim();
+  const k = /\/event\/([A-Za-z0-9_=-]{4,200})/.exec(t)?.[1] || (/^[A-Za-z0-9_=-]{8,200}$/.test(t) ? t : "");
+  if (!k) return null;
+  const d = /\/divisions?\/(-?\d{1,12})(?!\d)/.exec(t)?.[1], tm = /\/teams?\/(-?\d{1,12})(?!\d)/.exec(t)?.[1];
+  return { key: k, division: d, team: tm };
+}
+
+const str = (x: unknown) => (typeof x === "string" ? x.trim() : typeof x === "number" ? String(x) : "");
+const id = (x: unknown) => (x == null || x === "" ? undefined : String(x));
+/** AES adds a seed or number in brackets after a name sometimes: "Coast 16 Navy (3)". */
+export const teamName = (s: string) => s.replace(/\s*\(\d+\)\s*$/, "").trim();
+/** AES times are the venue's own clock: "2026-07-01T15:00:00" → day and HH:MM, no time zone maths. */
+export function when(v: unknown): { day?: string; time?: string } {
+  const s = str(v), m = /^(\d{4}-\d{2}-\d{2})[T ](\d{2}):(\d{2})/.exec(s);
+  return m ? { day: m[1], time: m[2] + ":" + m[3] } : /^\d{4}-\d{2}-\d{2}$/.test(s) ? { day: s } : {};
+}
+export const courtLabel = (s: string) => { const c = s.trim(); if (!c || /^no court$/i.test(c)) return undefined; const m = /^court\s*#?\s*(.+)$/i.exec(c); return m ? m[1] : c; };
+
+/** One AES match object (from a pool sheet, a bracket, or a team's schedule) in our shape. */
+export function matchOf(m: any, ctx: { stage: "pool" | "bracket"; play?: string }): SMatch | null {
+  if (!m || typeof m !== "object" || m.MatchId == null) return null;
+  const sets = (Array.isArray(m.Sets) ? m.Sets : []).map((s: any) => [s?.FirstTeamScore, s?.SecondTeamScore])
+    .filter((s: any[]) => Number.isFinite(s[0]) && Number.isFinite(s[1]) && s[0] + s[1] > 0) as [number, number][];
+  const court = courtLabel(str(m.Court?.Name) || str(m.CourtName) || str(m.ScheduledCourtText));
+  const name = (p: "First" | "Second" | "Work") => teamName(str(m[p + "TeamName"]) || str(m[p + "TeamText"]) || str(m[p + "Team"]?.Name));
+  const done = !!(m.FirstTeamWon || m.SecondTeamWon || m.HasOutcome);
+  const roundName = [ctx.play, str(m.MatchShortName) || str(m.ShortName) || str(m.MatchFullName) || str(m.FullName)].filter(Boolean);
+  return {
+    id: String(m.MatchId), stage: ctx.stage, ...when(m.ScheduledStartDateTime), court,
+    round: ctx.stage === "bracket" ? roundName.join(" · ") || undefined : undefined,
+    a: name("First") || undefined, aId: id(m.FirstTeamId), b: name("Second") || undefined, bId: id(m.SecondTeamId),
+    work: name("Work") || undefined, workId: id(m.WorkTeamId), sets, done, aWon: done ? !!m.FirstTeamWon : undefined,
+  };
+}
+
+/** Every match anywhere inside an AES answer (pool sheets, bracket trees, team schedules), keyed by its id.
+ *  Objects with a PlayId and Roots are brackets; with Teams or Matches, pools. */
+export function collect(x: unknown, out = new Map<string, SMatch>(), ctx: { stage: "pool" | "bracket"; play?: string } = { stage: "pool" }, depth = 0): Map<string, SMatch> {
+  if (!x || typeof x !== "object" || depth > 40) return out;
+  if (Array.isArray(x)) { for (const y of x) collect(y, out, ctx, depth + 1); return out; }
+  const o = x as any;
+  let c = ctx;
+  if (o.PlayId != null && (o.Roots || o.Teams || o.Matches)) c = { stage: o.Roots ? "bracket" : "pool", play: str(o.FullName) || str(o.CompleteShortName) || ctx.play };
+  if (o.Play && typeof o.Play === "object" && o.Play.PlayId != null) { const pn = str(o.Play.FullName) || str(o.Play.CompleteShortName); c = { stage: /\bpool\b/i.test(pn) ? "pool" : "bracket", play: pn || c.play }; }
+  const m = matchOf(o, c);
+  if (m) {
+    const had = out.get(m.id);
+    if (!had) out.set(m.id, m);
+    else {
+      // a match seen twice (pool sheet and team schedule): newer facts win, but a pool match stays a pool match
+      const fresh = Object.fromEntries(Object.entries(m).filter(([, v]) => v !== undefined && !(Array.isArray(v) && !v.length)));
+      const stage = had.stage === "pool" ? "pool" : m.stage;
+      out.set(m.id, { ...had, ...fresh, stage, round: stage === "pool" ? undefined : m.round || had.round } as SMatch);
+    }
+  }
+  for (const [k, v] of Object.entries(o)) if (v && typeof v === "object" && k !== "Court" && k !== "Division") collect(v, out, c, depth + 1);
+  return out;
+}
+
+/** What the app shows: our games and work duties, then the other pool matches (for the standings). */
+export function ours(s: Snap): { games: SMatch[]; others: SMatch[] } {
+  const me = s.teamId, nm = s.team.toLowerCase();
+  const isUs = (tid?: string, name?: string) => (tid ? tid === me : !!name && name.toLowerCase() === nm);
+  const games: SMatch[] = [], others: SMatch[] = [];
+  for (const m of s.matches) {
+    if (isUs(m.aId, m.a) || isUs(m.bId, m.b) || isUs(m.workId, m.work)) games.push(m);
+    else if (m.stage === "pool") others.push(m);
+  }
+  const k = (m: SMatch) => (m.day || "") + (m.time || "99");
+  return { games: games.sort((x, y) => k(x).localeCompare(k(y))), others };
+}
+
+/** What changed for our team between two reads, in words for a phone alert. Score-only changes aren't news here. */
+export function changes(prev: Snap | null, next: Snap, clock = (t?: string) => t || ""): string[] {
+  if (!prev) return [];
+  const before = new Map(ours(prev).games.map((m) => [m.id, m])), out: string[] = [];
+  const me = next.teamId;
+  const label = (m: SMatch) => {
+    if (m.workId === me && m.aId !== me && m.bId !== me) return `Work: ${m.a || "TBD"} vs ${m.b || "TBD"}`;
+    const opp = m.aId === me ? m.b : m.a;
+    return (m.round ? m.round + " " : "") + "vs " + (opp || "TBD");
+  };
+  const at = (m: SMatch) => [clock(m.time), m.court ? "Court " + m.court : ""].filter(Boolean).join(" on ");
+  for (const m of ours(next).games) {
+    const p = before.get(m.id);
+    if (!p) { if (!m.done) out.push(`New: ${label(m)}${at(m) ? " at " + at(m) : ""}`); continue; }
+    before.delete(m.id);
+    if (m.done) continue;
+    const opp = (x: SMatch) => (x.aId === me ? x.b : x.a) || "";
+    if (p.workId !== me && m.workId === me && m.aId !== me && m.bId !== me) out.push(`Work duty: ${m.a || "TBD"} vs ${m.b || "TBD"}${at(m) ? " at " + at(m) : ""}`);
+    else if (opp(p) !== opp(m) && opp(m) && m.workId !== me) out.push(`Opponent set: ${label(m)}${at(m) ? " at " + at(m) : ""}`);
+    if (p.court !== m.court && m.court) out.push(`Court change: ${label(m)} now on Court ${m.court}${m.time ? " at " + clock(m.time) : ""}`);
+    else if (p.time !== m.time && m.time) out.push(`Time change: ${label(m)} now at ${clock(m.time)}${m.court ? " on Court " + m.court : ""}`);
+    else if (p.day !== m.day && m.day) out.push(`Day change: ${label(m)} now on ${m.day}`);
+  }
+  for (const p of before.values()) if (!p.done) out.push(`Removed: ${label(p)}`);
+  return out;
+}
+
+/* ---------- reading AES ---------- */
+export const AES = "https://results.advancedeventsystems.com";
+const KEY = /^[A-Za-z0-9_=-]{4,200}$/, NUM = /^-?\d{1,12}$/, DAY = /^\d{4}-\d{2}-\d{2}$/;
+type Get = (path: string) => Promise<any>;
+const cache = new Map<string, { at: number; v: any }>();
+
+export function getter(fetcher: (u: string, i?: RequestInit) => Promise<Response> = fetch, ttl = 60_000): Get {
+  return async (path: string) => {
+    const hit = cache.get(path); if (hit && Date.now() - hit.at < ttl) return hit.v;
+    const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 9000);
+    try {
+      const r = await fetcher(AES + path, { headers: { accept: "application/json" }, signal: ctl.signal });
+      if (!r.ok) throw new Error("AES " + r.status);
+      const v = await r.json(); cache.set(path, { at: Date.now(), v }); if (cache.size > 500) cache.delete(cache.keys().next().value!);
+      return v;
+    } finally { clearTimeout(t); }
+  };
+}
+const quiet = async <T,>(p: Promise<T>): Promise<T | null> => { try { return await p; } catch { return null; } };
+
+export async function readEvent(get: Get, key: string) {
+  if (!KEY.test(key)) throw new Error("bad key");
+  const e = await get(`/api/event/${key}`);
+  if (!e || typeof e !== "object") throw new Error("no event");
+  const divisions = (Array.isArray(e.Divisions) ? e.Divisions : []).map((d: any) => ({ id: String(d.DivisionId), name: str(d.Name) || str(d.CodeAlias) })).filter((d: any) => NUM.test(d.id));
+  return { name: str(e.Name), site: str(e.Location).split(" (")[0] || undefined, start: when(e.StartDate).day, end: when(e.EndDate).day, divisions };
+}
+
+export async function readTeams(get: Get, key: string, division: string): Promise<{ id: string; name: string; code?: string; club?: string }[]> {
+  if (!KEY.test(key) || !NUM.test(division)) throw new Error("bad ids");
+  const st = await quiet(get(`/odata/${key}/standings(dId=${division},cId=null,tIds=[])?$orderby=TeamName`));
+  let rows: any[] = Array.isArray(st?.value) ? st.value : [];
+  if (!rows.length) {
+    const days = await quiet(get(`/api/event/${key}/division/${division}/playdays`));
+    const d0 = when((Array.isArray(days) ? days : [])[0]?.DateTime).day;
+    const plays = d0 ? await quiet(get(`/api/event/${key}/division/${division}/plays/${d0}`)) : null;
+    rows = (Array.isArray(plays) ? plays : []).flatMap((p: any) => (Array.isArray(p?.Teams) ? p.Teams : []));
+  }
+  const seen = new Set<string>();
+  return rows.map((t) => ({ id: id(t.TeamId) || "", name: teamName(str(t.TeamName) || str(t.TeamText)), code: str(t.TeamCode) || undefined, club: str(t.Club?.Name) || undefined }))
+    .filter((t) => NUM.test(t.id) && t.name && !seen.has(t.id) && !!seen.add(t.id)).sort((a, b) => a.name.localeCompare(b.name));
+}
+
+/** A team's whole schedule: every day's pools and brackets in its division, plus AES's own team schedule pages. */
+export async function readSchedule(get: Get, key: string, division: string, team: string): Promise<Snap> {
+  if (!KEY.test(key) || !NUM.test(division) || !NUM.test(team)) throw new Error("bad ids");
+  const ev = await readEvent(get, key);
+  const base = `/api/event/${key}/division/${division}`;
+  const days = await quiet(get(`${base}/playdays`));
+  const dates = [...new Set((Array.isArray(days) ? days : []).map((d: any) => when(d?.DateTime).day).filter((d: any) => d && DAY.test(d)))].slice(0, 6) as string[];
+  const all = new Map<string, SMatch>();
+  let pool: string | undefined, poolTeams: string[] = [], teamNm = "";
+  for (const day of dates) {
+    const plays = await quiet(get(`${base}/plays/${day}`));
+    for (const p of Array.isArray(plays) ? plays : []) {
+      const teams: any[] = Array.isArray(p?.Teams) ? p.Teams : [];
+      const mine = teams.find((t) => id(t.TeamId) === team);
+      if (mine && p.PlayId != null && NUM.test(String(p.PlayId))) {
+        teamNm = teamNm || teamName(str(mine.TeamName) || str(mine.TeamText));
+        if (!p.Roots) { pool = str(p.FullName) || str(p.CompleteShortName) || pool; poolTeams = teams.filter((t) => id(t.TeamId) !== team).map((t) => teamName(str(t.TeamName) || str(t.TeamText))).filter(Boolean); }
+        const sheet = !p.Roots ? await quiet(get(`/api/event/${key}/poolsheet/${p.PlayId}`)) : null;
+        collect(sheet || p, all, { stage: p.Roots ? "bracket" : "pool", play: str(p.FullName) || undefined });
+      } else if (p?.Roots) {
+        // brackets list every match; keep the ones with us in them (playing or working)
+        const found = collect(p, new Map(), { stage: "bracket", play: str(p.FullName) || undefined });
+        for (const m of found.values()) if (m.aId === team || m.bId === team || m.workId === team) all.set(m.id, m);
+      }
+    }
+  }
+  for (const when_ of ["current", "future", "past", "work"]) collect(await quiet(get(`${base}/team/${team}/schedule/${when_}`)), all, { stage: "bracket" });
+  // the team-schedule pages don't say pool or bracket: anything we already had from a pool sheet stays a pool match
+  const fromPools = new Set<string>();
+  for (const m of all.values()) if (m.stage === "pool") fromPools.add(m.id);
+  const matches = [...all.values()].filter((m) => m.stage === "pool" || m.aId === team || m.bId === team || m.workId === team || fromPools.has(m.id));
+  if (!teamNm) { const m = matches.find((x) => x.aId === team || x.bId === team); teamNm = (m?.aId === team ? m.a : m?.b) || ""; }
+  return { event: ev.name, site: ev.site, start: ev.start, end: ev.end, team: teamNm, teamId: team, division, pool, poolTeams, matches };
+}
+
+/* ---------- the server ---------- */
+const cors = { "access-control-allow-origin": "*", "access-control-allow-headers": "authorization, apikey, content-type, x-alerts-secret", "access-control-allow-methods": "POST, OPTIONS" };
+const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { ...cors, "content-type": "application/json" } });
+const fmt = (t?: string) => { if (!t) return ""; const [h, m] = t.split(":").map(Number); return `${((h + 11) % 12) + 1}:${String(m).padStart(2, "0")} ${h < 12 ? "AM" : "PM"}`; };
+
+async function handle(req: Request): Promise<Response> {
+  if (req.method === "OPTIONS") return new Response(null, { headers: cors });
+  if (req.method !== "POST") return json(405, { error: "POST only" });
+  const env = (k: string) => (globalThis as any).Deno?.env.get(k) || "";
+  const URL_ = env("SUPABASE_URL"), SERVICE = env("SUPABASE_SERVICE_ROLE_KEY"), ANON = env("SUPABASE_ANON_KEY") || env("SUPABASE_PUBLISHABLE_KEY");
+  const svc = { apikey: SERVICE, authorization: "Bearer " + SERVICE, "content-type": "application/json" };
+  const rest = (path: string, init: RequestInit = {}) => fetch(`${URL_}/rest/v1/${path}`, { ...init, headers: { ...svc, ...(init.headers || {}) } });
+  let b: any; try { b = await req.json(); } catch { return json(400, { error: "Bad request." }); }
+  const get = getter();
+
+  if (b?.kind === "check") {
+    const secret = env("ALERTS_SECRET");
+    if (!secret || req.headers.get("x-alerts-secret") !== secret) return json(403, { error: "no" });
+    const today = new Date().toISOString().slice(0, 10);
+    const ws: any[] = await rest(`tourney_watch?select=*&start=lte.${today}&until=gte.${today}`).then((r) => r.json()).catch(() => []);
+    let alerts = 0;
+    for (const w of Array.isArray(ws) ? ws.slice(0, 60) : []) {
+      const snap = await readSchedule(get, w.key, w.division, w.aes_team).catch(() => null);
+      if (!snap || !snap.matches.length) continue;
+      const said = changes(w.snapshot, snap, fmt);
+      const log = said.length ? [...said.map((text) => ({ at: Date.now(), text })), ...(Array.isArray(w.changes) ? w.changes : [])].slice(0, 40) : w.changes;
+      await rest(`tourney_watch?team_id=eq.${encodeURIComponent(w.team_id)}&tournament_id=eq.${encodeURIComponent(w.tournament_id)}`, { method: "PATCH", headers: { prefer: "return=minimal" }, body: JSON.stringify({ snapshot: snap, changes: log, checked_at: new Date().toISOString(), ...(said.length ? { changed_at: new Date().toISOString() } : {}) }) });
+      if (said.length) alerts += await push(rest, w, snap.event || "Tournament", said);
+    }
+    return json(200, { watched: Array.isArray(ws) ? ws.length : 0, alerts });
+  }
+
+  // everything else: a signed-in FloorCall account (so this isn't an open relay to AES)
+  const who = await fetch(`${URL_}/auth/v1/user`, { headers: { apikey: ANON, authorization: req.headers.get("authorization") || "" } }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+  if (!who?.id) return json(401, { error: "Sign in to read tournament schedules." });
+  try {
+    if (b.action === "event") {
+      const l = parseAesLink(b.link); if (!l) return json(400, { error: "That doesn't look like an AES event link." });
+      return json(200, { ...l, ...(await readEvent(get, l.key)) });
+    }
+    if (b.action === "teams") return json(200, { teams: await readTeams(get, String(b.key), String(b.division)) });
+    if (b.action === "schedule") return json(200, await readSchedule(get, String(b.key), String(b.division), String(b.team)));
+    if (b.action === "watch" || b.action === "unwatch") {
+      const team = String(b.team_id || ""), tid = String(b.tournament_id || "");
+      if (!team || !/^[\w-]{1,60}$/.test(tid)) return json(400, { error: "Missing tournament." });
+      const can = await fetch(`${URL_}/rest/v1/rpc/can_edit`, { method: "POST", headers: { apikey: ANON, authorization: req.headers.get("authorization") || "", "content-type": "application/json" }, body: JSON.stringify({ t: team }) }).then((r) => (r.ok ? r.json() : false)).catch(() => false);
+      if (can !== true) return json(403, { error: "Only the team's coaches can turn on schedule alerts." });
+      const where = `team_id=eq.${encodeURIComponent(team)}&tournament_id=eq.${encodeURIComponent(tid)}`;
+      if (b.action === "unwatch") { await rest(`tourney_watch?${where}`, { method: "DELETE" }); return json(200, { ok: true }); }
+      const key = String(b.key), division = String(b.division), aes = String(b.team);
+      if (!KEY.test(key) || !NUM.test(division) || !NUM.test(aes) || !DAY.test(String(b.start)) || !DAY.test(String(b.until || b.start))) return json(400, { error: "Missing event details." });
+      const snap = await readSchedule(get, key, division, aes);
+      const base = /^https:\/\/[a-z0-9.-]+(\/[\w./-]*)?$/i.test(String(b.base || "")) ? String(b.base) : "";
+      const row = { team_id: team, tournament_id: tid, key, division, aes_team: aes, start: b.start, until: b.until || b.start, base, snapshot: snap, created_by: who.id, checked_at: new Date().toISOString() };
+      const r = await rest("tourney_watch?on_conflict=team_id,tournament_id", { method: "POST", headers: { prefer: "resolution=merge-duplicates,return=minimal" }, body: JSON.stringify(row) });
+      return r.ok ? json(200, { ok: true, snap }) : json(500, { error: "Couldn't save the alerts." });
+    }
+    if (b.action === "changes") {
+      const team = String(b.team_id || ""), tid = String(b.tournament_id || "");
+      const can = await fetch(`${URL_}/rest/v1/rpc/is_member`, { method: "POST", headers: { apikey: ANON, authorization: req.headers.get("authorization") || "", "content-type": "application/json" }, body: JSON.stringify({ t: team }) }).then((r) => (r.ok ? r.json() : false)).catch(() => false);
+      if (can !== true) return json(403, { error: "Not on this team." });
+      const w = await rest(`tourney_watch?select=changes,checked_at,changed_at&team_id=eq.${encodeURIComponent(team)}&tournament_id=eq.${encodeURIComponent(tid)}`).then((r) => r.json()).catch(() => []);
+      return json(200, w?.[0] || { changes: [] });
+    }
+  } catch (e) {
+    return json(502, { error: "AES didn't answer. Try again in a minute, or paste the schedule instead.", detail: String((e as Error)?.message || e).slice(0, 80) });
+  }
+  return json(400, { error: "Unknown action." });
+}
+
+/** Phone alerts to everyone following the team on FloorCall Live (the same subscriptions as match starts). */
+async function push(rest: (p: string, i?: RequestInit) => Promise<Response>, w: any, event: string, said: string[]): Promise<number> {
+  const env = (k: string) => (globalThis as any).Deno?.env.get(k) || "";
+  const pub = env("VAPID_PUBLIC_KEY"), priv = env("VAPID_PRIVATE_KEY"); if (!pub || !priv) return 0;
+  const spec = ["npm:web-push", "3.6.7"].join("@"); // loaded only on the server, and only when there's news to send
+  const webpush = (await import(spec)).default;
+  webpush.setVapidDetails(env("VAPID_SUBJECT") || "mailto:notifications@example.com", pub, priv);
+  const code = (await rest(`season_shares?select=code&team_id=eq.${encodeURIComponent(w.team_id)}&order=created_at.desc&limit=1`).then((r) => r.json()).catch(() => []))?.[0]?.code;
+  const url = code && w.base ? `${w.base}#/t/${code}` : w.base || "/";
+  const subs: any[] = await rest(`push_subs?select=endpoint,p256dh,auth&team_id=eq.${encodeURIComponent(w.team_id)}&starts=is.true`).then((r) => r.json()).catch(() => []);
+  const body = JSON.stringify({ title: `Schedule update · ${event}`.slice(0, 120), body: said.slice(0, 3).join("\n").slice(0, 240) + (said.length > 3 ? `\n+${said.length - 3} more` : ""), url, tag: "tourney:" + w.tournament_id });
+  let n = 0;
+  await Promise.all((Array.isArray(subs) ? subs : []).map(async (s) => {
+    try { await webpush.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, body, { TTL: 3600 }); n++; }
+    catch (e: any) { if (e?.statusCode === 404 || e?.statusCode === 410) await rest(`push_subs?endpoint=eq.${encodeURIComponent(s.endpoint)}`, { method: "DELETE" }); }
+  }));
+  return n;
+}
+
+if ((globalThis as any).Deno) (globalThis as any).Deno.serve(handle);
+export { handle };

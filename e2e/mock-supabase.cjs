@@ -40,6 +40,32 @@ function send(res, code, body) { res.writeHead(code, { "content-type": "applicat
 function q(url) { const out = {}; for (const [k, v] of url.searchParams) out[k] = v; return out; }
 const val = (s) => s.replace(/^(eq|gte|gt|in)\./, "");
 
+// tournament schedules (version 46): the real "tourney" function's AES reader, run against a pretend AES event that starts today
+const AESF = require("./fixtures/aes.cjs"), AESST = { court3: "Court 12", watches: new Map() };
+let TOURNEY = null;
+function tourneyFn() {
+  if (TOURNEY) return TOURNEY;
+  let esb; try { esb = require("esbuild"); } catch { esb = require("/opt/npm-tools/node_modules/esbuild"); }
+  const out = require("path").join(require("os").tmpdir(), "fc-tourney-fn.cjs");
+  esb.buildSync({ entryPoints: [require("path").join(__dirname, "../supabase/functions/tourney/index.ts")], bundle: true, platform: "node", format: "cjs", outfile: out, logLevel: "error" });
+  return (TOURNEY = require(out));
+}
+const localDay = (plus = 0) => { const d = new Date(); d.setDate(d.getDate() + plus); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
+async function tourneyMock(b, me, res) {
+  if (!me) return send(res, 401, { error: "Sign in to read tournament schedules." });
+  const T = tourneyFn(), get = T.getter(AESF.fakeFetch(AESF.routes({ court3: AESST.court3, day1: localDay(0), day2: localDay(1) })), 0);
+  try {
+    if (b.action === "event") { const l = T.parseAesLink(b.link); if (!l) return send(res, 400, { error: "That doesn't look like an AES event link." }); return send(res, 200, { ...l, ...(await T.readEvent(get, l.key)) }); }
+    if (b.action === "teams") return send(res, 200, { teams: await T.readTeams(get, String(b.key), String(b.division)) });
+    if (b.action === "schedule") return send(res, 200, await T.readSchedule(get, String(b.key), String(b.division), String(b.team)));
+    if (b.action === "watch" || b.action === "unwatch") {
+      if (!canEdit(b.team_id, me)) return send(res, 403, { error: "Only the team's coaches can turn on schedule alerts." });
+      if (b.action === "unwatch") AESST.watches.delete(b.team_id + "|" + b.tournament_id); else AESST.watches.set(b.team_id + "|" + b.tournament_id, { ...b });
+      return send(res, 200, { ok: true });
+    }
+  } catch (e) { return send(res, 502, { error: "AES didn't answer. Try again in a minute, or paste the schedule instead." }); }
+  return send(res, 400, { error: "Unknown action." });
+}
 module.exports = (port) => new Promise((ok) => { const srv = http.createServer((req, res) => {
   if (req.method === "OPTIONS") return send(res, 204);
   const chunks = []; req.on("data", (c) => chunks.push(c)); req.on("end", () => {
@@ -294,6 +320,8 @@ module.exports = (port) => new Promise((ok) => { const srv = http.createServer((
       }
       return send(res, 400, { error: "Unknown action." });
     }
+    if (p === "/functions/v1/tourney") { tourneyMock(b, me, res); return; }
+    if (p === "/__mock/aes") { if (b && b.court3) AESST.court3 = b.court3; return send(res, 200, { watches: [...AESST.watches.values()] }); } // test only: AES moves a match
     if (p === "/functions/v1/ai") { if (!me) return send(res, 401, { message: "JWT required" }); return send(res, 200, { content: [{ type: "text", text: "Strengths:\n- Mock report from the server function (" + b.model + ")" }], stop_reason: "end_turn" }); }
     if (!me) return send(res, 401, { message: "JWT required" });
     if (p === "/rest/v1/rpc/college_request") { const u = [...users.values()].find((x) => x.id === me); if (!/\.edu$/i.test(u.email)) return send(res, 400, { message: "Use your school email (ending in .edu) so we can confirm you coach at a college." }); const cur = staff.get(me); if (cur?.status !== "approved") staff.set(me, { user_id: me, email: u.email, name: b.name, school: b.school, title: b.title, status: cur?.status === "denied" ? "denied" : "pending", at: now() }); return send(res, 200, staff.get(me).status); }

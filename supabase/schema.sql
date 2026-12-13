@@ -1028,7 +1028,7 @@ revoke all on function public.tryout_publish(text, jsonb), public.tryout_open(te
 grant execute on function public.tryout_publish(text, jsonb), public.tryout_open(text), public.tryout_rate(text, text, jsonb), public.tryout_all(text), public.tryout_unshare(text) to authenticated;
 
 -- 25: the team page also lists upcoming practices (see season_view). 26: tryouts shared with evaluators. 27: a practice plan the coach chose to show.
-create or replace function public.schema_version() returns int language sql immutable as $$ select 45 $$;
+create or replace function public.schema_version() returns int language sql immutable as $$ select 46 $$;
 grant execute on function public.schema_version() to anon, authenticated;
 
 -- ---------- server clock: devices correct their clocks so plays from several phones merge in order ----------
@@ -1732,6 +1732,8 @@ begin
     delete from stream_beats b using stream_sessions s where b.session_id = s.id and (s.ended_at is not null or s.alive_at < now() - interval '1 day');
     delete from stream_sessions where started_at < now() - interval '90 days'; get diagnostics e = row_count;
   end if;
+  -- tournament schedule alerts end a week after the tournament
+  if to_regclass('public.tourney_watch') is not null then delete from tourney_watch where until < current_date - 7; end if;
   return jsonb_build_object('errors', a, 'alerts', b, 'ai_usage', c, 'messages', d, 'streams', e);
 end $$;
 revoke execute on function public.ops_cleanup() from public, anon, authenticated;
@@ -2380,6 +2382,27 @@ grant execute on function public.watch(text), public.season_view(text), public.r
   public.recruit_board(text), public.beach_view(text), public.schema_version(), public.server_time(),
   public.lesson_public(text), public.lesson_signup(text, text, text, text), public.support_send(text, text, text, text, text, text),
   public.helper_open(text), public.helper_push(text, text, jsonb, text), public.stream_check(text, text) to anon;
+-- ---------- tournament schedules from AES: what the "tourney" edge function last read, for alerts when it changes ----------
+-- Only the function (service role) reads or writes it: coaches turn alerts on through the function, which checks can_edit.
+create table if not exists public.tourney_watch (
+  team_id text not null references public.teams_cloud(id) on delete cascade,
+  tournament_id text not null,
+  key text not null check (key ~ '^[A-Za-z0-9_=-]{4,200}$'),
+  division text not null check (division ~ '^-?[0-9]{1,12}$'),
+  aes_team text not null check (aes_team ~ '^-?[0-9]{1,12}$'),
+  start date not null,
+  until date not null,
+  base text not null default '',
+  snapshot jsonb,
+  changes jsonb not null default '[]'::jsonb,
+  created_by uuid,
+  checked_at timestamptz,
+  changed_at timestamptz,
+  primary key (team_id, tournament_id)
+);
+alter table public.tourney_watch enable row level security; -- no policies on purpose
+create index if not exists tourney_watch_days on public.tourney_watch (start, until);
+
 -- Signed in: every function (each checks who is calling), except the server-only AI counter.
 grant execute on all functions in schema public to authenticated;
 revoke execute on function public.ai_bump(uuid), public.code_key(), public.code_gate(), public.code_miss(text), public.ai_limit_for(uuid), public.error_digest(int), public.ops_digest(), public.ops_cleanup(), public.transfer_team_to(text, uuid),
@@ -2391,6 +2414,7 @@ do $$ begin
       public.billing_customer(uuid), public.billing_customer_set(uuid, text), public.billing_event_once(text), public.billing_apply(jsonb) to service_role;
     grant usage on schema public to service_role;
     grant select, insert, update on public.stream_sessions to service_role;
+    grant select, insert, update, delete on public.tourney_watch to service_role;
   end if;
 end $$;
 -- Functions added later start closed to anyone without an account.

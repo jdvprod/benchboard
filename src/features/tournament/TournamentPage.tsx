@@ -10,6 +10,7 @@ import { isOn, nextGame, OurResult, sortGames, standings, TGame, TOther, Tournam
 import { parseSetScores } from "../../import/statsImport";
 import { CrewEditor, GameDayCard } from "./GameDay";
 import { PasteSchedule } from "./PasteSchedule";
+import { AesImport, AesSync } from "./AesImport";
 
 import { todaysTournament, tournamentsOf } from "../../tournament/today";
 export { todaysTournament, tournamentsOf };
@@ -27,7 +28,8 @@ export function gameState(g: TGame): { m?: Match; text: string; res?: "W" | "L" 
   return { m, sets, live: true, text: R.cur ? `Set ${R.cur.n}: ${R.cur.us}–${R.cur.them}` : "Live" };
 }
 export function ourResults(t: Tournament): OurResult[] {
-  return t.games.filter((g) => g.stage === "pool").map((g) => { const s = gameState(g); return { opp: g.opp, sets: s.sets || [], over: !!s.m && !s.live }; });
+  // a match tracked here counts as tracked; otherwise the result the tournament posted (AES), if any
+  return t.games.filter((g) => g.stage === "pool").map((g) => { const s = gameState(g); return s.m || !g.res?.length ? { opp: g.opp, sets: s.sets || [], over: !!s.m && !s.live } : { opp: g.opp, sets: g.res, over: true }; });
 }
 
 /** Starts one of the tournament's games as a match, with its format. */
@@ -47,8 +49,11 @@ export function TournamentPage({ id }: { id?: string }) {
 }
 
 function NewTournament() {
-  const [f, setF] = useState({ name: "", start: todayISO(), end: "", site: "", poolName: "Pool A", bracketName: "" });
-  return <div className="page" style={{ maxWidth: 720 }}><Card title="New tournament">
+  const [f, setF] = useState({ name: "", start: todayISO(), end: "", site: "", poolName: "Pool A", bracketName: "" }), [aes, setAes] = useState(false);
+  return <div className="page" style={{ maxWidth: 720 }}>
+    <Card title="From AES">{aes ? <AesImport save={saveT} clock={fmtClock} done={() => setAes(false)} />
+      : <div className="row between" style={{ gap: 8 }}><p className="small muted" style={{ margin: 0 }}>Playing an AES event? Bring in the whole schedule (pool, work duties, bracket) and keep it up to date, with alerts for families when courts or times change.</p><button className="btn primary" onClick={() => setAes(true)}>Import from AES</button></div>}</Card>
+    <Card title="New tournament">
     <form className="stack" onSubmit={(e) => { e.preventDefault(); if (!f.name.trim()) return; const t: Tournament = { id: uid("tn"), name: f.name.trim(), start: f.start, end: f.end && f.end > f.start ? f.end : undefined, site: f.site.trim() || undefined, poolName: f.poolName.trim() || undefined, bracketName: f.bracketName.trim() || undefined, poolTeams: [], games: [], others: [], createdAt: Date.now() }; saveT(t); toast("Tournament added. Now add your games."); go("tournament", t.id); }}>
       <label className="field"><span className="label">Name</span><input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} placeholder="e.g. Fresno Fall Classic" autoFocus /></label>
       <div className="two"><label className="field"><span className="label">First day</span><input type="date" value={f.start} onChange={(e) => setF({ ...f, start: e.target.value })} /></label>
@@ -70,6 +75,7 @@ function TournamentView({ t }: { t: Tournament }) {
   return <div className="page">
     <div className="pagehead"><h1>{t.name}</h1><button className="btn sm" onClick={() => go("matchup")}>← Matchups</button></div>
     <p className="muted" style={{ marginTop: -6 }}>{fmtDay(t.start)}{t.end ? " – " + fmtDay(t.end) : ""}{t.site ? " · " + t.site : ""}</p>
+    {t.aes && <AesSync t={t} save={saveT} clock={fmtClock} />}
     {next && <section className="card tn-next"><div className="tn-next-l"><span className="label">Up next</span>
       <b>{next.stage === "bracket" && next.round ? next.round + " · " : next.stage === "pool" ? (t.poolName || "Pool") + " · " : ""}vs {next.opp}</b>
       <span className="small muted">{[next.day && next.day !== t.start ? fmtDay(next.day) : "", fmtClock(next.time), next.court ? "Court " + next.court : "", fmtLabel(next)].filter(Boolean).join(" · ")}</span></div>
@@ -102,7 +108,7 @@ function TournamentView({ t }: { t: Tournament }) {
 const fmtLabel = (g: TGame) => g.bestOf === 2 ? "2 sets" : g.bestOf === 1 ? "1 set" : `Best of ${g.bestOf}` + (g.scoring && g.scoring !== "25" ? " · " + (SCORING.find((s) => s[0] === g.scoring)?.[1] || g.scoring) : "");
 
 function TGames({ t, games, set }: { t: Tournament; games: TGame[]; set: (p: Partial<Tournament>) => void }) {
-  const [adding, setAdding] = useState(!games.length), [pasting, setPasting] = useState(false);
+  const [adding, setAdding] = useState(!games.length), [pasting, setPasting] = useState(false), [aes, setAes] = useState(false);
   const [f, setF] = useState<TGame>({ id: "", stage: "pool", opp: "", bestOf: 2, scoring: "25", time: "", court: "", round: "", day: t.start });
   const add = () => { if (!f.opp.trim()) return; set({ games: t.games.concat({ ...f, id: uid("tg"), opp: f.opp.trim(), round: f.stage === "bracket" ? f.round || "Bracket" : undefined }), poolTeams: f.stage === "pool" && !t.poolTeams.some((x) => x.toLowerCase() === f.opp.trim().toLowerCase()) ? t.poolTeams.concat(f.opp.trim()) : t.poolTeams }); setF({ ...f, opp: "", time: "", court: "" }); setAdding(false); };
   return <div className="stack">
@@ -110,11 +116,12 @@ function TGames({ t, games, set }: { t: Tournament; games: TGame[]; set: (p: Par
       <span className="tn-time">{fmtClock(g.time) || "—"}{g.court ? <small>Ct {g.court}</small> : null}</span>
       <span className="tn-main"><b>{g.stage === "work" ? "Work: " + g.opp : "vs " + g.opp}</b><small>{[g.day && g.day !== t.start ? fmtDay(g.day) : "", g.stage === "bracket" ? g.round || "Bracket" : STAGE[g.stage], g.stage !== "work" ? fmtLabel(g) : ""].filter(Boolean).join(" · ")}</small></span>
       <span className="tn-res">{s.m ? <button className={"linkish tn-r " + (s.res === "W" ? "w" : s.res === "L" ? "l" : "")} onClick={() => { if (s.live) { setTeamPatch({ currentMatchId: s.m!.id }); go("track"); } else { setUi({ statsScope: "m:" + s.m!.id }); go("stats"); } }}>{s.res ? s.res + " " : ""}{s.text}</button>
+        : g.res?.length && g.stage !== "work" ? (() => { const w = g.res!.filter(([a, b]) => a > b).length, l = g.res!.filter(([a, b]) => b > a).length; return <span className={"tn-r " + (w > l ? "w" : l > w ? "l" : "")} title={"From AES: " + g.res!.map((x) => x.join("-")).join(", ")}>{w > l ? "W " : l > w ? "L " : ""}{w}–{l}</span>; })()
         : g.stage !== "work" ? <button className="btn sm" onClick={() => startGame(t, g)}>Start</button> : null}
         <ConfirmButton className="btn sm ghost" confirmText="Remove?" onConfirm={() => set({ games: t.games.filter((x) => x.id !== g.id) })}>✕</ConfirmButton></span>
       {g.stage === "work" && <div className="tn-crew"><CrewEditor t={t} g={g} set={set} /></div>}
     </li>; })}</ul> : <p className="empty">No games yet. Add your pool games from the tournament schedule.</p>}
-    {pasting ? <PasteSchedule t={t} set={set} clock={fmtClock} done={() => { setPasting(false); setAdding(false); }} /> : <>
+    {aes ? <AesImport t={t} save={saveT} clock={fmtClock} done={() => { setAes(false); setAdding(false); }} /> : pasting ? <PasteSchedule t={t} set={set} clock={fmtClock} done={() => { setPasting(false); setAdding(false); }} /> : <>
     {adding ? <form className="stack tn-add" onSubmit={(e) => { e.preventDefault(); add(); }}>
       <Seg value={f.stage} onChange={(v) => setF({ ...f, stage: v, bestOf: v === "pool" ? 2 : v === "bracket" ? 3 : f.bestOf })} options={[["pool", "Pool"], ["bracket", "Bracket"], ["work", "Work (ref)"]]} label="Kind of game" />
       <label className="field"><span className="label">{f.stage === "work" ? "Match we're working" : "Opponent"}</span><input list="tn-teams" value={f.opp} onChange={(e) => setF({ ...f, opp: e.target.value })} placeholder={f.stage === "work" ? "e.g. Buchanan vs Central" : "e.g. Buchanan"} /><datalist id="tn-teams">{t.poolTeams.map((x) => <option key={x} value={x} />)}</datalist></label>
@@ -126,8 +133,8 @@ function TGames({ t, games, set }: { t: Tournament; games: TGame[]; set: (p: Par
       </div>
       {f.stage !== "work" && <div className="row"><select className="input" style={{ width: "auto" }} aria-label="Format" value={f.bestOf} onChange={(e) => setF({ ...f, bestOf: +e.target.value })}>{FORMATS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
         <select className="input" style={{ width: "auto" }} aria-label="Scoring" value={f.scoring} onChange={(e) => setF({ ...f, scoring: e.target.value })}>{SCORING.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></div>}
-      <div className="row"><button className="btn primary" disabled={!f.opp.trim()}>Add game</button><button type="button" className="btn" onClick={() => setPasting(true)}>Paste the schedule instead</button>{games.length > 0 && <button type="button" className="btn ghost" onClick={() => setAdding(false)}>Cancel</button>}</div>
-    </form> : <div className="row"><button className="btn sm" onClick={() => setAdding(true)}>Add a game</button><button className="btn sm" onClick={() => setPasting(true)}>Paste the schedule</button></div>}
+      <div className="row"><button className="btn primary" disabled={!f.opp.trim()}>Add game</button><button type="button" className="btn" onClick={() => setPasting(true)}>Paste the schedule instead</button>{!t.aes && <button type="button" className="btn" onClick={() => setAes(true)}>Import from AES</button>}{games.length > 0 && <button type="button" className="btn ghost" onClick={() => setAdding(false)}>Cancel</button>}</div>
+    </form> : <div className="row"><button className="btn sm" onClick={() => setAdding(true)}>Add a game</button><button className="btn sm" onClick={() => setPasting(true)}>Paste the schedule</button>{!t.aes && <button className="btn sm" onClick={() => setAes(true)}>Import from AES</button>}</div>}
     </>}
   </div>;
 }

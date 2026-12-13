@@ -61,7 +61,7 @@ check "select recruit_board('b1b1b1')->'players'->0->>'clips';" "1" "recruiting 
 expect "$(q -c "set role anon; select count(*) from recruit_boards;" 2>&1 | grep -c 'permission denied')" "1" "anon can't read boards directly"
 expect "$(q -c "set role anon; select count(*) from push_subs;" 2>&1 | grep -c 'permission denied')" "1" "anon can't read notification subscriptions"
 expect "$(q -c "set role anon; select count(*) from records;" 2>&1 | grep -c 'permission denied')" "1" "anon can't read records directly"
-check "select schema_version();" "45" "schema version is reported"
+check "select schema_version();" "46" "schema version is reported"
 check "select abs(server_time() - (extract(epoch from now()) * 1000)::bigint) < 5000;" "t" "server time is in milliseconds"
 # row level security as signed-in coaches: A owns a team, B is a stranger until invited as a viewer
 A=aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa; B=bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb
@@ -559,4 +559,12 @@ expect "$(as $PAR "select my_billing()->'me'->0->>'plan';")" "player" "who sees 
 expect "$(SVC "select billing_event_once('evt_1')::text || billing_event_once('evt_1')::text;")" "truefalse" "each Stripe event is handled once"
 expect "$(SVC "select billing_customer_set('$TM', 'cus_1'); select billing_customer('$TM');")" "cus_1" "the server keeps each account's Stripe customer"
 expect "$(as $TM "select my_billing()->>'customer';")" "true" "and the app knows there's a billing account to manage"
+# tournament schedule alerts (AES): only the tourney function touches them
+expect "$(SVC "insert into tourney_watch (team_id, tournament_id, key, division, aes_team, start, until) values ('tk', 'tn1', 'PTAwMDAwMzg4Mzk90', '193839', '55501', current_date, current_date + 1); select count(*) from tourney_watch;")" "1" "the server keeps a watched AES schedule"
+expect "$(as $TM "select count(*) from tourney_watch;")" "0" "accounts can't read the watch list directly (the function checks who's asking)"
+expect "$(asall $TM "insert into tourney_watch (team_id, tournament_id, key, division, aes_team, start, until) values ('tk', 'tn2', 'abcdefgh', '1', '2', current_date, current_date);" | grep -c 'permission denied\|row-level security')" "1" "nor add one"
+expect "$(q -c "set role service_role; insert into tourney_watch (team_id, tournament_id, key, division, aes_team, start, until) values ('tk', 'tn3', 'bad key!', '1', '2', current_date, current_date);" 2>&1 | grep -c 'check constraint')" "1" "event keys and ids are checked"
+q -c "update tourney_watch set until = current_date - 8 where tournament_id = 'tn1';" >/dev/null
+q -c "select ops_cleanup();" >/dev/null
+expect "$(q -c "select count(*) from tourney_watch;")" "0" "alerts end a week after the tournament"
 echo "schema OK"
