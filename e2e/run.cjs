@@ -2019,6 +2019,34 @@ const scenarios = {
     ok("ai stats: no errors", !p.errors.length, p.errors.slice(0, 2).join("; "));
     await p.context().close();
   },
+  async bench(browser) {
+    const p = await newPage(browser);
+    await go(p, "account/signup"); { const ca = p.getByRole("button", { name: "Create an account" }); if (await ca.count()) await ca.click(); }
+    await p.getByLabel("Email").fill("bench@e2e.test"); await p.locator("#auth-pw").fill("secret-pass-1"); await p.locator("#auth-name").fill("Bea Coach"); await p.locator(".auth-agree input").first().check();
+    await p.getByRole("button", { name: "Create account" }).click(); await p.waitForTimeout(800);
+    await p.getByLabel("Team name").fill("Sample Team"); await p.getByLabel("Level").fill("16U Club"); await p.getByRole("button", { name: "Create team" }).click(); await p.waitForTimeout(1200);
+    await go(p, "team"); await p.getByRole("button", { name: "Paste a roster" }).click();
+    await p.locator("textarea").first().fill("7 Maya Reyes OH\n12 Ava Lopez L"); await p.getByRole("button", { name: "Add players" }).click(); await p.waitForTimeout(200);
+    const card = p.locator(".card", { hasText: "Import stats from another app" });
+    await card.locator("input[type=file]").setInputFiles([path.join(__dirname, "fixtures", "Central.dvw")]); await p.waitForTimeout(400);
+    await card.getByRole("button", { name: "Import 1 DataVolley match" }).click(); await p.waitForTimeout(500);
+    await go(p, "stats"); await p.waitForTimeout(600);
+    const cmp = () => p.locator(".card", { has: p.getByRole("heading", { name: /Compare with other teams|Compared with/ }) });
+    ok("bench: coaches are offered comparisons, with what gets shared", /team rates only, no names, no players/.test(await cmp().innerText()));
+    let M = await (await fetch(`http://localhost:${MOCK_PORT}/__mock/bench`, { method: "POST", headers: { apikey: "anon", "content-type": "application/json" }, body: "{}" })).json();
+    ok("bench: nothing is shared before the coach says so", M.saw.length === 0);
+    await cmp().getByRole("button", { name: "Share our totals and compare" }).click(); await p.waitForTimeout(1200);
+    ok("bench: with too few teams, it says how many and waits for 15", /0 teams at this level share so far/.test(await cmp().innerText()), await cmp().innerText());
+    M = await (await fetch(`http://localhost:${MOCK_PORT}/__mock/bench`, { method: "POST", headers: { apikey: "anon", "content-type": "application/json" }, body: JSON.stringify({ teams: 15, bucket: "club16-g" }) })).json();
+    ok("bench: the team's totals are shared: its level group and team rates, nothing else", M.saw.length === 1 && M.saw[0].bucket === "club16-g" && typeof M.saw[0].m.hitting === "number" && !JSON.stringify(M.saw[0]).match(/Maya|Ava|Central|Sample/), JSON.stringify(M.saw));
+    await p.reload(); await p.waitForTimeout(1500);
+    const txt = await cmp().innerText();
+    ok("bench: once 15 teams share, where we rank on each number", /Compared with 16U club girls teams/.test(txt) && /Hitting %/.test(txt) && /Side-out %/.test(txt) && /From 15 FloorCall teams/.test(txt) && (await cmp().locator(".bench-bar").count()) >= 2, txt.slice(0, 400));
+    await cmp().getByRole("button", { name: "Stop sharing" }).click(); await p.waitForTimeout(800);
+    M = await (await fetch(`http://localhost:${MOCK_PORT}/__mock/bench`, { method: "POST", headers: { apikey: "anon", "content-type": "application/json" }, body: "{}" })).json();
+    ok("bench: stopping removes the team's totals", M.saw.length === 0 && /Share our totals and compare/.test(await cmp().innerText()));
+    ok("bench: no page errors", !p.errors.length, p.errors.slice(0, 2).join(" | "));
+  },
   async dvwimport(browser) {
     const p = await newPage(browser, { cloud: false });
     await go(p, "track"); await p.getByRole("button", { name: "Use without an account" }).click();

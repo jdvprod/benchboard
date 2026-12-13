@@ -43,6 +43,7 @@ import { seasonAwards, seasonReportHtml } from "./seasonReport";
 import { rate, situationNotes, situations, WN } from "../../sports/volleyball/situations";
 import { hittingBySetter } from "../../sports/volleyball/splits";
 import { rotationMatchups } from "../../sports/volleyball/matchups";
+import { Benchmarks } from "./Benchmarks";
 
 type View = "overview" | "players" | "pick" | "errors" | "offense" | "servepass" | "rotations" | "situations" | "clutch" | "opponent" | "film" | "fix" | "playtime";
 
@@ -95,6 +96,7 @@ export function StatsPage() {
       {vw === "overview" && S.event && <EventCard S={S} />}
       {vw === "overview" && <Overview S={S} A={A} />}
       {vw === "overview" && S.key === "season" && !S.event && ui.statsSeason !== "all" && <SeasonVsSeason seasonId={ui.statsSeason} />}
+      {vw === "overview" && S.key === "season" && !S.event && ui.statsSeason !== "all" && S.kind === "games" && <Benchmarks season={seasonsOf().find((x) => x.id === ui.statsSeason)?.name || ""} A={aggregate(S.items.filter(({ m }) => m.kind === "match" && !m.scrim && !m.imported?.season).flatMap(({ R }) => R.sets))} />}
       {vw === "overview" && S.kind !== "practice" && (can("quickAnswers") ? <QuickAnswers key={"q" + S.key} S={S} /> : <Locked f="quickAnswers" compact />)}
       {aiOn("askStats") && vw === "overview" && S.kind !== "practice" && <AskCard key={S.key} S={S} />}
       {vw === "players" && <Players A={A} />}

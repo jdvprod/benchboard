@@ -2384,6 +2384,57 @@ grant execute on function public.watch(text), public.season_view(text), public.r
   public.recruit_board(text), public.beach_view(text), public.schema_version(), public.server_time(),
   public.lesson_public(text), public.lesson_signup(text, text, text, text), public.support_send(text, text, text, text, text, text),
   public.helper_open(text), public.helper_push(text, text, jsonb, text), public.stream_check(text, text) to anon;
+-- ---------- benchmarks: teams that opt in share season totals (team rates only, no names, no players) ----------
+-- Nobody reads another team's row: bench_get returns percentiles for a level group, and only once 15+ teams share.
+create table if not exists public.bench_totals (
+  team_id text primary key references public.teams_cloud(id) on delete cascade,
+  bucket text not null check (bucket ~ '^(club1[2-8]|hs-v|hs-jv|hs-fr|ms|college)-[gbc]$'),
+  season text not null check (length(season) <= 40),
+  sets int not null check (sets between 0 and 2000),
+  m jsonb not null,
+  updated_at timestamptz not null default now()
+);
+alter table public.bench_totals enable row level security; -- no policies on purpose
+create index if not exists bench_totals_bucket on public.bench_totals (bucket, updated_at);
+
+create or replace function public.bench_submit(t text, b text, ss text, n int, m jsonb)
+returns void language plpgsql security definer set search_path = public as $$
+declare k text; v jsonb; clean jsonb := '{}'::jsonb;
+begin
+  if not public.can_edit(t) then raise exception 'Only the team''s coaches can share its totals.'; end if;
+  if b !~ '^(club1[2-8]|hs-v|hs-jv|hs-fr|ms|college)-[gbc]$' then raise exception 'Unknown level.'; end if;
+  if n is null or n < 0 or n > 2000 then raise exception 'Bad set count.'; end if;
+  -- only known numbers, in sane ranges
+  for k, v in select * from jsonb_each(coalesce(m, '{}'::jsonb)) loop
+    if jsonb_typeof(v) <> 'number' then continue; end if;
+    if k in ('hitting') and (v::numeric between -1 and 1) then clean := clean || jsonb_build_object(k, v);
+    elsif k in ('killPct','sideOut','earnedSO','pointScoring','serveIn','digSuccess') and (v::numeric between 0 and 1) then clean := clean || jsonb_build_object(k, v);
+    elsif k = 'passAvg' and (v::numeric between 0 and 3) then clean := clean || jsonb_build_object(k, v);
+    elsif k in ('aceErr','kps','aps','bps','dps','eps') and (v::numeric between 0 and 40) then clean := clean || jsonb_build_object(k, v);
+    end if;
+  end loop;
+  insert into bench_totals (team_id, bucket, season, sets, m, updated_at) values (t, b, left(coalesce(ss, ''), 40), n, clean, now())
+  on conflict (team_id) do update set bucket = excluded.bucket, season = excluded.season, sets = excluded.sets, m = excluded.m, updated_at = now();
+end $$;
+
+create or replace function public.bench_stop(t text)
+returns void language plpgsql security definer set search_path = public as $$
+begin
+  if not public.can_edit(t) then raise exception 'Only the team''s coaches can change this.'; end if;
+  delete from bench_totals where team_id = t;
+end $$;
+
+-- percentiles per number for one level group; nothing until 15 teams with 12+ sets this year have shared
+create or replace function public.bench_get(b text)
+returns jsonb language sql stable security definer set search_path = public as $$
+  with g as (select m from bench_totals where bucket = b and sets >= 12 and updated_at > now() - interval '400 days'),
+  n as (select count(*) c from g),
+  k as (select key, (value)::numeric v from g, jsonb_each(g.m) where jsonb_typeof(value) = 'number')
+  select case when (select c from n) < 15 then jsonb_build_object('n', (select c from n)) else jsonb_build_object('n', (select c from n), 'm', coalesce((
+    select jsonb_object_agg(key, jsonb_build_object('n', cnt, 'p10', p[1], 'p25', p[2], 'p50', p[3], 'p75', p[4], 'p90', p[5]))
+    from (select key, count(*) cnt, percentile_cont(array[0.1, 0.25, 0.5, 0.75, 0.9]) within group (order by v) p from k group by key having count(*) >= 15) x), '{}'::jsonb)) end
+$$;
+
 -- ---------- tournament schedules from AES: what the "tourney" edge function last read, for alerts when it changes ----------
 -- Only the function (service role) reads or writes it: coaches turn alerts on through the function, which checks can_edit.
 create table if not exists public.tourney_watch (
@@ -2405,6 +2456,7 @@ create table if not exists public.tourney_watch (
 alter table public.tourney_watch enable row level security; -- no policies on purpose
 create index if not exists tourney_watch_days on public.tourney_watch (start, until);
 
+revoke all on function public.bench_submit(text, text, text, int, jsonb), public.bench_stop(text), public.bench_get(text) from public, anon;
 -- Signed in: every function (each checks who is calling), except the server-only AI counter.
 grant execute on all functions in schema public to authenticated;
 revoke execute on function public.ai_bump(uuid), public.code_key(), public.code_gate(), public.code_miss(text), public.ai_limit_for(uuid), public.error_digest(int), public.ops_digest(), public.ops_cleanup(), public.transfer_team_to(text, uuid),
@@ -2417,6 +2469,7 @@ do $$ begin
     grant usage on schema public to service_role;
     grant select, insert, update on public.stream_sessions to service_role;
     grant select, insert, update, delete on public.tourney_watch to service_role;
+    grant select, insert, update, delete on public.bench_totals to service_role;
   end if;
 end $$;
 -- Functions added later start closed to anyone without an account.

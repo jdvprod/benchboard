@@ -41,6 +41,7 @@ function q(url) { const out = {}; for (const [k, v] of url.searchParams) out[k] 
 const val = (s) => s.replace(/^(eq|gte|gt|in)\./, "");
 
 // tournament schedules (version 46): the real "tourney" function's AES reader, run against a pretend AES event that starts today
+const benchTotals = new Map();
 const AESF = require("./fixtures/aes.cjs"), AESST = { court3: "Court 12", watches: new Map() };
 let TOURNEY = null;
 function tourneyFn() {
@@ -116,6 +117,17 @@ module.exports = (port) => new Promise((ok) => { const srv = http.createServer((
     if (p === "/rest/v1/rpc/team_pick_drill") { if (!onTeam(b.t, ["owner", "coach"])) return send(res, 400, { message: "Only the team's coaches pick drills." }); const i = drillPicks.findIndex((x) => x.team_id === b.t && x.drill_id === b.drill); if (i >= 0) drillPicks.splice(i, 1); if (b.pick) drillPicks.push({ team_id: b.t, drill_id: b.drill, note: b.note || null, at: now() }); return send(res, 200, null); }
     if (p === "/rest/v1/rpc/team_drill_list") return send(res, 200, onTeam(b.t) ? drillPicks.filter((x) => x.team_id === b.t).reverse().map((x) => ({ drill: x.drill_id, note: x.note, at: x.at })) : []);
     if (p === "/rest/v1/rpc/my_drill_picks") return send(res, 200, drillPicks.filter((x) => members.some((m) => m.team_id === x.team_id && m.user_id === me && (m.status || "active") === "active")).reverse().map((x) => ({ team: teams.get(x.team_id)?.name || "", drill: x.drill_id, note: x.note, at: x.at })));
+    // ---- benchmarks (version 46): team totals in, percentiles out once 15 teams share ----
+    if (p === "/rest/v1/rpc/bench_submit") { if (!canEdit(b.t, me)) return send(res, 400, { message: "Only the team's coaches can share its totals." }); benchTotals.set(b.t, { bucket: b.b, sets: b.n, m: b.m }); return send(res, 204); }
+    if (p === "/rest/v1/rpc/bench_stop") { if (!canEdit(b.t, me)) return send(res, 400, { message: "Only the team's coaches can change this." }); benchTotals.delete(b.t); return send(res, 204); }
+    if (p === "/rest/v1/rpc/bench_get") {
+      const g = [...benchTotals.values()].filter((x) => x.bucket === b.b && x.sets >= 12);
+      if (g.length < 15) return send(res, 200, { n: g.length });
+      const q = (xs, f) => { const s2 = xs.slice().sort((a, c) => a - c), i = f * (s2.length - 1), lo = Math.floor(i); return s2[lo] + (s2[Math.min(lo + 1, s2.length - 1)] - s2[lo]) * (i - lo); };
+      const m = {}; for (const k of new Set(g.flatMap((x) => Object.keys(x.m)))) { const xs = g.map((x) => x.m[k]).filter((v) => typeof v === "number"); if (xs.length >= 15) m[k] = { n: xs.length, p10: q(xs, 0.1), p25: q(xs, 0.25), p50: q(xs, 0.5), p75: q(xs, 0.75), p90: q(xs, 0.9) }; }
+      return send(res, 200, { n: g.length, m });
+    }
+    if (p === "/__mock/bench") { for (let i = 0; i < (b.teams || 0); i++) benchTotals.set("bench-fake-" + i, { bucket: b.bucket, sets: 20, m: { hitting: 0.1 + i * 0.01, sideOut: 0.45 + i * 0.01, passAvg: 1.6 + i * 0.03 } }); return send(res, 200, { n: benchTotals.size, saw: [...benchTotals.entries()].filter(([k]) => !k.startsWith("bench-fake")).map(([k, v]) => ({ team: k, ...v })) }); }
     // ---- notes from coaches (version 34) ----
     if (p.startsWith("/rest/v1/rpc/team_note") || p === "/rest/v1/rpc/my_notes" || p === "/rest/v1/rpc/note_read" || p === "/rest/v1/rpc/team_link_member" || p === "/rest/v1/rpc/team_member_links") {
       const staff = (t) => canEdit(t, me), linked = (t) => noteLinks.filter((x) => x.team_id === t && x.user_id === me).map((x) => x.player_id);

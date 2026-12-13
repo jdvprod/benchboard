@@ -567,4 +567,13 @@ expect "$(q -c "set role service_role; insert into tourney_watch (team_id, tourn
 q -c "update tourney_watch set until = current_date - 8 where tournament_id = 'tn1';" >/dev/null
 q -c "select ops_cleanup();" >/dev/null
 expect "$(q -c "select count(*) from tourney_watch;")" "0" "alerts end a week after the tournament"
+# benchmarks: coaches share team totals; nobody reads another team's numbers, only percentiles once 15 teams share
+expect "$(as $TM "select bench_submit('tk', 'club16-g', '2026-27', 30, '{\"hitting\": 0.21, \"passAvg\": 2.1, \"name\": \"x\", \"killPct\": 7}'::jsonb); select 'ok';" | tail -1)" "ok" "a coach shares the team's totals"
+expect "$(SVC "select m::text from bench_totals where team_id = 'tk';")" '{"hitting": 0.21, "passAvg": 2.1}' "only known numbers in range are kept"
+expect "$(asall $PAR "select bench_submit('tk', 'club16-g', 's', 30, '{}'::jsonb);" | grep -c 'Only the team')" "1" "a parent can't share for the team"
+expect "$(as $TM "select count(*) from bench_totals;")" "0" "accounts can't read the totals"
+expect "$(as $TM "select bench_get('club16-g')::text;")" '{"n": 1}' "with too few teams, no numbers"
+q -c "do \$\$ begin for i in 1..16 loop insert into teams_cloud (id, owner, name) values ('bt' || i, (select owner from teams_cloud where id = 'tk'), 'B' || i) on conflict do nothing; insert into bench_totals (team_id, bucket, season, sets, m) values ('bt' || i, 'club16-g', 's', 20, jsonb_build_object('hitting', i / 100.0)); end loop; end \$\$;" >/dev/null
+expect "$(as $TM "select (bench_get('club16-g')->'m'->'hitting'->>'p50')::numeric(5,3);")" "0.090" "with 15+ teams, percentiles per number"
+expect "$(as $TM "select bench_stop('tk'); select count(*) from bench_totals where team_id = 'tk';" | tail -1)" "0" "and a coach can stop sharing"
 echo "schema OK"

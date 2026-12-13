@@ -4,6 +4,8 @@ import type { MatchEvent } from "../sports/volleyball/engine";
 export interface TeamSettings {
   /** What the Track screen asks for: every stat (default), the basic box score, or only who won each point. */
   trackMode?: "full" | "basic" | "points";
+  /** Share season totals (team rates only, anonymously) to see benchmarks against teams at the same level. */
+  bench?: boolean;
   /** Hours families wait after a match before talking with a coach about playing time or decisions (0 or unset = no rule). Shown on Live. */
   waitRule?: number;
   /** Workload card on the Practice page (default on). */
