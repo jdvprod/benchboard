@@ -76,6 +76,7 @@ module.exports = (port) => new Promise((ok) => { const srv = http.createServer((
     const tok = (req.headers.authorization || "").replace("Bearer ", ""), me = tokens.get(tok) || null;
     if (p === "/__mock/strip-terms") { for (const u of users.values()) if (u.meta) delete u.meta.terms_version; return send(res, 204); } // simulate accounts made before the terms existed
     if (p === "/__mock/pushes") return send(res, 200, { subs: [...pushSubs.values()], pushes }); // test inspection only
+    if (p === "/__mock/pushsub") { const tm = [...teams.values()].find((x) => x.name === b.team_name), u = [...users.values()].find((x) => x.email === b.email); if (!tm || !u) return send(res, 404, { message: "no" }); pushSubs.set(b.endpoint, { endpoint: b.endpoint, team_id: tm.id, starts: true, finals: true, sets: false, player: null, user_id: u.id }); return send(res, 204); } // test only: a family's phone follows the team
     if (p === "/__mock/make-admin") { const u = [...users.values()].find((x) => x.email === url.searchParams.get("email")); if (u) admins.add(u.id); return send(res, u ? 204 : 404); }
     if (p === "/__mock/otp") return send(res, 200, { code: otps.get(url.searchParams.get("email")) || null }); // test inspection only: "read the email"
     if (p === "/__mock/records") return send(res, 200, [...records.values()]); // test inspection only
@@ -309,13 +310,18 @@ module.exports = (port) => new Promise((ok) => { const srv = http.createServer((
     }
     if (p === "/functions/v1/notify") {
       if (b.action === "key") return send(res, 200, { key: "BEl62iUYgUivxIkv69yViEuiBIa-Ib9-SkvMeAtA3LFgDzkrxZJjSgSnfckjBJuBkr3qBUYIHBQFLXYp5Nksh8U" });
-      if (b.action === "subscribe") { if (!me) return send(res, 401, { error: "Sign in to turn on notifications." }); const s = seasonShares.get(String(b.code).toUpperCase()); if (!s) return send(res, 404, { error: "That team page isn't shared anymore." }); if (!b.sub?.endpoint) return send(res, 400, { error: "bad" }); pushSubs.set(b.sub.endpoint, { endpoint: b.sub.endpoint, team_id: s.team_id, starts: b.starts !== false, finals: b.finals !== false, player: b.player || null, user_id: me }); return send(res, 200, { ok: true }); }
+      if (b.action === "subscribe") { if (!me) return send(res, 401, { error: "Sign in to turn on notifications." }); const s = seasonShares.get(String(b.code).toUpperCase()); if (!s) return send(res, 404, { error: "That team page isn't shared anymore." }); if (!b.sub?.endpoint) return send(res, 400, { error: "bad" }); pushSubs.set(b.sub.endpoint, { endpoint: b.sub.endpoint, team_id: s.team_id, starts: b.starts !== false, finals: b.finals !== false, sets: b.sets === true, player: b.player || null, user_id: me }); return send(res, 200, { ok: true }); }
       if (b.action === "unsubscribe") { pushSubs.delete(b.endpoint); return send(res, 200, { ok: true }); }
       if (b.action === "send") {
         if (!me || !canEdit(b.team_id, me)) return send(res, 403, { error: "Only the team's coaches can send notifications." });
-        const k = b.match_id + ":" + b.kind; if (pushSent.has(k)) return send(res, 200, { sent: 0, duplicate: true }); pushSent.add(k);
-        const to = [...pushSubs.values()].filter((x) => x.team_id === b.team_id && (b.kind === "post" || (b.kind === "start" ? x.starts : x.finals)));
-        pushes.push({ kind: b.kind, title: b.title, body: b.body, base: b.base, match_id: b.match_id, to: to.length, bodies: to.map((x) => (x.player && b.lines?.[x.player] ? b.lines[x.player] + " · " : "") + b.body) });
+        const k = b.match_id + ":" + b.kind + (b.kind === "set" ? ":" + b.set : ""); if (pushSent.has(k)) return send(res, 200, { sent: 0, duplicate: true }); pushSent.add(k);
+        let to;
+        if (b.kind === "note") { // only the accounts the note is for (the players' linked accounts, or the team)
+          const n = notes.find((x) => x.id === b.match_id && x.team_id === b.team_id); if (!n) return send(res, 404, { error: "That note is gone." });
+          const who = new Set(n.audience === "players" ? noteLinks.filter((l) => l.team_id === b.team_id && n.players.includes(l.player_id)).map((l) => l.user_id) : members.filter((m) => m.team_id === b.team_id && m.status !== "pending").map((m) => m.user_id));
+          to = [...pushSubs.values()].filter((x) => x.team_id === b.team_id && who.has(x.user_id));
+        } else to = [...pushSubs.values()].filter((x) => x.team_id === b.team_id && (b.kind === "post" || (b.kind === "start" ? x.starts : b.kind === "set" ? x.sets : x.finals)));
+        pushes.push({ kind: b.kind, set: b.set, users: to.map((x) => x.user_id), title: b.title, body: b.body, base: b.base, match_id: b.match_id, to: to.length, bodies: to.map((x) => (x.player && b.lines?.[x.player] ? b.lines[x.player] + " · " : "") + b.body) });
         return send(res, 200, { sent: to.length });
       }
       return send(res, 400, { error: "Unknown action." });

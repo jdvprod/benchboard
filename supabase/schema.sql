@@ -668,7 +668,9 @@ create table if not exists public.team_post_reads (
 );
 alter table public.team_post_reads enable row level security;
 alter table public.push_sent drop constraint if exists push_sent_kind_check;
-alter table public.push_sent add constraint push_sent_kind_check check (kind in ('start', 'final', 'post'));
+alter table public.push_sent add constraint push_sent_kind_check check (kind in ('start', 'final', 'post', 'set', 'note'));
+-- version 46: a live score that updates on the lock screen after every set (one notification, replaced each time)
+alter table public.push_subs add column if not exists sets boolean not null default false;
 
 create or replace function public.post_send(t text, b text, pin boolean default false) returns jsonb
 language plpgsql security definer set search_path = public as $$

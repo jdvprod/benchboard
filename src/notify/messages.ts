@@ -7,6 +7,12 @@ export function finalMessage(team: string, opp: string, wonUs: number, wonThem: 
   return { title: "Final: " + head, body: [sets.map(([a, b]) => `${a}-${b}`).join(", "), star, event, "Box score on FloorCall Live"].filter(Boolean).join(" · ") };
 }
 
+/** After each set, while the match goes on: the live score that replaces the last one on the lock screen. */
+export function setMessage(team: string, opp: string, wonUs: number, wonThem: number, sets: [number, number][]) {
+  const n = sets.length, [a, b] = sets[n - 1] || [0, 0];
+  return { title: `${team} ${wonUs}–${wonThem} ${opp}`, body: [`Set ${n}: ${a}-${b} (${a > b ? team : opp})`, sets.length > 1 ? "Sets " + sets.map(([x, y]) => `${x}-${y}`).join(", ") : "", `Set ${n + 1} next`].filter(Boolean).join(" · ") };
+}
+
 /** The match's standout for the final notification: "Maya C. 14 kills" (the most kills, aces or blocks; digs or assists if nothing else). */
 export function starLine(lines: { name: string; K: number; SA: number; BLK: number; D: number; AST: number }[]) {
   const best = (k: "K" | "SA" | "BLK" | "D" | "AST", min: number) => lines.filter((l) => l[k] >= min).sort((a, b) => b[k] - a[k])[0];

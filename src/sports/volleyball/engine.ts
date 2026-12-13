@@ -309,6 +309,8 @@ export interface Agg {
   rot: Record<number, RotationLine>;
   src: Record<Side, Record<string, number>>;
   so: { w: number; n: number }; psc: { w: number; n: number };
+  /** Earned side-out: receive rallies won on our own play (not their errors), of the ones where they got a serve in. */
+  eso: { w: number; n: number };
   soByPass: Record<"P3" | "P2" | "P1" | "P0" | "none", { w: number; n: number }>;
   ctx: Partial<Record<AttackContext, { team: CtxLine; p: Record<string, CtxLine> }>>;
   atkRot: Record<number, Record<string, CtxLine>>;
@@ -327,7 +329,7 @@ export interface Agg {
 
 export function aggregate(list: SetState[]): Agg {
   const A: Agg = {
-    sets: list.length, ps: {}, T: blank(), team: teamBlank(), rot: {}, src: { us: {}, them: {} }, so: { w: 0, n: 0 }, psc: { w: 0, n: 0 },
+    sets: list.length, ps: {}, T: blank(), team: teamBlank(), rot: {}, src: { us: {}, them: {} }, so: { w: 0, n: 0 }, eso: { w: 0, n: 0 }, psc: { w: 0, n: 0 },
     soByPass: { P3: { w: 0, n: 0 }, P2: { w: 0, n: 0 }, P1: { w: 0, n: 0 }, P0: { w: 0, n: 0 }, none: { w: 0, n: 0 } },
     ctx: {}, atkRot: {}, rcvRot: {}, srv: {}, opp: {}, locs: [], tags: [], fbr: { n: 0, w: 0 }, fbso: { n: 0, w: 0 }, us: 0, them: 0,
     side: { a: blank(), b: blank() }, pside: {}, pm: {}, setsPlayed: {}, rallies: [],
@@ -347,6 +349,8 @@ export function aggregate(list: SetState[]): Agg {
       const R = A.rot[r.rot]; if (r.w === "us") R.w++; else R.l++;
       if (r.server === "them") {
         A.so.n++; R.rn++; if (r.w === "us") { A.so.w++; R.rw++; }
+        const missedServe = r.end === "OE" && !r.pass; // their serve error: no rally to earn
+        if (!missedServe) { A.eso.n++; if (r.w === "us" && r.end !== "OE") A.eso.w++; }
         const b = A.soByPass[r.pass || "none"]; b.n++; if (r.w === "us") b.w++;
       } else { A.psc.n++; R.sn++; if (r.w === "us") { A.psc.w++; R.sw++; } }
       // longest serving run per server

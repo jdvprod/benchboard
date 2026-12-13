@@ -58,7 +58,7 @@ export function digSuccess(A: Agg) { const T = A.T; return T.D + T.DE ? ratio(T.
 
 export interface TeamMetrics {
   hitting: number | null; killPct: number | null; errPct: number | null;
-  sideOut: number | null; firstBallSO: number | null; pointScoring: number | null;
+  sideOut: number | null; earnedSO: number | null; firstBallSO: number | null; pointScoring: number | null;
   passAvg: number | null; perfectPass: number | null; goodPass: number | null;
   serveIn: number | null; serveEff: number | null; aceErr: number | null;
   inSystemPct: number | null; hitInSystem: number | null; hitOutOfSystem: number | null; hitTransition: number | null;
@@ -73,7 +73,7 @@ export function teamMetrics(A: Agg): TeamMetrics {
   const per = (n: number) => (sets ? n / sets : 0);
   return {
     hitting: hitting(T), killPct: killPct(T), errPct: attackErrPct(T),
-    sideOut: ratio(A.so.w, A.so.n), firstBallSO: ratio(A.fbso.w, A.fbso.n), pointScoring: ratio(A.psc.w, A.psc.n),
+    sideOut: ratio(A.so.w, A.so.n), earnedSO: A.eso ? ratio(A.eso.w, A.eso.n) : null, firstBallSO: ratio(A.fbso.w, A.fbso.n), pointScoring: ratio(A.psc.w, A.psc.n),
     passAvg: passAvg(T), perfectPass: perfectPassPct(T), goodPass: goodPassPct(T),
     serveIn: serveInPct(T, A.psc.n), serveEff: serveEfficiency(T, A.psc.n), aceErr: aceErrorRatio(T),
     inSystemPct: inSystemPct(A), hitInSystem: hitCtx(inSystem(A)), hitOutOfSystem: hitCtx(outOfSystem(A)), hitTransition: hitCtx(transition(A)),

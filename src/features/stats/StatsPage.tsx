@@ -42,6 +42,7 @@ import { ErrorsView } from "./Errors";
 import { seasonAwards, seasonReportHtml } from "./seasonReport";
 import { rate, situationNotes, situations, WN } from "../../sports/volleyball/situations";
 import { hittingBySetter } from "../../sports/volleyball/splits";
+import { rotationMatchups } from "../../sports/volleyball/matchups";
 
 type View = "overview" | "players" | "pick" | "errors" | "offense" | "servepass" | "rotations" | "situations" | "clutch" | "opponent" | "film" | "fix" | "playtime";
 
@@ -103,7 +104,7 @@ export function StatsPage() {
       {vw === "playtime" && !isViewer() && <PlayingTime S={S} />}
       {vw === "offense" && <Offense A={A} logs={S.items.map((x) => (S.single?.setN ? x.R.log.filter((l) => l.set === S.single!.setN) : x.R.log))} />}
       {vw === "servepass" && <ServePass A={A} />}
-      {vw === "rotations" && <><Rotations A={A} S={S} /><Units A={A} /></>}
+      {vw === "rotations" && <><Rotations A={A} S={S} /><RotationMatchups A={A} /><Units A={A} /></>}
       {vw === "situations" && <SituationsView S={S} />}
       {vw === "clutch" && <ClutchView S={S} A={A} />}
       {vw === "opponent" && <><Opponent A={A} /><TheirRotations A={A} /></>}
@@ -128,6 +129,7 @@ function Overview({ S, A }: { S: Scope; A: Agg }) {
     <div className="kpis">
       <Kpi label="Hitting %" value={fmtHit(M.hitting)} delta={dv(M.hitting, B?.hitting, fmtHit, true)} sub={`${plural(T.K, "kill")} · ${plural(T.AE, "error")} · ${T.TA} att`} />
       <Kpi label="Side-out" value={fmtPct(M.sideOut)} delta={dv(M.sideOut, B?.sideOut, fmtPct, true)} sub={A.so.n ? `${A.so.w} of ${A.so.n} on their serve` : "from tracked matches"} />
+      <Kpi label="Earned side-out" value={fmtPct(M.earnedSO)} delta={dv(M.earnedSO, B?.earnedSO, fmtPct, true)} sub="won on our own play, not their errors" />
       <Kpi label="First-ball side-out" value={fmtPct(M.firstBallSO)} delta={dv(M.firstBallSO, B?.firstBallSO, fmtPct, true)} sub="kill on the first attack after receive" />
       <Kpi label="Point-scoring" value={fmtPct(M.pointScoring)} delta={dv(M.pointScoring, B?.pointScoring, fmtPct, true)} sub={A.psc.n ? `${A.psc.w} of ${A.psc.n} on our serve` : "from tracked matches"} />
       <Kpi label="Pass average" value={fmtAvg(M.passAvg)} delta={dv(M.passAvg, B?.passAvg, (v) => fmtAvg(v), true)} sub={`${fmtPct(M.perfectPass)} perfect · ${T.P0} aced`} />
@@ -343,7 +345,7 @@ async function exportSheet(S: Scope, A: Agg) {
   const r3 = (v: number | null) => (v == null ? "" : +v.toFixed(3));
   const row = (num: string, name: string, pos: string, s: Stat, id?: string) => { const pm = id ? playerMetrics(A, id) : null; return [num, name, pos, pm ? pm.sets : A.sets, s.K, s.TA, s.AE, r3(hitting(s)), s.SATT, s.AST, s.BHE, serves(s, id ? A.srv[id]?.n : A.psc.n), s.SA, s.SI, s.SEN, s.SEO + s.SE, r3(serveEfficiency(s, id ? A.srv[id]?.n : A.psc.n)), r3(passAvg(s)), s.R, s.R3, s.P0, s.D, s.DE, s.BS, s.BA, s.BT || 0, s.BE, s.CE, s.EE, s.PE, pm?.plusMinus ?? "", id ? netPoints(s) : teamPointsWon(A) - errorsGiven(s)]; };
   const players = [head, ...teamPlayers().filter((p) => A.ps[p.id]).map((p) => row(p.num, `${p.first} ${p.last}`, p.pos, A.ps[p.id], p.id)), row("", "Team", "", T)];
-  const summary: any[][] = [[`${t.name} · ${S.label}`], [], ["Metric", "Value"], ["Points won", A.us], ["Points lost", A.them], ["Hitting %", r3(M.hitting)], ["Kill %", r3(M.killPct)], ["Side-out %", r3(M.sideOut)], ["First-ball side-out %", r3(M.firstBallSO)], ["Point-scoring %", r3(M.pointScoring)], ["Pass average", r3(M.passAvg)], ["Perfect pass %", r3(M.perfectPass)], ["Serve in %", r3(M.serveIn)], ["Serve efficiency", r3(M.serveEff)], ["In-system %", r3(M.inSystemPct)], ["In-system hitting", r3(M.hitInSystem)], ["Out-of-system hitting", r3(M.hitOutOfSystem)], ["Transition hitting", r3(M.hitTransition)], ["Dig success", r3(M.digSuccess)], ["Side-out after 3 pass", r3(M.soByPass.P3)], ["Side-out after 2 pass", r3(M.soByPass.P2)], ["Side-out after 1 pass", r3(M.soByPass.P1)], ["Their errors", A.team.OE], ["Points we gave away", M.freePoints.ours], [], ["Date", "Opponent", "Result", "Set scores"], ...S.items.map(({ m, R }) => [m.date, m.opp, `${R.wonUs}-${R.wonThem}`, R.sets.map((s) => s.us + "-" + s.them).join(", ")])];
+  const summary: any[][] = [[`${t.name} · ${S.label}`], [], ["Metric", "Value"], ["Points won", A.us], ["Points lost", A.them], ["Hitting %", r3(M.hitting)], ["Kill %", r3(M.killPct)], ["Side-out %", r3(M.sideOut)], ["Earned side-out %", r3(M.earnedSO)], ["First-ball side-out %", r3(M.firstBallSO)], ["Point-scoring %", r3(M.pointScoring)], ["Pass average", r3(M.passAvg)], ["Perfect pass %", r3(M.perfectPass)], ["Serve in %", r3(M.serveIn)], ["Serve efficiency", r3(M.serveEff)], ["In-system %", r3(M.inSystemPct)], ["In-system hitting", r3(M.hitInSystem)], ["Out-of-system hitting", r3(M.hitOutOfSystem)], ["Transition hitting", r3(M.hitTransition)], ["Dig success", r3(M.digSuccess)], ["Side-out after 3 pass", r3(M.soByPass.P3)], ["Side-out after 2 pass", r3(M.soByPass.P2)], ["Side-out after 1 pass", r3(M.soByPass.P1)], ["Their errors", A.team.OE], ["Points we gave away", M.freePoints.ours], [], ["Date", "Opponent", "Result", "Set scores"], ...S.items.map(({ m, R }) => [m.date, m.opp, `${R.wonUs}-${R.wonThem}`, R.sets.map((s) => s.us + "-" + s.them).join(", ")])];
   const rot = [["Rotation", "Won", "Lost", "Side-out won", "Side-out chances", "Serve points won", "Serve chances"], ...[1, 2, 3, 4, 5, 6].map((r) => [r, A.rot[r].w, A.rot[r].l, A.rot[r].rw, A.rot[r].rn, A.rot[r].sw, A.rot[r].sn])];
   const ctx = [["First contact", "Attempts", "Kills", "Errors", "Hit %"], ...(Object.keys(CONTEXT_LABEL) as AttackContext[]).filter((k) => A.ctx[k]).map((k) => { const c = A.ctx[k]!.team; return [CONTEXT_LABEL[k], c.TA, c.K, c.E, r3(hitting({ K: c.K, AE: c.E, TA: c.TA }))]; })];
   const opp = [["Their #", "Kills", "Aces", "Errors", "Other points"], ...Object.entries(A.opp).map(([n, o]) => [n, o.K, o.A, o.E, o.P])];
@@ -595,6 +597,21 @@ function EventCard({ S }: { S: Scope }) {
 }
 
 /* ---------- their rotations ---------- */
+/** Rotate123-style: our rotation against theirs, net points in each pairing. */
+function RotationMatchups({ A }: { A: Agg }) {
+  if (A.rallies.length < 20) return null;
+  const M = rotationMatchups(A.rallies), cols = [1, 2, 3, 4, 5, 6];
+  const tone = (c: { w: number; l: number }) => { const n = c.w + c.l; if (n < 3) return ""; const d = (c.w - c.l) / n; return d >= 0.25 ? "good" : d <= -0.25 ? "bad" : ""; };
+  return <Card title="Rotation matchups">
+    {(M.best || M.worst) && <p className="small" style={{ marginTop: 0 }}>{M.best && <>Best: our rotation {M.best[0]} against their {M.best[1]} ({M.best[2].w}–{M.best[2].l}). </>}{M.worst && <>Toughest: our {M.worst[0]} against their {M.worst[1]} ({M.worst[2].w}–{M.worst[2].l}).</>}</p>}
+    <div className="tbl"><table className="rot-mx">
+      <thead><tr><th className="l">Ours ↓ · theirs →</th>{cols.map((b) => <th key={b}>{b}</th>)}</tr></thead>
+      <tbody>{cols.map((a) => <tr key={a}><td className="l">Rotation {a}</td>{cols.map((b) => { const c = M.grid[a - 1][b - 1], n = c.w + c.l; return <td key={b} className={tone(c)} title={n ? `${c.w} won, ${c.l} lost` : "No rallies"}>{n ? <>{c.w - c.l > 0 ? "+" : ""}{c.w - c.l}<small className="muted"> /{n}</small></> : "·"}</td>; })}</tr>)}</tbody>
+    </table></div>
+    <p className="keys" style={{ marginTop: 8 }}>Net points in each pairing (won minus lost, then rallies). Their rotation 1 is the one they started each set in. Use it to pick a starting rotation against a team you'll see again.</p>
+  </Card>;
+}
+
 export function TheirRotations({ A }: { A: Agg }) {
   const R: Record<number, { sw: number; sn: number; aces: number; rw: number; rn: number }> = {};
   for (const r of A.rallies) {

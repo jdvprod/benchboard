@@ -28,6 +28,7 @@ import { playerClips, recruitData } from "./recruitData";
 import { copyText } from "../../ui/kit";
 import { QrButton } from "../../ui/QrButton";
 import { CourtSvg, HeatKey } from "../../ui/court";
+import { Evaluations } from "./Evaluations";
 import { tendencies } from "../../sports/volleyball/tendencies";
 import { TrendStat, TrendTiles } from "../../ui/TrendTiles";
 import { winAdded } from "../../sports/volleyball/winprob";
@@ -199,6 +200,7 @@ export function PlayerPage({ id }: { id: string }) {
       <Career id={id} />
       {aiOn("reportCard") && <AiCard key={id} title="Report card" desc="Strengths, growth areas and one measurable goal, written for the player from their numbers." button="Write report card" prompt={() => reportCardPrompt(id)} filename={`${p.first} ${p.last} report card`} />}
     </>}
+    <Evaluations id={id} />
     <FilmReview id={id} />
     {!isAdultLevel(t.level) && <Recruiting id={id} rows={rows} A={A} />}
     <Card title="Coach notes"><textarea className="input" aria-label="Coach notes" rows={3} value={p.notes} onChange={(e) => patch("players", id, { notes: e.target.value })} placeholder="Private notes: what they're working on, role, recruiting contacts (keep health details out)" /></Card>

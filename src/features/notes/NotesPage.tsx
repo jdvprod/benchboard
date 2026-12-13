@@ -2,7 +2,8 @@
  * Players and parents read the notes meant for them. One way on purpose: no replies, no threads, nothing between
  * players. A note for a player reaches the accounts a coach linked to that player (her own and her parents'). */
 import { useEffect, useMemo, useState } from "react";
-import { cloudAvailable, CloudError, currentUser, rpc } from "../../cloud/client";
+import { cloudAvailable, CloudError, currentUser, fn, rpc, userMeta } from "../../cloud/client";
+import { placeUrl } from "../../cloud/links";
 import { isLinked, roleOn } from "../../cloud/sync";
 import { isViewer } from "../../app/viewAs";
 import { matchesOf, plansOf, setTeamPatch, team, teamPlayers, toast } from "../../data/store";
@@ -28,6 +29,10 @@ export const groupOf = (players: Pick<Player, "id" | "pos">[], ids: string[]): s
   return null;
 };
 const nameOf = (p?: Player) => (p ? `#${p.num} ${p.first} ${p.last}`.trim() : "a player");
+/** A phone heads-up for the accounts a new note is for. Only "you have a note": what it says stays behind sign-in. */
+export function noteHeadsUp(teamId: string, teamName: string, nid: string, what = "a note") {
+  fn("notify", { action: "send", team_id: teamId, match_id: nid, kind: "note", title: `${teamName}: ${what} from ${userMeta().name || "your coach"}`, body: "Open FloorCall to read it.", base: placeUrl("app") }).catch(() => {});
+}
 const errText = (e: unknown) => (e instanceof CloudError ? e.message : "Couldn't reach FloorCall. Check your connection.");
 
 export function NotesPage({ to }: { to?: string }) {
@@ -84,7 +89,8 @@ function Compose({ players, edit, to, onDone }: { players: Player[]; edit: Note 
   const send = async () => {
     setBusy(true); setErr("");
     try {
-      await rpc("team_note_save", { t: t.id, nid: edit?.id || null, k: kind, ab: about, mid: kind === "game" || kind === "film" ? mid : "", ti: title, bo: body, aud, ps: aud === "players" ? ids : [], grp: aud === "players" ? group : null });
+      const nid: string = await rpc("team_note_save", { t: t.id, nid: edit?.id || null, k: kind, ab: about, mid: kind === "game" || kind === "film" ? mid : "", ti: title, bo: body, aud, ps: aud === "players" ? ids : [], grp: aud === "players" ? group : null });
+      if (!edit && nid) noteHeadsUp(t.id, t.name, nid);
       toast(edit ? "Note updated" : aud === "team" ? "Sent to the team" : `Sent to ${group || (ids.length === 1 ? nameOf(players.find((p) => p.id === ids[0])) : ids.length + " players")}`);
       setBody(""); setTitle(""); onDone();
     } catch (e) { setErr(errText(e)); }

@@ -1,14 +1,32 @@
 /** Shared building blocks used on every screen. */
-import { ReactNode, useEffect, useRef, useState } from "react";
+import { ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { esc, PRINT_CSS, printHtml } from "./print";
 import { state, useVersion } from "../data/store";
 
-export function Card({ title, actions, children, className = "", id }: { title?: ReactNode; actions?: ReactNode; children?: ReactNode; className?: string; id?: string }) {
+export function Card({ title, actions, children, className = "", id, noPdf }: { title?: ReactNode; actions?: ReactNode; children?: ReactNode; className?: string; id?: string; noPdf?: boolean }) {
+  // any card with a stats table gets a PDF button: the table, its title and notes, on a clean printable page
+  const ref = useRef<HTMLElement>(null), [tbl, setTbl] = useState(false);
+  useLayoutEffect(() => { if (noPdf || !title) return; const has = !!ref.current?.querySelector(".tbl table"); if (has !== tbl) setTbl(has); });
   return (
-    <section className={"card " + className} id={id}>
-      {(title || actions) && <div className="hd"><h3>{title}</h3>{actions && <div className="row">{actions}</div>}</div>}
+    <section className={"card " + className} id={id} ref={ref}>
+      {(title || actions) && <div className="hd"><h3>{title}</h3>{(actions || tbl) && <div className="row">{actions}{tbl && <button type="button" className="btn sm ghost card-pdf" title="Print this table, or save it as a PDF" aria-label={`PDF of ${typeof title === "string" ? title : "this table"}`} onClick={() => ref.current && printCard(ref.current)}>PDF</button>}</div>}</div>}
       {children}
     </section>
   );
+}
+
+/** One card's tables as a printable page (the browser's print dialog has "Save as PDF"). */
+export function printCard(el: HTMLElement) {
+  const title = el.querySelector(".hd h3")?.textContent || "Stats";
+  const parts: string[] = [];
+  el.querySelectorAll(".tbl table, .keys, p.keys").forEach((n) => {
+    const c = n.cloneNode(true) as HTMLElement;
+    c.querySelectorAll("button, input, select, svg, .no-print").forEach((x) => { if (x.tagName === "BUTTON" && x.textContent) x.replaceWith(document.createTextNode(x.textContent)); else x.remove(); });
+    c.querySelectorAll("[style]").forEach((x) => x.removeAttribute("style"));
+    parts.push(c.tagName === "TABLE" ? c.outerHTML : `<p class="mut">${esc(c.textContent)}</p>`);
+  });
+  const who = document.querySelector(".pagehead h1")?.textContent || document.title;
+  printHtml(`<!doctype html><html><head><meta charset="utf-8"><title>${esc(title)}</title><style>${PRINT_CSS}td,th{text-align:right}td:first-child,th:first-child,.l{text-align:left}</style></head><body><main><h1>${esc(title)}</h1><p class="mut">${esc(who)} · ${esc(new Date().toLocaleDateString())}</p>${parts.join("")}<footer>FloorCall</footer></main></body></html>`);
 }
 
 export function Seg<T extends string | number>({ value, options, onChange, label }: { value: T; options: [T, string][]; onChange: (v: T) => void; label?: string }) {

@@ -64,7 +64,7 @@ function Home({ d, games, team, code, fresh, P }: { d: SeasonData; games: Game[]
       <div className="lv-h"><h2>{tr("Live now · {where}{opp}", { where: tr(live.m.site === "away" ? "at " : "vs "), opp: live.m.opp })}</h2><span className="lv-fresh">{fresh}</span></div>
       <GameScore R={live.R} us={team} them={live.m.opp || "Opponent"} live logos={{ us: d.team?.logo, them: live.m.oppLogo }} />
       {lastPts.length > 0 && <ul className="lv-pbp">{lastPts.map((l) => <li key={l.id}><span className={"lv-sc " + (l as any).w}>{(l as any).us}–{(l as any).them}</span><span>{playText(l, team, live.m.opp || "Opponent", P, live.m.oppRoster)}</span></li>)}</ul>}
-      <a className="btn primary" href={`#/t/${code}/m/${live.m.id}`}>{tr("Open the gamecast")}</a>
+      <div className="lv-row"><a className="btn primary" href={`#/t/${code}/m/${live.m.id}`}>{tr("Open the gamecast")}</a><a className="btn" href={`#/t/${code}/tv`} title={tr("Big-type scoreboard for a TV or laptop at the gym")}>{tr("TV scoreboard")}</a></div>
     </section>}
     {tn && <TournamentCard t={tn} team={team} games={games} code={code} players={d.players} />}
     <Schedule d={d} games={games.filter(isResult).slice(0, 5)} code={code} />
@@ -73,6 +73,7 @@ function Home({ d, games, team, code, fresh, P }: { d: SeasonData; games: Game[]
     <GuideCard code={code} team={team} waitRule={d.team?.waitRule} />
     <TeamLeaders A={A} P={P} href={(id) => `#/t/${code}/p/${id}`} title={tr("Season leaders")} />
     {leaders.length > 0 && <p className="lv-more-row"><a href={`#/t/${code}/stats`}>{tr("All stats ›")}</a></p>}
+    <p className="lv-more-row"><a href={`#/t/${code}/tv`}>{tr("TV scoreboard for the gym ›")}</a></p>
   </>;
 }
 

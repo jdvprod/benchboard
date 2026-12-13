@@ -129,7 +129,11 @@ export interface Player {
   photo?: string;
   /** Recruiting profile (shared only when the coach downloads the sheet). */
   profile?: RecruitProfile;
+  /** Skill evaluations from the coaches, newest first. */
+  evals?: Evaluation[];
 }
+/** One evaluation: each skill 1–5, what's going well, what to work on. Sent to the player and family as a note. */
+export interface Evaluation { id: string; date: string; r: Record<string, number>; good: string; work: string; by?: string; sent?: string }
 export interface RecruitProfile extends Partial<Record<import("../recruit/physical").PhysKey, string>> { clipsOff?: boolean; /** Shown to verified college staff in FloorCall Recruit search (needs consent too). */ listed?: boolean; consentAt?: number; consentBy?: string; sharedUrl?: string; club?: string; gpa?: string; email?: string; phone?: string; reach?: string; approach?: string; block?: string; hand?: string; video?: string; about?: string; coachContact?: string }
 
 export type MatchKind = "match" | "scrimmage" | "drills";
@@ -166,7 +170,7 @@ export interface Match {
   /** Part of a tournament day (Team.tournaments). */
   tournamentId?: string;
   /** Families were told this match started / finished (FloorCall Live notifications). */
-  notified?: { start?: boolean; final?: boolean };
+  notified?: { start?: boolean; final?: boolean; /** sets already announced */ sets?: number };
   /** The opponent's logo when the match was played (copied from Opponent.logo so public pages can show it). */
   oppLogo?: string;
   /** Statted from game film in Film Room (not live): never the current match, no family notifications. */

@@ -6,7 +6,7 @@ import { syncFollowed } from "./follow";
 import { tr } from "../lib/i18n";
 import { LPlayer } from "./data";
 
-type Saved = { endpoint: string; starts: boolean; finals: boolean; player?: string };
+type Saved = { endpoint: string; starts: boolean; finals: boolean; sets?: boolean; player?: string };
 const KEY = (code: string) => "bbl-notify-" + code;
 const read = (code: string): Saved | null => { try { return JSON.parse(localStorage.getItem(KEY(code)) || "null"); } catch { return null; } };
 const write = (code: string, v: Saved | null) => { try { v ? localStorage.setItem(KEY(code), JSON.stringify(v)) : localStorage.removeItem(KEY(code)); } catch { /* private window */ } };
@@ -19,7 +19,7 @@ export const pushSupported = () => "serviceWorker" in navigator && "PushManager"
 async function registration() { return navigator.serviceWorker.register("sw.js", { scope: "./" }).then(() => navigator.serviceWorker.ready); }
 
 export function NotifyCard({ code, team, players = [] }: { code: string; team: string; players?: LPlayer[] }) {
-  const [saved, setSaved] = useState<Saved | null>(() => read(code)), [starts, setStarts] = useState(saved?.starts ?? true), [finals, setFinals] = useState(saved?.finals ?? true), [player, setPlayer] = useState(saved?.player || "");
+  const [saved, setSaved] = useState<Saved | null>(() => read(code)), [starts, setStarts] = useState(saved?.starts ?? true), [finals, setFinals] = useState(saved?.finals ?? true), [sets, setSets] = useState(saved?.sets ?? false), [player, setPlayer] = useState(saved?.player || "");
   const named = players.filter((p) => p.first).sort((a, b) => (+a.num || 0) - (+b.num || 0)), followed = named.find((p) => p.id === saved?.player);
   const [busy, setBusy] = useState(false), [msg, setMsg] = useState(""), [editing, setEditing] = useState(false), [, signedIn] = useState(0);
   // the browser may have dropped the subscription (site data cleared, permission revoked): show the truth
@@ -38,7 +38,7 @@ export function NotifyCard({ code, team, players = [] }: { code: string; team: s
   }
 
   const on = async () => {
-    if (!starts && !finals) { setMsg(tr("Pick at least one: match starts or final scores.")); return; }
+    if (!starts && !finals && !sets) { setMsg(tr("Pick at least one: match starts or final scores.")); return; }
     setBusy(true); setMsg("");
     try {
       const perm = Notification.permission === "granted" ? "granted" : await Notification.requestPermission();
@@ -47,8 +47,8 @@ export function NotifyCard({ code, team, players = [] }: { code: string; team: s
       let sub = await reg.pushManager.getSubscription();
       if (!sub) { const { key } = await fn("notify", { action: "key" }); sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: bytes(key) }); }
       const pl = finals && player ? player : undefined;
-      await fn("notify", { action: "subscribe", code, sub: sub.toJSON(), starts, finals, ...(pl ? { player: pl } : {}) });
-      const v = { endpoint: sub.endpoint, starts, finals, ...(pl ? { player: pl } : {}) }; write(code, v); setSaved(v); setEditing(false);
+      await fn("notify", { action: "subscribe", code, sub: sub.toJSON(), starts, finals, sets, ...(pl ? { player: pl } : {}) });
+      const v = { endpoint: sub.endpoint, starts, finals, sets, ...(pl ? { player: pl } : {}) }; write(code, v); setSaved(v); setEditing(false);
     } catch (e: any) {
       setMsg(e?.status === 404 || e?.status === 503 ? tr("Notifications aren't available for this team yet.") : e?.status === 0 ? tr("Couldn't connect. Check your connection and try again.") : "Couldn't turn on notifications: " + (e?.message || "unknown error") + ".");
     }
@@ -70,7 +70,7 @@ export function NotifyCard({ code, team, players = [] }: { code: string; team: s
   if (cloudAvailable() && !currentUser() && !saved) return <section className="lv-card lv-notify" aria-label={tr("Get notified")}>
     <MiniAuth kind="parent" title={tr("Get notified")} sub={tr("Create a free FloorCall account to get {team}'s match starts and final scores on this {device}.", { team, device: tr(ios() ? "phone" : "device") })} onIn={() => { syncFollowed(); signedIn((x) => x + 1); }} t={tr} />
   </section>;
-  const what = (s: Saved) => tr(s.starts && s.finals ? "match starts and final scores" : s.starts ? "match starts" : "final scores");
+  const what = (s: Saved) => tr(s.starts && s.finals ? "match starts and final scores" : s.starts ? "match starts" : s.finals ? "final scores" : "set scores") + (s.sets && (s.starts || s.finals) ? tr(", plus the score after every set") : "");
   return <section className="lv-card lv-notify" aria-label={tr("Get notified")}>
     <div className="lv-h"><h2>{tr(saved ? "Notifications on" : "Get notified")}</h2>{saved && !editing && <button className="btn sm ghost" onClick={() => setEditing(true)}>{tr("Change")}</button>}</div>
     {saved && !editing ? <p className="lv-note" style={{ marginTop: 0 }}>{tr("You'll get {team}'s {what} on this {device}.", { team, what: what(saved), device: tr(ios() ? "phone" : "device") })}{followed ? " " + tr("Finals start with {name}'s numbers.", { name: followed.first }) : ""}</p>
@@ -80,6 +80,7 @@ export function NotifyCard({ code, team, players = [] }: { code: string; team: s
         <div className="lv-filters" style={{ margin: "10px 0" }}>
           <label><input type="checkbox" checked={starts} onChange={(e) => setStarts(e.target.checked)} /> {tr("Match starts")}</label>
           <label><input type="checkbox" checked={finals} onChange={(e) => setFinals(e.target.checked)} /> {tr("Final scores")}</label>
+          <label title={tr("One notification on your lock screen that updates after every set")}><input type="checkbox" checked={sets} onChange={(e) => setSets(e.target.checked)} /> {tr("Score after every set")}</label>
         </div>
         {finals && named.length > 0 && <label className="lv-notify-pl"><span>{tr("Your player (optional)")}</span>
           <select className="input" value={player} onChange={(e) => setPlayer(e.target.value)} aria-label={tr("Your player (optional)")}><option value="">{tr("No one in particular")}</option>{named.map((p) => <option key={p.id} value={p.id}>#{p.num} {p.first}{p.last ? " " + p.last + "." : ""}</option>)}</select>

@@ -17,6 +17,7 @@ import { getLang, initLang, Lang, setLang, tr } from "../lib/i18n";
 import { cloudAvailable, consumeAuthRedirect, currentUser, rpc, TOO_MANY, tooMany, updateMeta, userMeta } from "../cloud/client";
 import { applyTheme } from "../app/theme";
 import { useWakeLock } from "../ui/wakeLock";
+import { Scoreboard } from "./Scoreboard";
 import { Game, replayOf, useSeason, useWatch } from "./data";
 import { GameView } from "./GameView";
 import { TeamHub } from "./TeamHub";
@@ -112,6 +113,7 @@ function LiveApp() {
   const r = useRoute();
   // old stream-overlay links open the normal page
   if ((r[0] === "t" || r[0] === "g") && r[1] && r[2] === "overlay") return r[0] === "t" ? <TeamRoute key={r[1]} code={r[1].toUpperCase()} rest={[]} /> : <GameRoute key={r[1]} code={r[1].toUpperCase()} />;
+  if (r[0] === "t" && r[1] && r[2] === "tv") return <Scoreboard key={r[1]} code={r[1].toUpperCase()} />;
   if (r[0] === "t" && r[1]) return <TeamRoute key={r[1]} code={r[1].toUpperCase()} rest={r.slice(2)} />;
   if (r[0] === "g" && r[1]) return <GameRoute key={r[1]} code={r[1].toUpperCase()} />;
   if (r[0] === "h" && r[1]) return <Suspense fallback={null}><HelperRoute key={r[1]} code={r[1].toUpperCase()} Shell={Shell} /></Suspense>;

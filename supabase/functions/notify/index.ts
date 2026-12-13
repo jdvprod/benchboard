@@ -7,12 +7,15 @@
 //
 // Actions (POST JSON):
 //   { action: "key" }                                     → { key } public key for subscribing (anyone)
-//   { action: "subscribe", code, sub, starts, finals, player? } → follow a team by its FloorCall Live team code (signed-in accounts);
+//   { action: "subscribe", code, sub, starts, finals, sets?, player? } → follow a team by its FloorCall Live team code (signed-in accounts);
+//                                                          sets: the score after every set, one lock-screen notification that updates
 //                                                          with a player id, finals start with that player's line
 //   { action: "unsubscribe", endpoint }                   → stop (anyone with the subscription)
-//   { action: "send", team_id, match_id, kind, title, body, base, lines? } → a coach of that team announces a start or a final,
+//   { action: "send", team_id, match_id, kind, title, body, base, lines?, set? } → a coach of that team announces a start, a set (with its number) or a final,
 //     or (kind "post", match_id = the announcement's id) a team announcement to every follower
 //                                                          (lines: { playerId: "Maya C.: 14 kills, 8 digs" } for followed players)
+//     or (kind "note", match_id = the note's id) a coach's note or evaluation: only to the accounts it's for (the players'
+//     linked accounts, or the whole team), and only a heads-up: the note itself stays behind sign-in
 import webpush from "npm:web-push@3.6.7";
 
 const cors = { "access-control-allow-origin": "*", "access-control-allow-headers": "authorization, apikey, content-type", "access-control-allow-methods": "POST, OPTIONS" };
@@ -39,7 +42,7 @@ Deno.serve(async (req) => {
     if (!who?.id) return json(401, { error: "Sign in to turn on notifications." });
     const share = await rest(`season_shares?select=team_id&code=eq.${code}&limit=1`).then((r) => r.json()).catch(() => []);
     if (!share?.[0]) return json(404, { error: "That team page isn't shared anymore." });
-    const row = { endpoint: sub.endpoint, team_id: share[0].team_id, p256dh: sub.keys.p256dh, auth: sub.keys.auth, starts: b.starts !== false, finals: b.finals !== false, player: /^[\w-]{1,40}$/.test(String(b.player || "")) ? String(b.player) : null, user_id: who.id };
+    const row = { endpoint: sub.endpoint, team_id: share[0].team_id, p256dh: sub.keys.p256dh, auth: sub.keys.auth, starts: b.starts !== false, finals: b.finals !== false, sets: b.sets === true, player: /^[\w-]{1,40}$/.test(String(b.player || "")) ? String(b.player) : null, user_id: who.id };
     const r = await rest("push_subs?on_conflict=endpoint", { method: "POST", headers: { prefer: "resolution=merge-duplicates,return=minimal" }, body: JSON.stringify(row) });
     return r.ok ? json(200, { ok: true }) : json(500, { error: "Couldn't save the subscription." });
   }
@@ -53,22 +56,34 @@ Deno.serve(async (req) => {
   if (b.action === "send") {
     // only a coach or owner of the team can announce its matches: ask the database as the caller
     const auth = req.headers.get("authorization") || "";
-    const team = String(b.team_id || ""), match = String(b.match_id || ""), kind = b.kind === "final" ? "final" : b.kind === "start" ? "start" : b.kind === "post" ? "post" : "";
-    if (!team || !match || !kind) return json(400, { error: "Missing match details." });
+    const team = String(b.team_id || ""), match = String(b.match_id || ""), kind = b.kind === "final" ? "final" : b.kind === "start" ? "start" : b.kind === "post" ? "post" : b.kind === "set" ? "set" : b.kind === "note" ? "note" : "";
+    const setN = Number.isInteger(b.set) && b.set > 0 && b.set < 10 ? b.set : 0;
+    if (!team || !match || !kind || (kind === "set" && !setN)) return json(400, { error: "Missing match details." });
     const can = await fetch(`${URL_}/rest/v1/rpc/can_edit`, { method: "POST", headers: { apikey: ANON, authorization: auth, "content-type": "application/json" }, body: JSON.stringify({ t: team }) }).then((r) => r.ok ? r.json() : false).catch(() => false);
     if (can !== true) return json(403, { error: "Only the team's coaches can send notifications." });
     // once per match and kind, however many coaches' devices ask
-    const first = await rest("push_sent", { method: "POST", headers: { prefer: "return=minimal" }, body: JSON.stringify({ match_id: match, kind, team_id: team }) });
+    const first = await rest("push_sent", { method: "POST", headers: { prefer: "return=minimal" }, body: JSON.stringify({ match_id: kind === "set" ? match + ":s" + setN : match, kind, team_id: team }) });
     if (!first.ok) return json(200, { sent: 0, duplicate: true });
     const code = (await rest(`season_shares?select=code&team_id=eq.${encodeURIComponent(team)}&order=created_at.desc&limit=1`).then((r) => r.json()).catch(() => []))?.[0]?.code;
     const base = /^https?:\/\//.test(b.base || "") ? String(b.base) : "";
-    const url = code && base ? (kind === "post" ? `${base}#/t/${code}/news` : `${base}#/t/${code}/m/${match}`) : base || "/";
-    const subs: any[] = await rest(`push_subs?select=endpoint,p256dh,auth,player&team_id=eq.${encodeURIComponent(team)}${kind === "post" ? "" : `&${kind === "start" ? "starts" : "finals"}=is.true`}`).then((r) => r.json()).catch(() => []);
+    const url = kind === "note" ? (base ? `${base}#/notes` : "/") : code && base ? (kind === "post" ? `${base}#/t/${code}/news` : `${base}#/t/${code}/m/${match}`) : base || "/";
+    let subs: any[];
+    if (kind === "note") {
+      // who the note is for, from the database (not from the request)
+      const n = (await rest(`team_notes?select=audience,players&id=eq.${encodeURIComponent(match)}&team_id=eq.${encodeURIComponent(team)}`).then((r) => r.json()).catch(() => []))?.[0];
+      if (!n) return json(404, { error: "That note is gone." });
+      const list = (xs: string[]) => "(" + xs.map((x) => '"' + String(x).replace(/["\\]/g, "") + '"').join(",") + ")";
+      const who: any[] = n.audience === "players"
+        ? (n.players?.length ? await rest(`member_players?select=user_id&team_id=eq.${encodeURIComponent(team)}&player_id=in.${encodeURIComponent(list(n.players))}`).then((r) => r.json()).catch(() => []) : [])
+        : await rest(`members?select=user_id&team_id=eq.${encodeURIComponent(team)}&status=eq.active`).then((r) => r.json()).catch(() => []);
+      const ids = [...new Set((Array.isArray(who) ? who : []).map((x) => x.user_id).filter(Boolean))];
+      subs = ids.length ? await rest(`push_subs?select=endpoint,p256dh,auth,player&team_id=eq.${encodeURIComponent(team)}&user_id=in.${encodeURIComponent(list(ids))}`).then((r) => r.json()).catch(() => []) : [];
+    } else subs = await rest(`push_subs?select=endpoint,p256dh,auth,player&team_id=eq.${encodeURIComponent(team)}${kind === "post" ? "" : `&${kind === "start" ? "starts" : kind === "set" ? "sets" : "finals"}=is.true`}`).then((r) => r.json()).catch(() => []);
     const lines: Record<string, string> = b.lines && typeof b.lines === "object" ? b.lines : {};
-    const payload = (s: any) => { const mine = s.player && typeof lines[s.player] === "string" ? String(lines[s.player]).slice(0, 80) : ""; return JSON.stringify({ title: String(b.title || "").slice(0, 120), body: ((mine ? mine + " · " : "") + String(b.body || "")).slice(0, 240), url, tag: match + ":" + kind }); };
+    const payload = (s: any) => { const mine = s.player && typeof lines[s.player] === "string" ? String(lines[s.player]).slice(0, 80) : ""; return JSON.stringify({ title: String(b.title || "").slice(0, 120), body: ((mine ? mine + " · " : "") + String(b.body || "")).slice(0, 240), url, tag: kind === "post" ? match + ":post" : kind === "note" ? match + ":note" : match + ":live", quiet: kind === "set" }); }; // start, sets and final replace one another on the lock screen
     let sent = 0;
     await Promise.all(subs.map(async (s) => {
-      try { await webpush.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, payload(s), { TTL: kind === "start" ? 3600 : 86400 }); sent++; }
+      try { await webpush.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, payload(s), { TTL: kind === "start" || kind === "set" ? 3600 : 86400 }); sent++; }
       catch (e: any) { if (e?.statusCode === 404 || e?.statusCode === 410) await rest(`push_subs?endpoint=eq.${encodeURIComponent(s.endpoint)}`, { method: "DELETE" }); }
     }));
     return json(200, { sent });

@@ -401,7 +401,7 @@ test("tournament: pool standings by match record, then set %, then point %; next
   assert.equal(nextGame(t, (id) => id === "m1")?.id, "b");
 });
 
-import { finalMessage, playerLine, startMessage, starLine } from "../src/notify/messages";
+import { finalMessage, playerLine, setMessage, startMessage, starLine } from "../src/notify/messages";
 test("notifications: start and final messages read naturally", () => {
   assert.deepEqual(startMessage("Clovis North", "Buchanan", { event: "Fall Classic · Pool", court: "3" }), { title: "Clovis North vs Buchanan is starting", body: "Fall Classic · Pool · Court 3 · Follow it live on FloorCall Live" });
   assert.equal(finalMessage("Clovis North", "Buchanan", 2, 1, [[25, 20], [22, 25], [15, 12]]).title, "Final: Clovis North beat Buchanan 2–1");
@@ -569,4 +569,37 @@ test("blocks are whole numbers: each blocker gets the block, the team gets one p
   assert.equal(teamBlocks(A), 2, "the team won two points by blocking");
   assert.equal(teamPointsWon(A), 3);
   for (const s of Object.values(A.ps)) assert.ok(Number.isInteger(blocks(s)) && Number.isInteger(pointsWon(s)), "never half a block");
+});
+
+test("earned side-out leaves out their missed serves and their errors", () => {
+  // they serve 4 times: a missed serve, a pass then their hitting error, a pass then our kill, a pass then their kill
+  const S = replay([
+    ev("NS", { serve: "them", lu: LU }),
+    ev("OE"),                                   // missed serve: side-out, not earned, not counted
+    ev("OK"),                                   // our serve now… they side out (serve back to them)
+    ev("P2", { p: "oh1" }), ev("OE"),           // their attack error after our pass: side-out, not earned
+    ev("OK"),
+    ev("P3", { p: "oh1" }), ev("K", { p: "oh1" }), // earned
+    ev("OK"),
+    ev("P1", { p: "oh1" }), ev("OK"),           // they win it: counted, not won
+  ]);
+  const A = aggregate(S.sets);
+  assert.deepEqual([A.so.w, A.so.n], [3, 4]);
+  assert.deepEqual([A.eso.w, A.eso.n], [1, 3]);
+  assert.equal(teamMetrics(A).earnedSO, 1 / 3);
+});
+
+test("the live score after a set, for the lock screen", () => {
+  assert.deepEqual(setMessage("Clovis North", "Buchanan", 1, 1, [[25, 20], [22, 25]]), { title: "Clovis North 1–1 Buchanan", body: "Set 2: 22-25 (Buchanan) · Sets 25-20, 22-25 · Set 3 next" });
+});
+
+import { evalText } from "../src/features/player/Evaluations";
+test("an evaluation as a note, with the change since the last", () => {
+  const prev = { id: "a", date: "2026-10-01", r: { Serving: 3, Passing: 4 }, good: "", work: "" };
+  const now = { id: "b", date: "2026-12-01", r: { Serving: 4, Passing: 4, Attacking: 5 }, good: "Terminating outside", work: "Toss height" };
+  const txt = evalText(now, prev, "Maya");
+  assert.match(txt, /^Maya's evaluation, /);
+  assert.match(txt, /Serving: 4\/5 strong \(up from 3\)/);
+  assert.match(txt, /Passing: 4\/5 strong\n/);
+  assert.match(txt, /Going well: Terminating outside\nWork on: Toss height$/);
 });

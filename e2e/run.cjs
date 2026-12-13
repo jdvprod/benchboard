@@ -11,7 +11,7 @@ const md = (n) => { const d = dayOut(n); return `${d.getMonth() + 1}/${d.getDate
 const dayOut = (n) => { const d = new Date(); d.setDate(d.getDate() + n); return d; };
 const mmdd = (n) => { const d = dayOut(n); return String(d.getMonth() + 1).padStart(2, "0") + String(d.getDate()).padStart(2, "0"); };
 
-const DIST = process.env.E2E_DIST || path.join(__dirname, "..", "dist"), APP_PORT = 5199, MOCK_PORT = 54399, U = `http://localhost:${APP_PORT}/`;
+const DIST = process.env.E2E_DIST || path.join(__dirname, "..", "dist"), APP_PORT = +(process.env.E2E_APP_PORT || 5199), MOCK_PORT = +(process.env.E2E_MOCK_PORT || 54399), U = `http://localhost:${APP_PORT}/`;
 const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".json": "application/json", ".webmanifest": "application/manifest+json", ".png": "image/png", ".webp": "image/webp", ".svg": "image/svg+xml" };
 const only = process.argv[2] || "";
 
@@ -803,6 +803,7 @@ const scenarios = {
     ok("team page offers notifications", (await P.getByRole("button", { name: "Turn on notifications" }).count()) === 1);
     if (process.env.SHOTS) await P.locator(".lv-notify").screenshot({ path: path.join(process.env.SHOTS, "notify-off.png") });
     await P.getByLabel("Your player (optional)").selectOption({ label: "#22 Nia L." });
+    await P.getByLabel("Score after every set").check();
     await P.getByRole("button", { name: "Turn on notifications" }).click(); await P.waitForTimeout(1500);
     ok("notifications turn on", (await P.locator(".lv-notify h2", { hasText: "Notifications on" }).count()) === 1, await P.locator(".lv-notify").innerText().catch(() => ""));
     { // the coach sends an announcement: followers are notified and read it on the team page; the coach sees it was read
@@ -827,7 +828,7 @@ const scenarios = {
     }
     ok("the live site's service worker is registered", await P.evaluate(async () => !!(await navigator.serviceWorker.getRegistration("./"))));
     let M = await (await fetch(`http://localhost:${MOCK_PORT}/__mock/pushes`)).json(); M.pushes = M.pushes.filter((x) => x.title.includes("Ping Club") && x.kind !== "post"); M.pushes = M.pushes.filter((x) => x.title.includes("Ping Club") && x.kind !== "post"); M.subs = M.subs.filter((x) => x.endpoint.includes("sub-1"));
-    ok("the phone is subscribed to the team for starts and finals, following Nia", M.subs.length === 1 && M.subs[0].starts && M.subs[0].finals && !!M.subs[0].player, JSON.stringify(M.subs));
+    ok("the phone is subscribed to the team for starts, set scores and finals, following Nia", M.subs.length === 1 && M.subs[0].starts && M.subs[0].finals && M.subs[0].sets && !!M.subs[0].player, JSON.stringify(M.subs));
     { const ax = await a11y(P); ok("notification card controls all have names", !ax.length, ax.join(" | ")); }
     await P.reload(); await P.waitForTimeout(1200);
     if (process.env.SHOTS) await P.screenshot({ path: path.join(process.env.SHOTS, "notify-on.png"), fullPage: true });
@@ -843,9 +844,19 @@ const scenarios = {
     // ...and the final
     await go(A, "track");
     await A.locator(".pl", { hasText: "Nia" }).first().click(); await A.getByRole("button", { name: "Kill", exact: true }).first().click(); await skipIfAsked(A); await A.keyboard.press("Escape");
-    for (let set = 0; set < 2; set++) { for (let i = 0; i < (set ? 21 : 20); i++) { await A.getByRole("button", { name: "Their error", exact: true }).click(); await skipIfAsked(A); } await A.waitForTimeout(200); const nx = A.getByRole("button", { name: /serve$/ }); if (set === 0 && await nx.count()) await nx.first().click(); }
+    for (let set = 0; set < 2; set++) {
+      for (let i = 0; i < (set ? 21 : 20); i++) { await A.getByRole("button", { name: "Their error", exact: true }).click(); await skipIfAsked(A); } await A.waitForTimeout(200); const nx = A.getByRole("button", { name: /serve$/ }); if (set === 0 && await nx.count()) await nx.first().click();
+      if (set === 0) { // between sets: the live score goes to families who asked for it
+        await go(A, "team"); await A.getByRole("button", { name: "Sync now" }).click(); await A.waitForTimeout(1500);
+        const S = (await (await fetch(`http://localhost:${MOCK_PORT}/__mock/pushes`)).json()).pushes.filter((x) => x.title.includes("Ping Club") && x.kind === "set");
+        ok("after set 1, families get the live score", S.length === 1 && S[0].set === 1 && S[0].title === "Ping Club 1–0 Buchanan" && /^Set 1: 21-0 \(Ping Club\)/.test(S[0].body) && S[0].to === 1, JSON.stringify(S));
+        await A.getByRole("button", { name: "Sync now" }).click(); await A.waitForTimeout(900);
+        ok("each set's score goes out once", (await (await fetch(`http://localhost:${MOCK_PORT}/__mock/pushes`)).json()).pushes.filter((x) => x.title.includes("Ping Club") && x.kind === "set").length === 1);
+        await go(A, "track");
+      }
+    }
     await go(A, "team"); await A.getByRole("button", { name: "Sync now" }).click(); await A.waitForTimeout(1500);
-    M = await (await fetch(`http://localhost:${MOCK_PORT}/__mock/pushes`)).json(); M.pushes = M.pushes.filter((x) => x.title.includes("Ping Club") && x.kind !== "post"); M.subs = M.subs.filter((x) => x.endpoint.includes("sub-1"));
+    M = await (await fetch(`http://localhost:${MOCK_PORT}/__mock/pushes`)).json(); M.pushes = M.pushes.filter((x) => x.title.includes("Ping Club") && x.kind !== "post" && x.kind !== "set"); M.subs = M.subs.filter((x) => x.endpoint.includes("sub-1"));
     ok("families get the final score", M.pushes.length === 2 && M.pushes[1].kind === "final" && M.pushes[1].title === "Final: Ping Club beat Buchanan 2–0" && M.pushes[1].body.startsWith("21-0, 21-0"), JSON.stringify(M.pushes));
     ok("the family following Nia gets her line first", (M.pushes[1].bodies || [])[0]?.startsWith("Nia L.: 1 kill · 21-0"), JSON.stringify(M.pushes[1].bodies));
     // turning off
@@ -966,6 +977,12 @@ const scenarios = {
     await go(A, "track"); await A.locator(".pl", { hasText: "Maya" }).first().click(); await A.getByRole("button", { name: "Kill", exact: true }).first().click(); await skipIfAsked(A); await A.keyboard.press("Escape");
     { const t0 = Date.now(); let last = ""; while (Date.now() - t0 < 12000) { last = await P.locator(".lv-gc-last").innerText().catch(() => ""); if (/Maya/.test(last)) break; await P.waitForTimeout(400); } ok("gamecast calls out the last play with the player", /#7 Maya.*Kill/s.test(last), last); }
     await P.waitForTimeout(6000); ok("the rotation moves as the match goes on", /Rotation \d/.test(await court.innerText()));
+    { const T = await newPage(browser, { tablet: true }); await T.goto(teamUrl + "/tv"); await T.waitForTimeout(2500);
+      const sb = await T.locator(".sb").innerText().catch(() => "");
+      ok("TV scoreboard: both teams, the score in big type, who's serving and the last play", (await T.locator(".sb-pts").count()) === 2 && /Clovis North/.test(sb) && /Buchanan/.test(sb) && (await T.locator(".sb-pts").first().innerText()).trim() !== "" && (await T.locator(".sb-srv").count()) === 1 && /Maya/.test(await T.locator(".sb-last").innerText().catch(() => "")), sb.slice(0, 200));
+      ok("TV scoreboard: no page errors", !T.errors.length, T.errors.slice(0, 2).join(" | "));
+      if (process.env.TV_SHOT) await T.screenshot({ path: process.env.TV_SHOT });
+      await T.context().close(); }
     // families: calendar and their teams list
     await P.goto(teamUrl + "/schedule"); await P.waitForTimeout(800);
     { const f = await download(P, () => P.getByRole("button", { name: "Add to calendar" }).click()); const ics = f.text();
@@ -2677,6 +2694,8 @@ Match 4  11:00 AM  Legacy 16 Red (SC)  vs  SCVC 16 Black (SC)  W: Mavericks 16-1
     await C.reload(); await C.waitForTimeout(600); await go(C, "home"); await C.waitForTimeout(400);
     ok("getting started: linking families ticks off its step, and the permission form and team page are steps too", (await C.locator(".setup-list li.ok", { hasText: "Link families for notes" }).count()) === 1 && (await C.locator(".setup-list li", { hasText: "permission form" }).count()) === 1 && (await C.locator(".setup-list li", { hasText: "Share your team page" }).count()) === 1);
     await go(C, "notes"); await C.waitForTimeout(600);
+    // both families' phones follow the team, so new notes can give them a heads-up
+    for (const [email, ep] of [["maya-note@e2e.test", "nt-maya"], ["sofia-note@e2e.test", "nt-sofia"]]) await fetch(`http://localhost:${MOCK_PORT}/__mock/pushsub`, { method: "POST", headers: { "content-type": "application/json", apikey: "anon" }, body: JSON.stringify({ team_name: "Note Squad", email, endpoint: ep }) });
     // 1. a practice note to the team
     const comp = C.locator(".nt-compose");
     await comp.getByRole("radio", { name: "Practice" }).click().catch(async () => comp.getByRole("button", { name: "Practice" }).click());
@@ -2694,6 +2713,9 @@ Match 4  11:00 AM  Legacy 16 Red (SC)  vs  SCVC 16 Black (SC)  W: Mavericks 16-1
     ok("notes: opening notes for a player starts a note to her", (await C.locator(".nt-players input:checked").count()) === 1);
     await C.locator(".nt-compose").getByLabel("Note", { exact: true }).fill("Close the block faster on the right side.");
     await C.locator(".nt-compose").getByRole("button", { name: "Send to Sofia" }).click(); await C.waitForTimeout(600);
+    { const P = (await (await fetch(`http://localhost:${MOCK_PORT}/__mock/pushes`)).json()).pushes.filter((x) => x.kind === "note" && /Note Squad/.test(x.title)), mayaUid = null;
+      ok("notes: each new note gives only its readers a heads-up (team: both; outsides: Maya; Sofia's: Sofia)", P.length === 3 && P[0].to === 2 && P[1].to === 1 && P[2].to === 1 && P[1].users[0] !== P[2].users[0] && /from Nora Coach/.test(P[0].title) && P[0].body === "Open FloorCall to read it.", JSON.stringify(P.map((x) => [x.to, x.title])));
+      void mayaUid; }
     ok("notes: the coach sees all three, with who each went to", (await C.locator(".nt").count()) === 3 && /To Outsides/.test(await C.locator(".nt-list").innerText()) && /To the team/.test(await C.locator(".nt-list").innerText()));
     { const ax = await a11y(C); ok("notes: controls all have names", !ax.length, ax.join(" | ")); }
     if (process.env.SHOTS) await C.screenshot({ path: path.join(process.env.SHOTS, "notes-coach.png"), fullPage: true });
@@ -2711,6 +2733,24 @@ Match 4  11:00 AM  Legacy 16 Red (SC)  vs  SCVC 16 Black (SC)  W: Mavericks 16-1
     ok("notes: a phone shows it without sideways scrolling", (await overflow(S)) <= 0);
     await C.reload(); await C.waitForTimeout(900);
     ok("notes: the coach sees who has read the team note", /Read by 2/.test(await C.locator(".nt", { hasText: "Serve receive" }).innerText()));
+    // an evaluation for Maya, sent to her and her family
+    await C.goto(U + "#/player/" + encodeURIComponent(await C.evaluate(() => new Promise((r) => { const q = indexedDB.open("bench-stats"); q.onsuccess = () => { const tx = q.result.transaction("players"); const all = tx.objectStore("players").getAll(); all.onsuccess = () => r((all.result.find((p) => p.first === "Maya") || {}).id); }; })))); await C.waitForTimeout(800);
+    const ev = C.locator(".card", { has: C.getByRole("heading", { name: "Evaluations" }) });
+    await ev.getByRole("button", { name: "New evaluation" }).click();
+    for (const [k, n] of [["Serving", 3], ["Passing", 4], ["Attacking", 5], ["Effort", 5]]) await ev.getByRole("radio", { name: new RegExp(`^${k} ${n} of 5`) }).click();
+    await ev.getByLabel("Going well").fill("Terminating on the outside"); await ev.getByLabel("Work on").fill("Toss height on the jump float");
+    await ev.getByRole("button", { name: "Save and send to Maya and family" }).click(); await C.waitForTimeout(900);
+    ok("evaluations: saved, marked sent, with each skill", /sent to the family/.test(await ev.innerText()) && /Attacking/.test(await ev.innerText()) && /5\/5/.test(await ev.innerText()), (await ev.innerText()).slice(0, 300));
+    { const P = (await (await fetch(`http://localhost:${MOCK_PORT}/__mock/pushes`)).json()).pushes.filter((x) => x.kind === "note" && /evaluation/.test(x.title));
+      ok("evaluations: Maya's family gets a heads-up, nobody else", P.length === 1 && P[0].to === 1, JSON.stringify(P)); }
+    await M.reload(); await M.waitForTimeout(1500);
+    ok("evaluations: Maya reads it in her notes, ratings and what to work on", /Evaluation/.test(await M.locator(".nt-list").innerText()) && /Attacking: 5\/5 excellent/.test(await M.locator(".nt-list").innerText()) && /Work on: Toss height/.test(await M.locator(".nt-list").innerText()), (await M.locator(".nt-list").innerText()).slice(0, 300));
+    await S.reload(); await S.waitForTimeout(1200);
+    ok("evaluations: Sofia doesn't see Maya's", !/Evaluation/.test(await S.locator(".nt-list").innerText()));
+    // a second one shows the change
+    await ev.getByRole("button", { name: "New evaluation" }).click();
+    await ev.getByRole("radio", { name: /^Serving 4 of 5/ }).click(); await ev.getByRole("button", { name: "Save", exact: true }).click(); await C.waitForTimeout(400);
+    ok("evaluations: the next one starts from the last ratings and shows what went up", /▲1/.test(await ev.innerText()) && /not sent/.test(await ev.innerText()), (await ev.innerText()).slice(0, 300));
     ok("no errors in notes", !C.errors.length && !M.errors.length && !S.errors.length, [...C.errors, ...M.errors, ...S.errors].slice(0, 3).join("; "));
     for (const x of [C, M, S]) await x.context().close();
   },
