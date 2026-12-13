@@ -770,6 +770,12 @@ const scenarios = {
     if (process.env.SHOTS) await P.screenshot({ path: path.join(process.env.SHOTS, "guide.png"), fullPage: true });
     await P.getByRole("link", { name: /TN Club/ }).first().click(); await P.waitForTimeout(400);
     ok("back from the guide to the team page", (await P.locator(".lv-guidecard").count()) === 1);
+    { const href = P.url().split("#")[0] + "#/t/" + P.url().split("#/t/")[1].split("/")[0] + "/work"; await P.goto(href); await P.waitForTimeout(500);
+      const w = await P.locator(".lv-work").innerText();
+      ok("work-duty guide: each job step by step, the referee's signals and the flag signals", /Work duty: a guide for players/.test(w) && (await P.locator(".lv-work .lv-card").count()) === 8 && /Down ref \(second referee\)/.test(w) && /Four hits/.test(w) && /Wave the flag over your head/.test(w), w.slice(0, 200));
+      ok("work-duty guide fits a phone", (await overflow(P)) <= 1);
+      { const cx = await contrast(P); ok("work-duty guide has enough contrast", !cx.length, cx.slice(0, 3).join(" | ")); }
+      await P.goBack(); await P.waitForTimeout(400); }
     if (process.env.SHOTS) { await card.screenshot({ path: path.join(process.env.SHOTS, "live-gameday.png") }); }
     { const cx = await contrast(P); ok("Live tournament text has enough contrast", !cx.length, cx.slice(0, 3).join(" | ")); }
     // a Spanish-speaking family: the phone's language picks Spanish; the footer switches back

@@ -12,6 +12,7 @@ import { GameView, playText } from "./GameView";
 import { TeamLeaders } from "./Leaders";
 import { TeamNews } from "./News";
 import { TournamentCard } from "./TournamentCard";
+import { WorkGuide } from "./WorkGuide";
 import { FamilyGuide, GuideCard } from "./Guide";
 import { Avatar, TeamLogo } from "../ui/Logo";
 import { NotifyCard } from "./Notify";
@@ -30,6 +31,7 @@ export function TeamHub({ code, d, fresh, view }: { code: string; d: SeasonData;
     const g = games.find((x) => x.m.id === view.match);
     if (g) return <GameView g={g} team={team} players={d.players} fresh={fresh} back={{ href: href(), label: team }} logo={d.team?.logo} code={code} />;
   }
+  if (view.tab === "work") return <WorkGuide back={{ href: href(), label: team }} />;
   if (view.tab === "guide") return <FamilyGuide team={team} waitRule={d.team?.waitRule} back={{ href: href(), label: team }} />;
   if (view.player && P.has(view.player)) return <PlayerSeason p={P.get(view.player)!} games={games} team={team} season={d.season} back={href("roster")} />;
   const tab = (["home", "schedule", "stats", "roster", "news", "plays"].includes(view.tab || "") ? view.tab : "home") as Tab;

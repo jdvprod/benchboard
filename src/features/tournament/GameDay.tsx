@@ -6,6 +6,7 @@ import { isLinked, roleOn } from "../../cloud/sync";
 import { siteUrl } from "../../cloud/links";
 import { playerName, team, teamPlayers, toast } from "../../data/store";
 import { Card, copyText } from "../../ui/kit";
+import { placeUrl } from "../../cloud/links";
 import { dutyCounts, fairCrew, mapUrl, TGame, TInfo, Tournament, updateText, WORK_JOBS } from "../../tournament/model";
 
 const INFO: [keyof TInfo, string, string, boolean?][] = [
@@ -67,6 +68,6 @@ export function CrewEditor({ t, g, set }: { t: Tournament; g: TGame; set: (p: Pa
     {open && <div className="crew-jobs">{WORK_JOBS.map(([job, n]) => <div key={job} className="crew-job"><span className="label">{job}</span>
       {Array.from({ length: n }, (_, i) => <select key={i} className="input" aria-label={`${job} ${n > 1 ? i + 1 : ""}`.trim()} value={crew[job]?.[i] || ""} onChange={(e) => pick(job, i, e.target.value)}>
         <option value="">—</option>{ps.map((p) => <option key={p.id} value={p.id}>{playerName(p.id)}</option>)}</select>)}</div>)}
-      <p className="keys">"Fill fairly" picks the players who've worked least this season, so the same kids aren't always on the line.</p></div>}
+      <p className="keys">"Fill fairly" picks the players who've worked least this season, so the same kids aren't always on the line. New to a job? <a href={placeUrl("live") + "#/work"} target="_blank" rel="noopener">The work-duty guide</a> has each one step by step, with the referee and flag signals.</p></div>}
   </div>;
 }

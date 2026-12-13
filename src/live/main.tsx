@@ -3,6 +3,7 @@
  *   #/t/CODE            team hub (season link)       #/t/CODE/m/MATCH  a game from the team hub
  *   #/t/CODE/p/PLAYER   a player's season            #/g/CODE          a single game link
  *   #/guide             the family guide (also #/t/CODE/guide, with the team's wait rule)
+ *   #/work              the work-duty guide for players (also #/t/CODE/work)
  *   #/h/CODE            a stats helper link (a parent tracks one match)
  *   #/                  enter a code from the coach */
 import { AccountButton } from "../cloud/AccountPanel";
@@ -22,6 +23,7 @@ import { Game, replayOf, useSeason, useWatch } from "./data";
 import { GameView } from "./GameView";
 import { TeamHub } from "./TeamHub";
 import { FamilyGuide } from "./Guide";
+import { WorkGuide } from "./WorkGuide";
 import { TeamLogo } from "../ui/Logo";
 import { DemoGame } from "./Demo";
 const FilmSessionView = lazy(() => import("./FilmSession").then((m) => ({ default: m.FilmSessionView })));
@@ -118,6 +120,7 @@ function LiveApp() {
   if (r[0] === "g" && r[1]) return <GameRoute key={r[1]} code={r[1].toUpperCase()} />;
   if (r[0] === "h" && r[1]) return <Suspense fallback={null}><HelperRoute key={r[1]} code={r[1].toUpperCase()} Shell={Shell} /></Suspense>;
   if (r[0] === "guide") return <Shell><FamilyGuide back={{ href: "#/", label: tr("FloorCall Live") }} /></Shell>;
+  if (r[0] === "work") return <Shell><WorkGuide back={{ href: "#/", label: tr("FloorCall Live") }} /></Shell>;
   if (r[0] === "demo") return <DemoGame Shell={Shell} />;
   // beach matches being scored and shared box scores; athletes' and parents' private lessons and clinic sign-ups
   if (r[0] === "beach") return <Shell><Suspense fallback={null}><BeachApp publicOnly /></Suspense></Shell>;

@@ -482,3 +482,4 @@ body.sb-body{background:#05070b;color:#f5f7fa;margin:0}
 .sb-foot{text-align:center;font-size:1.4vw;color:#5a6472}
 @media (orientation:portrait){.sb-main{grid-template-columns:1fr}.sb-vs{display:none}.sb-pts{font-size:30vw}.sb-name{font-size:6vw}.sb-top,.sb-sets,.sb-hist,.sb-last{font-size:4vw}}
 .lv-row{display:flex;gap:8px;flex-wrap:wrap}
+.lv-work h3{font-size:15px;margin:12px 0 4px}
