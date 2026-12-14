@@ -700,6 +700,36 @@ const scenarios = {
     ok("sportwrench: no page errors", !A.errors.length, A.errors.slice(0, 3).join(" | "));
     await fetch(`http://localhost:${MOCK_PORT}/__mock/aes`, { method: "POST", headers: { apikey: "anon", "content-type": "application/json" }, body: JSON.stringify({ court3: "Court 12", swCourt3: "AIM Sportsplex HQ Ct 5" }) });
   },
+  async search(browser) {
+    const p = await newPage(browser, { cloud: false });
+    await go(p, "sample"); await p.waitForTimeout(1500); await go(p, "home"); await p.waitForTimeout(400);
+    const name = await p.evaluate(() => new Promise((r) => { const q = indexedDB.open("bench-stats"); q.onsuccess = () => { const a = q.result.transaction("players").objectStore("players").getAll(); a.onsuccess = () => { const pl = a.result.find((x) => x.first); r(pl ? { first: pl.first, num: pl.num, id: pl.id } : null); }; }; }));
+    await p.keyboard.press("Control+k"); await p.waitForTimeout(150);
+    ok("search: Ctrl+K opens it with the box focused", (await p.getByRole("dialog", { name: "Search FloorCall" }).count()) === 1 && await p.evaluate(() => document.activeElement?.getAttribute("role") === "combobox"));
+    { const ax = await a11y(p); ok("search: controls all have names", !ax.length, ax.join(" | ")); }
+    await p.keyboard.type(name.first.toLowerCase()); await p.waitForTimeout(150);
+    const first = await p.locator(".qs-list li").first().innerText();
+    ok("search: a player by name comes first", /Player/.test(first) && first.includes(name.first), first);
+    await p.keyboard.press("Enter"); await p.waitForTimeout(400);
+    ok("search: Enter opens the player", p.url().includes("#/player/" + encodeURIComponent(name.id)) && (await p.getByRole("dialog").count()) === 0, p.url());
+    await p.keyboard.press("/"); await p.waitForTimeout(150); await p.keyboard.type("hitting");
+    ok("search: pages are found by what's on them", /Page\s*Stats/.test(await p.locator(".qs-list li").first().innerText()));
+    await p.keyboard.press("ArrowDown"); await p.keyboard.press("ArrowUp");
+    await p.keyboard.press("Escape"); await p.waitForTimeout(150);
+    ok("search: Escape closes it", (await p.getByRole("dialog").count()) === 0);
+    await p.keyboard.press("Control+k"); await p.keyboard.type("vs "); await p.waitForTimeout(150);
+    const mh = p.locator(".qs-list li", { hasText: "Match" }).first(); const mtxt = await mh.innerText();
+    await mh.click({ force: true }); await p.waitForTimeout(600);
+    ok("search: a match opens its stats", /#\/stats/.test(p.url()) && (await p.locator(".pagehead h1").innerText()).length > 0, mtxt);
+    await p.keyboard.press("Control+k"); await p.keyboard.type("zzqqx"); await p.waitForTimeout(100);
+    ok("search: says when nothing matches", /Nothing matches/.test(await p.locator(".qs").innerText()));
+    await p.keyboard.press("Escape");
+    const ph = await newPage(browser, { cloud: false, phone: true }); await go(ph, "sample"); await ph.waitForTimeout(1500); await go(ph, "home"); await ph.waitForTimeout(300);
+    await ph.getByRole("button", { name: "Search", exact: true }).click(); await ph.waitForTimeout(150);
+    ok("search: phones open it from the top bar, and it fits", (await ph.getByRole("dialog", { name: "Search FloorCall" }).count()) === 1 && (await overflow(ph)) <= 1);
+    ok("search: no page errors", !p.errors.length && !ph.errors.length, [...p.errors, ...ph.errors].slice(0, 3).join(" | "));
+    await ph.context().close();
+  },
   async challenges(browser) {
     const p = await newPage(browser, { cloud: false });
     await go(p, "track"); await p.getByRole("button", { name: "Use without an account" }).click(); await p.getByLabel("Team name").fill("Drill Hawks"); await p.getByRole("button", { name: "Create team" }).click(); await p.waitForTimeout(400);

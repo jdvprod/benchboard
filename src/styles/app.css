@@ -1766,3 +1766,15 @@ body.nav-mini .nav-gh-btn{justify-content:center;padding:6px 0}
 .ch-leaders{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:16px}.ch-leaders h4{margin:0 0 6px}.ch-leaders ol{margin:0;padding-left:20px}.ch-leaders li{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:8px;padding:2px 0}
 .bench-bar{display:inline-block;position:relative;width:110px;height:8px;border-radius:4px;background:linear-gradient(90deg,var(--surface-2),color-mix(in srgb,var(--accent) 35%,var(--surface-2)));vertical-align:middle}.bench-bar i{position:absolute;top:-3px;width:4px;height:14px;margin-left:-2px;border-radius:2px;background:var(--ink)}
 .tn-main .tn-ifs{display:block;color:var(--muted);font-size:12px}
+/* quick search */
+.qs-back{position:fixed;inset:0;z-index:80;background:rgba(10,14,20,.45);display:flex;justify-content:center;align-items:flex-start;padding:10vh 16px 16px}
+.qs{width:min(620px,100%);background:var(--surface);color:var(--ink);border-radius:14px;box-shadow:0 18px 50px rgba(0,0,0,.3);overflow:hidden;border:1px solid var(--line)}
+.qs-in{border:0!important;border-bottom:1px solid var(--line)!important;border-radius:0!important;font-size:17px;padding:16px 18px!important;width:100%;box-sizing:border-box}
+.qs-list{list-style:none;margin:0;padding:6px;max-height:60vh;overflow:auto}
+.qs-list li{display:grid;grid-template-columns:86px minmax(0,1fr);column-gap:10px;padding:8px 10px;border-radius:8px;cursor:pointer}
+.qs-list li small{grid-column:2;color:var(--muted);font-size:12px}.qs-list li b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.qs-list li.on{background:var(--surface-2)}.qs-kind{grid-row:span 2;font-size:12px;color:var(--muted);align-self:center}
+.qs-empty{margin:0;padding:16px 18px;color:var(--muted);font-size:14px}
+.qs-open kbd{margin-left:auto;font:inherit;font-size:11px;opacity:.7;border:1px solid currentColor;border-radius:4px;padding:0 4px}
+body.nav-mini .qs-open kbd{display:none}
+.qs-mob{margin-left:auto;background:none;border:0;color:inherit;padding:6px;display:grid;place-items:center;cursor:pointer}.qs-mob svg,.qs-open svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2}
