@@ -86,7 +86,7 @@ export function App() {
     // from the product page: open straight into a full sample season
     setTimeout(() => {
       const existing = all("teams").find((x) => x.sample);
-      if (existing) setPrefs({ teamId: existing.id }); else createSampleTeam();
+      if (existing) setPrefs({ teamId: existing.id }); else createSampleTeam(route.id === "season" ? 80 : 0); // #/sample/season: a long season
       if (!user) skipAccounts();
       location.replace("#/home");
     }, 0);

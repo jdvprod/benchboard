@@ -28,7 +28,8 @@ export function addStarterDrills(teamId: string) {
     save("drills", { id: uid("dr"), teamId, name, category, minutes, description, focus } as Drill, true);
 }
 
-export function createSampleTeam() {
+/** extra: older matches on top of the usual sample (#/sample/season), a full season to check speed with. */
+export function createSampleTeam(extra = 0) {
   const t = createTeam({ name: "Sample Team", level: "Varsity", color: "#2A78AE", sample: true });
   addStarterDrills(t.id);
   const idMap: Record<string, string> = {};
@@ -56,6 +57,13 @@ export function createSampleTeam() {
     save("opponents", { id: uid("o"), teamId: t.id, name: opp, notes: i === 0 ? "Their #11 outside hits line when the set is tight. Setter dumps on 2 when front row." : "", scout: "", scoutAt: null, ...(i === 0 ? { roster: RIDGE } : {}) }, true);
     appendEvents(m.id, remap(sampleMatch(11 + i * 7, date.getTime(), { sets: 5, finished: true, strength: [1.1, 0.95, 1.15, 1.0][i] })) as any);
   });
+  // a long season, for speed checks: older matches against a rotating set of opponents
+  for (let k = 0; k < extra; k++) {
+    const date = new Date(now - (40 + k * 2) * day), opp = ["Ridgeview", "Lakeside", "Westbrook", "Valley Prep", "Central", "Northside", "Harbor"][k % 7];
+    const m: Match = { id: uid("m"), teamId: t.id, seasonId: t.activeSeasonId, kind: "match", opp, date: localISO(date), bestOf: 3, status: "done", site: k % 2 ? "away" : "home", event: k % 3 ? "League" : "Fall Classic", notes: "", oppPlayers: [], scrim: null, filmStart: null, nextLu: null, report: "", reportAt: null, planId: null, createdAt: date.getTime(), sample: true };
+    save("matches", m, true);
+    appendEvents(m.id, remap(sampleMatch(100 + k, date.getTime(), { sets: 3, finished: true, strength: 0.9 + (k % 5) * 0.06 })) as any);
+  }
   // a live match in progress
   const live: Match = {
     id: uid("m"), teamId: t.id, seasonId: t.activeSeasonId, kind: "match", opp: "Ridgeview", date: localISO(new Date()), bestOf: 5, status: "live",

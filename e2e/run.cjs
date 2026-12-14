@@ -232,6 +232,24 @@ const scenarios = {
       await p.context().close();
     }
   },
+  /** A long season (85 matches): every screen and tab opens quickly. Slow screens are listed with their time. */
+  async speed(browser) {
+    const p = await newPage(browser, { cloud: false });
+    const t0 = Date.now(); await go(p, "sample/season"); await p.locator(".hm-head").first().waitFor({ timeout: 30000 }); const load = Date.now() - t0;
+    ok(`speed: a long season loads (${load} ms)`, load < 12000);
+    const n = await p.evaluate(() => new Promise((r) => { const q = indexedDB.open("bench-stats"); q.onsuccess = () => { const a = q.result.transaction("matches").objectStore("matches").count(); a.onsuccess = () => r(a.result); }; }));
+    ok("speed: the long season has 80+ matches", n >= 80, String(n));
+    const LIMIT = +(process.env.SPEED_MS || 1500), slow = [];
+    const time = async (what, act) => { const a = Date.now(); await act(); await p.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))); const ms = Date.now() - a; if (ms > LIMIT) slow.push(`${what} ${ms}ms`); return ms; };
+    for (const r of ["home", "stats", "calendar", "matchup", "practice", "team", "film", "live", "lineup", "notes"]) {
+      await time(r, async () => { await p.goto(U + "#/" + r); await p.locator(".page, .content").first().waitFor(); });
+      const groups = p.locator("main [role=group]:visible"); const g = Math.min(await groups.count(), 2);
+      for (let i = 0; i < g; i++) { const btns = groups.nth(i).locator("button[aria-pressed]:visible"); const k = Math.min(await btns.count(), 8);
+        for (let b = 0; b < k; b++) { const label = (await btns.nth(b).innerText().catch(() => "")).trim().slice(0, 18); await time(`${r} › ${label}`, () => btns.nth(b).click({ timeout: 3000 }).catch(() => {})); } }
+    }
+    ok(`speed: every screen and tab opens in under ${LIMIT} ms with a long season`, !slow.length, slow.join(" | "));
+    ok("speed: no page errors", !p.errors.length, p.errors.slice(0, 3).join(" | "));
+  },
   async tour(browser) {
     for (const opts of [{}, { phone: true }, { phone: true, dark: true }, { tablet: true }]) {
       const tag = opts.phone ? (opts.dark ? "phone dark" : "phone") : opts.tablet ? "tablet" : "desktop", p = await newPage(browser, opts);
