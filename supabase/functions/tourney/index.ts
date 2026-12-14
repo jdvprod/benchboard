@@ -263,12 +263,12 @@ export async function readSwSchedule(get: Get, key: string, division: string, te
   if (!SWID.test(key) || !NUM.test(team)) throw new Error("bad ids");
   const ev = await readSwEvent(get, key);
   const T = await get(`/api/esw/${key}/teams/${team}`);
-  const all = new Map<string, SMatch>(), groups = new Map<string, { pool: boolean; name: string }>();
+  const all = new Map<string, SMatch>(), groups = new Map<string, { pool: boolean; name: string; short?: string }>();
   const parseList = (x: unknown) => { if (Array.isArray(x)) return x; try { const v = JSON.parse(str(x) || "[]"); return Array.isArray(v) ? v : []; } catch { return []; } };
   // the team's own list: upcoming (with the pool or bracket each is in) and results (grouped by pool or bracket)
   for (const m of Array.isArray(T?.upcoming) ? T.upcoming : []) {
     const pb = str(m.pool_bracket_id), pool = !!Number(m.is_pool), play = [str(m.round_name), str(m.pb_name)].filter(Boolean).join(" ");
-    if (pb) groups.set(pb, { pool, name: play });
+    if (pb) groups.set(pb, { pool, name: play, short: str(m.pb_name) || undefined });
     // what the team's list says, until the pool sheet or bracket fills in both teams
     const me = teamName(str(T.team_name)), opp = teamName(str(m.opponent_team_name)) || undefined;
     const sides = m.match_type === "ref" ? { a: opp, work: me, workId: team } : m.match_type === "team2" ? { a: opp, b: me, bId: team } : { a: me, aId: team, b: opp };
@@ -277,7 +277,7 @@ export async function readSwSchedule(get: Get, key: string, division: string, te
   }
   for (const g of Array.isArray(T?.results) ? T.results : []) {
     const pool = !!Number(g.is_pool), play = [str(g.round_name), str(g.pb_name)].filter(Boolean).join(" ");
-    if (g.uuid) groups.set(str(g.uuid), { pool, name: play });
+    if (g.uuid) groups.set(str(g.uuid), { pool, name: play, short: str(g.pb_name) || undefined });
     for (const m of parseList(g.matches)) {
       const me = teamName(str(T.team_name)), opp = str(m.opponent_team_name), oid = m.opponent_team_id;
       // the list says whether we were team1, team2 or the ref; results are written team1-first
@@ -297,7 +297,7 @@ export async function readSwSchedule(get: Get, key: string, division: string, te
       const ms = [...(Array.isArray(P?.results) ? P.results : []), ...(Array.isArray(P?.upcoming_matches) ? P.upcoming_matches : [])];
       for (const m of ms) { const x = swMatch(m, { stage: "pool", play: g.name }); if (x) all.set(x.id, { ...all.get(x.id), ...x } as SMatch); }
       const names = new Set<string>(); for (const m of ms) for (const k of ["team1", "team2"]) if (m[k + "_roster_id"] != null && String(m[k + "_roster_id"]) !== team && str(m[k + "_name"])) names.add(teamName(str(m[k + "_name"])));
-      if (ms.some((m) => String(m.team1_roster_id) === team || String(m.team2_roster_id) === team)) { pool = str(P?.display_name_short) || g.name || pool; poolTeams = [...names]; }
+      if (ms.some((m) => String(m.team1_roster_id) === team || String(m.team2_roster_id) === team)) { pool = g.short || g.name || str(P?.display_name_short) || pool; /* "Pool A", not the code "R1PA" */ poolTeams = [...names]; }
     } else {
       const B = await quiet(get(`/api/esw/${key}/brackets/${uuid}/matches`));
       for (const m of Array.isArray(B?.matches) ? B.matches : []) {
