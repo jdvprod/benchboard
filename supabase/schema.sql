@@ -2435,11 +2435,12 @@ returns jsonb language sql stable security definer set search_path = public as $
     from (select key, count(*) cnt, percentile_cont(array[0.1, 0.25, 0.5, 0.75, 0.9]) within group (order by v) p from k group by key having count(*) >= 15) x), '{}'::jsonb)) end
 $$;
 
--- ---------- tournament schedules from AES: what the "tourney" edge function last read, for alerts when it changes ----------
+-- ---------- tournament schedules from AES or SportWrench: what the "tourney" edge function last read, for alerts when it changes ----------
 -- Only the function (service role) reads or writes it: coaches turn alerts on through the function, which checks can_edit.
 create table if not exists public.tourney_watch (
   team_id text not null references public.teams_cloud(id) on delete cascade,
   tournament_id text not null,
+  src text not null default 'aes' check (src in ('aes', 'sw')), -- AES or SportWrench (OTTO EVENT)
   key text not null check (key ~ '^[A-Za-z0-9_=-]{4,200}$'),
   division text not null check (division ~ '^-?[0-9]{1,12}$'),
   aes_team text not null check (aes_team ~ '^-?[0-9]{1,12}$'),
@@ -2453,6 +2454,8 @@ create table if not exists public.tourney_watch (
   changed_at timestamptz,
   primary key (team_id, tournament_id)
 );
+-- added after version 46 first went out: safe to run again
+alter table public.tourney_watch add column if not exists src text not null default 'aes' check (src in ('aes', 'sw'));
 alter table public.tourney_watch enable row level security; -- no policies on purpose
 create index if not exists tourney_watch_days on public.tourney_watch (start, until);
 

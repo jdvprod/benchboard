@@ -87,3 +87,39 @@ test("collect finds matches anywhere in an answer and keeps pool matches as pool
   const out = collect([{ Play: { PlayId: 1, FullName: "Pool 2" }, Match: pm(7, "2027-01-01T08:00:00", "Court 1", US, M) }]);
   assert.equal(out.get("7")!.stage, "pool");
 });
+
+// @ts-ignore: shared plain-JS fixture
+import * as SW from "../e2e/fixtures/sw.cjs";
+import { parseSwLink, readers, sourceOf } from "../supabase/functions/tourney/index";
+const SWF = SW as any;
+
+test("SportWrench / OTTO EVENT links", () => {
+  assert.deepEqual(parseSwLink(`https://eventslegacy.ottoevent.ai/#/events/${SWF.KEY}/divisions/31500/teams/501/results`), { key: SWF.KEY, division: "31500", team: "501" });
+  assert.deepEqual(parseSwLink(`https://events.sportwrench.com/#/events/${SWF.KEY}`), { key: SWF.KEY, division: undefined, team: undefined });
+  assert.equal(sourceOf(`https://events.sportwrench.com/#/events/${SWF.KEY}`), "sw");
+  assert.equal(sourceOf(`https://results.advancedeventsystems.com/event/${KEY}/home`), "aes");
+  assert.equal(sourceOf("https://example.com/x"), null);
+});
+
+test("a team's SportWrench schedule: pool games, ref duty, bracket match, posted results, pool for standings", async () => {
+  const R = readers("sw", SWF.fakeFetch(SWF.routes()), 0);
+  const ev = await R.event(R.get, SWF.KEY);
+  assert.deepEqual([ev.name, ev.site, ev.start, ev.end, ev.divisions[0].name], ["SoCal Cup: 16/15 Tourney 3", "AIM Sportsplex", "2027-03-13", "2027-03-14", "16/15"]);
+  assert.deepEqual((await R.teams(R.get, SWF.KEY, "31500")).map((t: any) => t.name)[0], "Clovis North 16");
+  const s = await R.schedule(R.get, SWF.KEY, "31500", "501");
+  assert.equal(s.team, "Clovis North 16"); assert.equal(s.pool, "Pool 3");
+  assert.deepEqual(s.poolTeams.sort(), ["Coast 16 Navy", "Legacy 16 Red", "Mavericks 16-1"]);
+  const g = ours(s).games;
+  assert.deepEqual(g.map((m) => m.id), ["sw:m-0001", "sw:m-0002", "sw:m-0003", "sw:b-0018"]);
+  assert.deepEqual([g[0].day, g[0].time, g[0].court, g[0].done, g[0].sets], ["2027-03-13", "08:00", "5", true, [[25, 20], [25, 18]]]);
+  assert.deepEqual([g[1].a, g[1].b, g[1].workId], ["Coast 16 Navy", "Legacy 16 Red", "501"], "the ref duty names both teams, from the pool sheet");
+  assert.equal(g[3].stage, "bracket"); assert.match(g[3].round!, /Gold 1/); assert.equal(g[3].court, "4"); assert.equal(g[3].time, "11:00");
+  assert.deepEqual(ours(s).others.map((m) => m.id), ["sw:m-0004"]);
+  // merged into a tournament: our posted win, the work game, the bracket
+  let n = 0; const t = mergeAes({ id: "tn", name: "", start: "2027-03-13", poolTeams: [], games: [], others: [], createdAt: 0 }, s, { bestOf: 2, scoring: "25" }, () => "g" + n++, 1, undefined, null).t;
+  assert.deepEqual(t.games.find((x) => x.src === "sw:m-0001")!.res, [[25, 20], [25, 18]]);
+  assert.equal(t.games.find((x) => x.src === "sw:m-0002")!.opp, "Coast 16 Navy vs Legacy 16 Red");
+  // a court move is caught
+  const s2 = await readers("sw", SWF.fakeFetch(SWF.routes({ court3: "AIM Sportsplex HQ Ct 9" })), 0).schedule(readers("sw", SWF.fakeFetch(SWF.routes({ court3: "AIM Sportsplex HQ Ct 9" })), 0).get, SWF.KEY, "31500", "501");
+  assert.deepEqual(changes(s, s2), ["Court change: vs Mavericks 16-1 now on Court 9 at 10:00"]);
+});

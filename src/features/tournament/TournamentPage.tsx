@@ -51,8 +51,8 @@ export function TournamentPage({ id }: { id?: string }) {
 function NewTournament() {
   const [f, setF] = useState({ name: "", start: todayISO(), end: "", site: "", poolName: "Pool A", bracketName: "" }), [aes, setAes] = useState(false);
   return <div className="page" style={{ maxWidth: 720 }}>
-    <Card title="From AES">{aes ? <AesImport save={saveT} clock={fmtClock} done={() => setAes(false)} />
-      : <div className="row between" style={{ gap: 8 }}><p className="small muted" style={{ margin: 0 }}>Playing an AES event? Bring in the whole schedule (pool, work duties, bracket) and keep it up to date, with alerts for families when courts or times change.</p><button className="btn primary" onClick={() => setAes(true)}>Import from AES</button></div>}</Card>
+    <Card title="From AES or SportWrench">{aes ? <AesImport save={saveT} clock={fmtClock} done={() => setAes(false)} />
+      : <div className="row between" style={{ gap: 8 }}><p className="small muted" style={{ margin: 0 }}>Playing an AES or SportWrench event? Bring in the whole schedule (pool, work duties, bracket) and keep it up to date, with alerts for families when courts or times change.</p><button className="btn primary" onClick={() => setAes(true)}>Import a schedule</button></div>}</Card>
     <Card title="New tournament">
     <form className="stack" onSubmit={(e) => { e.preventDefault(); if (!f.name.trim()) return; const t: Tournament = { id: uid("tn"), name: f.name.trim(), start: f.start, end: f.end && f.end > f.start ? f.end : undefined, site: f.site.trim() || undefined, poolName: f.poolName.trim() || undefined, bracketName: f.bracketName.trim() || undefined, poolTeams: [], games: [], others: [], createdAt: Date.now() }; saveT(t); toast("Tournament added. Now add your games."); go("tournament", t.id); }}>
       <label className="field"><span className="label">Name</span><input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} placeholder="e.g. Fresno Fall Classic" autoFocus /></label>
@@ -133,8 +133,8 @@ function TGames({ t, games, set }: { t: Tournament; games: TGame[]; set: (p: Par
       </div>
       {f.stage !== "work" && <div className="row"><select className="input" style={{ width: "auto" }} aria-label="Format" value={f.bestOf} onChange={(e) => setF({ ...f, bestOf: +e.target.value })}>{FORMATS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
         <select className="input" style={{ width: "auto" }} aria-label="Scoring" value={f.scoring} onChange={(e) => setF({ ...f, scoring: e.target.value })}>{SCORING.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></div>}
-      <div className="row"><button className="btn primary" disabled={!f.opp.trim()}>Add game</button><button type="button" className="btn" onClick={() => setPasting(true)}>Paste the schedule instead</button>{!t.aes && <button type="button" className="btn" onClick={() => setAes(true)}>Import from AES</button>}{games.length > 0 && <button type="button" className="btn ghost" onClick={() => setAdding(false)}>Cancel</button>}</div>
-    </form> : <div className="row"><button className="btn sm" onClick={() => setAdding(true)}>Add a game</button><button className="btn sm" onClick={() => setPasting(true)}>Paste the schedule</button>{!t.aes && <button className="btn sm" onClick={() => setAes(true)}>Import from AES</button>}</div>}
+      <div className="row"><button className="btn primary" disabled={!f.opp.trim()}>Add game</button><button type="button" className="btn" onClick={() => setPasting(true)}>Paste the schedule instead</button>{!t.aes && <button type="button" className="btn" onClick={() => setAes(true)}>Import a schedule</button>}{games.length > 0 && <button type="button" className="btn ghost" onClick={() => setAdding(false)}>Cancel</button>}</div>
+    </form> : <div className="row"><button className="btn sm" onClick={() => setAdding(true)}>Add a game</button><button className="btn sm" onClick={() => setPasting(true)}>Paste the schedule</button>{!t.aes && <button className="btn sm" onClick={() => setAes(true)}>Import a schedule</button>}</div>}
     </>}
   </div>;
 }

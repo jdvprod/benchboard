@@ -42,7 +42,7 @@ const val = (s) => s.replace(/^(eq|gte|gt|in)\./, "");
 
 // tournament schedules (version 46): the real "tourney" function's AES reader, run against a pretend AES event that starts today
 const benchTotals = new Map();
-const AESF = require("./fixtures/aes.cjs"), AESST = { court3: "Court 12", watches: new Map() };
+const AESF = require("./fixtures/aes.cjs"), SWF = require("./fixtures/sw.cjs"), AESST = { court3: "Court 12", swCourt3: "AIM Sportsplex HQ Ct 5", watches: new Map() };
 let TOURNEY = null;
 function tourneyFn() {
   if (TOURNEY) return TOURNEY;
@@ -54,12 +54,13 @@ function tourneyFn() {
 const localDay = (plus = 0) => { const d = new Date(); d.setDate(d.getDate() + plus); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
 async function tourneyMock(b, me, res) {
   if (!me) return send(res, 401, { error: "Sign in to read tournament schedules." });
-  const T = tourneyFn(), get = T.getter(AESF.fakeFetch(AESF.routes({ court3: AESST.court3, day1: localDay(0), day2: localDay(1) })), 0);
+  const T = tourneyFn(), day = { day1: localDay(0), day2: localDay(1) };
+  const R = (src) => T.readers(src, src === "sw" ? SWF.fakeFetch(SWF.routes({ ...day, court3: AESST.swCourt3 })) : AESF.fakeFetch(AESF.routes({ court3: AESST.court3, ...day })), 0);
   try {
     if (b.action === "ping") return send(res, 200, { ok: true, table: true, alerts: true, checked: null });
-    if (b.action === "event") { const l = T.parseAesLink(b.link); if (!l) return send(res, 400, { error: "That doesn't look like an AES event link." }); return send(res, 200, { ...l, ...(await T.readEvent(get, l.key)) }); }
-    if (b.action === "teams") return send(res, 200, { teams: await T.readTeams(get, String(b.key), String(b.division)) });
-    if (b.action === "schedule") return send(res, 200, await T.readSchedule(get, String(b.key), String(b.division), String(b.team)));
+    if (b.action === "event") { const src = T.sourceOf(String(b.link || "")); if (!src) return send(res, 400, { error: "That isn't an AES or SportWrench link." }); const l = src === "sw" ? T.parseSwLink(b.link) : T.parseAesLink(b.link), E = R(src); return send(res, 200, { ...l, src, ...(await E.event(E.get, l.key)) }); }
+    if (b.action === "teams") { const E = R(b.src); return send(res, 200, { teams: await E.teams(E.get, String(b.key), String(b.division)) }); }
+    if (b.action === "schedule") { const E = R(b.src); return send(res, 200, await E.schedule(E.get, String(b.key), String(b.division), String(b.team))); }
     if (b.action === "watch" || b.action === "unwatch") {
       if (!canEdit(b.team_id, me)) return send(res, 403, { error: "Only the team's coaches can turn on schedule alerts." });
       if (b.action === "unwatch") AESST.watches.delete(b.team_id + "|" + b.tournament_id); else AESST.watches.set(b.team_id + "|" + b.tournament_id, { ...b });
@@ -344,7 +345,7 @@ module.exports = (port) => new Promise((ok) => { const srv = http.createServer((
       return send(res, 400, { error: "Unknown action." });
     }
     if (p === "/functions/v1/tourney") { tourneyMock(b, me, res); return; }
-    if (p === "/__mock/aes") { if (b && b.court3) AESST.court3 = b.court3; return send(res, 200, { watches: [...AESST.watches.values()] }); } // test only: AES moves a match
+    if (p === "/__mock/aes") { if (b && b.court3) AESST.court3 = b.court3; if (b && b.swCourt3) AESST.swCourt3 = b.swCourt3; return send(res, 200, { watches: [...AESST.watches.values()] }); } // test only: AES moves a match
     if (p === "/functions/v1/ai") { if (!me) return send(res, 401, { message: "JWT required" }); return send(res, 200, { content: [{ type: "text", text: "Strengths:\n- Mock report from the server function (" + b.model + ")" }], stop_reason: "end_turn" }); }
     if (!me) return send(res, 401, { message: "JWT required" });
     if (p === "/rest/v1/rpc/college_request") { const u = [...users.values()].find((x) => x.id === me); if (!/\.edu$/i.test(u.email)) return send(res, 400, { message: "Use your school email (ending in .edu) so we can confirm you coach at a college." }); const cur = staff.get(me); if (cur?.status !== "approved") staff.set(me, { user_id: me, email: u.email, name: b.name, school: b.school, title: b.title, status: cur?.status === "denied" ? "denied" : "pending", at: now() }); return send(res, 200, staff.get(me).status); }

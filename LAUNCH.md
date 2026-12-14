@@ -175,9 +175,9 @@ In a game statted from film, the **AI stats** tab reads the video on the coach's
 - **Live-tracked games:** once the whistle finds the rallies, each tracked point pairs with its rally by rhythm (no first-serve time needed), every play's clip is its whole rally, and the film reader's touches take names from the plays tapped in the same rally.
 - Next step when real film comes in: a volleyball-trained ball model (TrackNetV3 fine-tuned on volleyball, MIT).
 
-## Tournament schedules from AES (database version 46)
+## Tournament schedules from AES and SportWrench (database version 46)
 
-Coaches paste their team's link from AES (results.advancedeventsystems.com) on a tournament, and the whole schedule comes in: pool games, work duties, bracket matches, the pool's other results and standings. On game days the app re-checks AES every few minutes while the page is open, and the server re-checks every 5 minutes for phone alerts to families who follow the team ("Court change: vs Legacy now on Court 7 at 10:00 AM").
+Coaches paste their team's link from AES (results.advancedeventsystems.com) or SportWrench, now OTTO EVENT (events.sportwrench.com, which forwards to eventslegacy.ottoevent.ai) on a tournament, and the whole schedule comes in: pool games, work duties, bracket matches, the pool's other results and standings. On game days the app re-checks AES every few minutes while the page is open, and the server re-checks every 5 minutes for phone alerts to families who follow the team ("Court change: vs Legacy now on Court 7 at 10:00 AM").
 
 1. Run the latest `supabase/schema.sql` (version 46 adds `tourney_watch`).
 2. Edge Functions → New function `tourney`, paste `supabase/functions/tourney/index.ts`. **Verify JWT: off** (it checks callers itself). It uses the secrets the `alerts` and `notify` functions already have (`ALERTS_SECRET`, `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT`); nothing new to add.

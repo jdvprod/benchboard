@@ -1,10 +1,11 @@
 /** A tournament linked to AES: fold a fresh schedule read into our games, keeping what the coach added here
  *  (work crews, started matches, formats, games typed by hand). Pure: unit tested. */
-import { changes, ours, parseAesLink, Snap, SMatch } from "../../supabase/functions/tourney/index";
+import { changes, ours, parseAesLink, Snap, SMatch, sourceOf } from "../../supabase/functions/tourney/index";
 import { TGame, TOther, Tournament } from "./model";
 import { norm } from "./paste";
 
-export { parseAesLink };
+export { parseAesLink, sourceOf };
+export const siteName = (src?: string) => (src === "sw" ? "SportWrench" : "AES");
 export type { Snap };
 
 const short = (r?: string) => (r ? r.replace(/\bRound\s+\d+\s+/i, "").replace(/\bDivision\s+/i, "").replace(/\s{2,}/g, " ").trim().slice(0, 48) : undefined);

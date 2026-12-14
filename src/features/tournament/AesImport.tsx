@@ -9,28 +9,28 @@ import { isViewer } from "../../app/viewAs";
 import { go } from "../../app/router";
 import { team, todayISO, toast, uid } from "../../data/store";
 import { Tournament } from "../../tournament/model";
-import { due, keepSnap, lastSnap, mergeAes, parseAesLink, Snap } from "../../tournament/aes";
+import { due, keepSnap, lastSnap, mergeAes, siteName, Snap, sourceOf } from "../../tournament/aes";
 import { guessUs } from "../../tournament/paste";
 
-interface Ev { key: string; division?: string; team?: string; name: string; site?: string; start?: string; end?: string; divisions: { id: string; name: string }[] }
-const errOf = (e: any) => e?.message || "AES didn't answer. Try again in a minute, or paste the schedule instead.";
+interface Ev { src: "aes" | "sw"; key: string; division?: string; team?: string; name: string; site?: string; start?: string; end?: string; divisions: { id: string; name: string }[] }
+const errOf = (e: any) => e?.message || "The schedule site didn't answer. Try again in a minute, or paste the schedule instead.";
 export const aesReady = () => cloudAvailable() && !!currentUser();
 const canCoach = () => { const t = team(); return !!t && !t.sample && isLinked(t.id) && !isViewer(t.id) && ["owner", "coach"].includes(roleOn(t.id) || ""); };
 
 /** Turn on phone alerts for families (server checks every few minutes on the tournament's days). Quietly skipped if the team isn't synced. */
 async function watch(t: Tournament): Promise<boolean> {
   const tm = team(); if (!tm || !t.aes || !canCoach()) return false;
-  const r = await fn("tourney", { action: "watch", team_id: tm.id, tournament_id: t.id, key: t.aes.key, division: t.aes.division, team: t.aes.team, start: t.start, until: t.end || t.start, base: siteUrl("live") }).catch(() => null);
+  const r = await fn("tourney", { action: "watch", src: t.aes.src || "aes", team_id: tm.id, tournament_id: t.id, key: t.aes.key, division: t.aes.division, team: t.aes.team, start: t.start, until: t.end || t.start, base: siteUrl("live") }).catch(() => null);
   return !!r?.ok;
 }
 
 export function AesImport({ t, save, clock, done }: { t?: Tournament; save: (t: Tournament) => void; clock: (x?: string) => string; done: () => void }) {
   const [link, setLink] = useState(""), [ev, setEv] = useState<Ev | null>(null), [div, setDiv] = useState(""), [teams, setTeams] = useState<{ id: string; name: string; club?: string }[] | null>(null);
   const [pick, setPick] = useState(""), [find, setFind] = useState(""), [busy, setBusy] = useState(false), [err, setErr] = useState("");
-  const parsed = parseAesLink(link);
+  const parsed = sourceOf(link);
   useEffect(() => {
     if (!ev || !div) return; setTeams(null); setErr("");
-    fn("tourney", { action: "teams", key: ev.key, division: div }).then((r) => {
+    fn("tourney", { action: "teams", src: ev.src, key: ev.key, division: div }).then((r) => {
       const list = r?.teams || []; setTeams(list);
       if (ev.team && ev.division === div && list.some((x: any) => x.id === ev.team)) setPick(ev.team);
       else { const g = guessUs(list.map((x: any) => x.name), team()?.name || ""); setPick(list.find((x: any) => x.name === g)?.id || ""); }
@@ -38,7 +38,7 @@ export function AesImport({ t, save, clock, done }: { t?: Tournament; save: (t: 
   }, [ev?.key, div]);
   const shown = useMemo(() => (teams || []).filter((x) => !find.trim() || (x.name + " " + (x.club || "")).toLowerCase().includes(find.trim().toLowerCase())), [teams, find]);
 
-  if (!aesReady()) return <div className="stack tn-paste"><p className="small" style={{ margin: 0 }}>Bringing in a schedule from AES needs a free FloorCall account, so the schedule can be read for you.</p>
+  if (!aesReady()) return <div className="stack tn-paste"><p className="small" style={{ margin: 0 }}>Bringing in a schedule from AES or SportWrench needs a free FloorCall account, so the schedule can be read for you.</p>
     <div className="row"><button className="btn primary" onClick={() => go("account")}>Sign in</button><button className="btn" onClick={done}>Cancel</button></div></div>;
 
   const look = async () => {
@@ -51,26 +51,26 @@ export function AesImport({ t, save, clock, done }: { t?: Tournament; save: (t: 
     if (!ev || !div || !pick) return;
     setBusy(true); setErr("");
     try {
-      const snap: Snap = await fn("tourney", { action: "schedule", key: ev.key, division: div, team: pick });
-      if (!snap?.matches?.length) { setErr("AES hasn't posted this team's schedule yet. Link it anyway and it fills in when AES does."); }
+      const snap: Snap = await fn("tourney", { action: "schedule", src: ev.src, key: ev.key, division: div, team: pick });
+      if (!snap?.matches?.length) { setErr(`${siteName(ev.src)} hasn't posted this team's schedule yet. Link it anyway and it fills in when it does.`); }
       const base: Tournament = t || { id: uid("tn"), name: ev.name || "Tournament", start: ev.start || todayISO(), end: ev.end && ev.end !== ev.start ? ev.end : undefined, site: ev.site, poolTeams: [], games: [], others: [], createdAt: Date.now() };
-      const linked: Tournament = { ...base, aes: { key: ev.key, division: div, team: pick, teamName: teams?.find((x) => x.id === pick)?.name } };
+      const linked: Tournament = { ...base, aes: { src: ev.src, key: ev.key, division: div, team: pick, teamName: teams?.find((x) => x.id === pick)?.name } };
       const { t: merged } = mergeAes(linked, snap, { bestOf: 2, scoring: team()?.settings.scoring || "25" }, () => uid("tg"), Date.now(), clock, null);
       save(merged); keepSnap(merged.id, snap);
       const on = await watch(merged); if (on) save({ ...merged, aes: { ...merged.aes!, watching: true } });
       const n = merged.games.filter((g) => g.src).length;
-      toast(`${n} ${n === 1 ? "game" : "games"} from AES.${on ? " Families following the team get alerts when the schedule changes." : ""}`);
+      toast(`${n} ${n === 1 ? "game" : "games"} from ${siteName(ev.src)}.${on ? " Families following the team get alerts when the schedule changes." : ""}`);
       done(); if (!t) go("tournament", merged.id);
     } catch (e) { setErr(errOf(e)); }
     setBusy(false);
   };
 
   return <div className="stack tn-paste">
-    <label className="field"><span className="label">AES link</span>
-      <input className="input" value={link} onChange={(e) => { setLink(e.target.value); setEv(null); }} placeholder="https://results.advancedeventsystems.com/event/…" spellCheck={false} /></label>
-    <p className="small muted" style={{ margin: 0 }}>Open the event on AES (results.advancedeventsystems.com), find your team, and copy the address. A link to the event works too.</p>
+    <label className="field"><span className="label">Link from AES or SportWrench</span>
+      <input className="input" value={link} onChange={(e) => { setLink(e.target.value); setEv(null); }} placeholder="Paste your team's page address" spellCheck={false} /></label>
+    <p className="small muted" style={{ margin: 0 }}>Open the event on AES (results.advancedeventsystems.com) or SportWrench, now OTTO EVENT (events.sportwrench.com), find your team, and copy the address. A link to the event works too.</p>
     {!ev && <div className="row"><button className="btn primary" disabled={!parsed || busy} onClick={look}>{busy ? "Looking…" : "Find the event"}</button><button className="btn" onClick={done}>Cancel</button></div>}
-    {link.trim() && !parsed && <p className="hint warn">That isn't an AES event link. It has "/event/" in it.</p>}
+    {link.trim() && !parsed && <p className="hint warn">That isn't an AES or SportWrench event link.</p>}
     {ev && <>
       <p style={{ margin: 0 }}><b>{ev.name}</b>{ev.site ? <span className="muted"> · {ev.site}</span> : null}</p>
       <label className="field"><span className="label">Division</span>
@@ -94,11 +94,11 @@ export function AesSync({ t, save, clock }: { t: Tournament; save: (t: Tournamen
     const cur = latest(); if (!cur.aes || busy) return;
     setBusy(true); setErr("");
     try {
-      const snap: Snap = await fn("tourney", { action: "schedule", key: cur.aes.key, division: cur.aes.division, team: cur.aes.team });
+      const snap: Snap = await fn("tourney", { action: "schedule", src: cur.aes.src || "aes", key: cur.aes.key, division: cur.aes.division, team: cur.aes.team });
       const { t: merged, said } = mergeAes(latest(), snap, { bestOf: 2, scoring: team()?.settings.scoring || "25" }, () => uid("tg"), Date.now(), clock, lastSnap(cur.id));
       save(merged); keepSnap(cur.id, snap);
       if (said.length) toast(said[0] + (said.length > 1 ? ` (+${said.length - 1} more)` : ""));
-      else if (!quiet) toast("Up to date with AES.");
+      else if (!quiet) toast(`Up to date with ${siteName(cur.aes.src)}.`);
     } catch (e: any) { if (!quiet) setErr(errOf(e)); }
     setBusy(false);
   };
@@ -109,16 +109,16 @@ export function AesSync({ t, save, clock }: { t: Tournament; save: (t: Tournamen
   }, [t.id]);
   if (!t.aes) return null;
   const at = t.aes.at ? new Date(t.aes.at).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" }) : "";
-  return <section className="card tn-aes" aria-label="AES schedule">
+  return <section className="card tn-aes" aria-label={`${siteName(t.aes.src)} schedule`}>
     <div className="row between" style={{ gap: 8 }}>
-      <span className="small"><b>Schedule from AES</b>{t.aes.teamName ? ` · ${t.aes.teamName}` : ""}{at ? <span className="muted"> · checked {at}</span> : null}</span>
+      <span className="small"><b>Schedule from {siteName(t.aes.src)}</b>{t.aes.teamName ? ` · ${t.aes.teamName}` : ""}{at ? <span className="muted"> · checked {at}</span> : null}</span>
       <span className="row" style={{ gap: 6 }}>
         <button className="btn sm" disabled={busy || !aesReady()} onClick={() => refresh(false)}>{busy ? "Checking…" : "Check now"}</button>
         {!t.aes.watching && canCoach() && <button className="btn sm" onClick={async () => { const on = await watch(t); if (on) { save({ ...latest(), aes: { ...latest().aes!, watching: true } }); toast("Families following the team get alerts when the schedule changes."); } else toast("Sync this team first (Team → Cloud sync)."); }}>Alert families</button>}
-        <button className="btn sm ghost" onClick={() => { const cur = latest(); save({ ...cur, aes: undefined, games: cur.games.map((g) => ({ ...g, src: undefined })), others: cur.others.map((o) => ({ ...o, src: undefined })) }); const tm = team(); if (tm && cur.aes?.watching) fn("tourney", { action: "unwatch", team_id: tm.id, tournament_id: cur.id }).catch(() => {}); toast("Unlinked from AES. Your games stay."); }}>Unlink</button>
+        <button className="btn sm ghost" onClick={() => { const cur = latest(); save({ ...cur, aes: undefined, games: cur.games.map((g) => ({ ...g, src: undefined })), others: cur.others.map((o) => ({ ...o, src: undefined })) }); const tm = team(); if (tm && cur.aes?.watching) fn("tourney", { action: "unwatch", team_id: tm.id, tournament_id: cur.id }).catch(() => {}); toast(`Unlinked from ${siteName(cur.aes?.src)}. Your games stay.`); }}>Unlink</button>
       </span>
     </div>
-    <p className="small muted" style={{ margin: "4px 0 0" }}>{t.aes.watching ? "Families following the team get a phone alert when a court, time or opponent changes." : "Checks AES every few minutes on game days while this page is open."}</p>
+    <p className="small muted" style={{ margin: "4px 0 0" }}>{t.aes.watching ? "Families following the team get a phone alert when a court, time or opponent changes." : `Checks ${siteName(t.aes.src)} every few minutes on game days while this page is open.`}</p>
     {err && <p className="hint warn" role="alert">{err}</p>}
     {t.log && t.log.length > 0 && <ul className="tn-log" aria-label="Schedule changes">{t.log.slice(0, 6).map((l, i) => <li key={i}><span className="muted small">{new Date(l.at).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })}</span> {l.text}</li>)}</ul>}
   </section>;

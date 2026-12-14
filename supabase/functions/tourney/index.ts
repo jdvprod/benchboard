@@ -1,16 +1,17 @@
-// Supabase Edge Function: a team's tournament schedule from AES (Advanced Event Systems), and alerts when it changes.
+// Supabase Edge Function: a team's tournament schedule from AES (Advanced Event Systems) or SportWrench (OTTO EVENT),
+// and alerts when it changes.
 // Deploy: Dashboard → Edge Functions → New function "tourney", paste this file. Verify JWT off: it checks callers itself
 //         (a signed-in account for reading schedules, a team coach for watching one, ALERTS_SECRET for the scheduler).
 // Secrets: uses ALERTS_SECRET (same as the "alerts" function) and the VAPID keys (same as "notify") for phone alerts.
 // Schedule (SQL Editor, once; pg_cron and pg_net on): see LAUNCH.md, "Tournament schedules (AES)".
 //
-// Reads only AES's public results pages (results.advancedeventsystems.com), the same JSON the AES site itself loads.
-// Nothing is written to AES. A schedule is read at most once a minute per team, however many people ask.
+// Reads only the public results pages (results.advancedeventsystems.com; eventslegacy.ottoevent.ai, formerly
+// events.sportwrench.com), the same JSON those sites load. Nothing is written to them. A schedule is read at most once a minute per team, however many people ask.
 //
 // Actions (POST JSON):
 //   { action: "event", link }                       → the event, its divisions, and any division/team in the link
-//   { action: "teams", key, division }              → the division's teams
-//   { action: "schedule", key, division, team }     → the team's schedule, normalised (see Snap)
+//   { action: "teams", src, key, division }         → the division's teams (src: "aes" or "sw")
+//   { action: "schedule", src, key, division, team } → the team's schedule, normalised (see Snap)
 //   { action: "watch", team_id, tournament_id, key, division, team, start, until, base } → a coach turns on alerts
 //   { action: "unwatch", team_id, tournament_id }
 //   { action: "ping" }                              → for the setup check: deployed, alert keys present, last scheduled check
@@ -134,16 +135,20 @@ const KEY = /^[A-Za-z0-9_=-]{4,200}$/, NUM = /^-?\d{1,12}$/, DAY = /^\d{4}-\d{2}
 type Get = (path: string) => Promise<any>;
 const cache = new Map<string, { at: number; v: any }>();
 
-export function getter(fetcher: (u: string, i?: RequestInit) => Promise<Response> = fetch, ttl = 60_000): Get {
+export function getter(fetcher: (u: string, i?: RequestInit) => Promise<Response> = fetch, ttl = 60_000, hosts: string[] = [AES]): Get {
   return async (path: string) => {
-    const hit = cache.get(path); if (hit && Date.now() - hit.at < ttl) return hit.v;
-    const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 9000);
-    try {
-      const r = await fetcher(AES + path, { headers: { accept: "application/json" }, signal: ctl.signal });
-      if (!r.ok) throw new Error("AES " + r.status);
-      const v = await r.json(); cache.set(path, { at: Date.now(), v }); if (cache.size > 500) cache.delete(cache.keys().next().value!);
-      return v;
-    } finally { clearTimeout(t); }
+    const hit = cache.get(hosts[0] + path); if (hit && Date.now() - hit.at < ttl) return hit.v;
+    let last: unknown = null;
+    for (const host of hosts) { // the first host, then any fallback (SportWrench moved to an OTTO EVENT address)
+      const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 9000);
+      try {
+        const r = await fetcher(host + path, { headers: { accept: "application/json" }, signal: ctl.signal });
+        if (!r.ok) { last = new Error("schedule site " + r.status); if (r.status === 404 || r.status >= 500) continue; throw last; }
+        const v = await r.json(); cache.set(hosts[0] + path, { at: Date.now(), v }); if (cache.size > 500) cache.delete(cache.keys().next().value!);
+        return v;
+      } catch (e) { last = e; } finally { clearTimeout(t); }
+    }
+    throw last || new Error("schedule site unreachable");
   };
 }
 const quiet = async <T,>(p: Promise<T>): Promise<T | null> => { try { return await p; } catch { return null; } };
@@ -206,6 +211,110 @@ export async function readSchedule(get: Get, key: string, division: string, team
   return { event: ev.name, site: ev.site, start: ev.start, end: ev.end, team: teamNm, teamId: team, division, pool, poolTeams, matches };
 }
 
+/* ---------- SportWrench (now OTTO EVENT): the same public JSON its event pages load ---------- */
+export const SW_HOSTS = ["https://eventslegacy.ottoevent.ai", "https://events.sportwrench.com"];
+const SWID = /^[A-Za-z0-9]{4,40}$/;
+/** A link from SportWrench / OTTO EVENT: #/events/<event>[/divisions/<division>[/teams/<team>]]. */
+export function parseSwLink(s: string): { key: string; division?: string; team?: string } | null {
+  const t = String(s || "").trim();
+  if (!/sportwrench|ottoevent/i.test(t)) return null;
+  const k = /\/events\/([A-Za-z0-9]{4,40})(?![A-Za-z0-9])/.exec(t)?.[1]; if (!k) return null;
+  return { key: k, division: /\/divisions\/(\d{1,12})(?!\d)/.exec(t)?.[1], team: /\/teams\/(\d{1,12})(?!\d)/.exec(t)?.[1] };
+}
+/** SportWrench times are the venue's clock written as if UTC (8:00 AM at the venue = 08:00Z). */
+export const swWhen = (ms: unknown): { day?: string; time?: string } => { const n = Number(ms); if (!isFinite(n) || n <= 0) return {}; const d = new Date(n).toISOString(); return { day: d.slice(0, 10), time: d.slice(11, 16) }; };
+const mdy = (s: unknown) => { const m = /^(\d{2})\/(\d{2})\/(\d{4})/.exec(str(s)); return m ? `${m[3]}-${m[1]}-${m[2]}` : when(s).day; };
+const swSets = (r: any): [number, number][] => { if (!r || typeof r !== "object") return []; const out: [number, number][] = []; for (let i = 1; i <= 5; i++) { const m = /^(\d+)\s*-\s*(\d+)$/.exec(str(r["set" + i])); if (m) out.push([+m[1], +m[2]]); } return out; };
+const swCourt = (c: unknown) => { const s = str(c); if (!s) return undefined; const m = /\b(?:ct|court)\.?\s*#?\s*([A-Za-z0-9]+)\b/i.exec(s); return m ? m[1] : courtLabel(s); };
+
+/** One SportWrench match (pool sheet, bracket, or a team's own list) in our shape. */
+export function swMatch(m: any, ctx: { stage: "pool" | "bracket"; play?: string }): SMatch | null {
+  if (!m || typeof m !== "object" || !m.match_id) return null;
+  const r = m.results && typeof m.results === "object" ? m.results : null;
+  const done = !!(m.unix_finished || r?.winner || (r && (r.team1?.matches_won || r.team2?.matches_won)));
+  const name = (x: unknown) => teamName(str(x)) || undefined;
+  return {
+    id: "sw:" + String(m.match_id), stage: ctx.stage, ...swWhen(m.date_start), court: swCourt(m.court_name),
+    round: ctx.stage === "bracket" ? [ctx.play, str(m.display_name)].filter(Boolean).join(" · ") || undefined : undefined,
+    a: name(m.team1_name) || name(m.team1_temp_name) || name(m.team1_pool_name), aId: id(m.team1_roster_id), b: name(m.team2_name) || name(m.team2_temp_name) || name(m.team2_pool_name), bId: id(m.team2_roster_id),
+    work: name(m.ref_team_name) || name(m.ref_name) || name(m.ref_pool_name), workId: id(m.ref_roster_id),
+    sets: swSets(r), done, aWon: done ? str(r?.winner) === "1" || (r?.team1?.matches_won || 0) > (r?.team2?.matches_won || 0) : undefined,
+  };
+}
+
+export async function readSwEvent(get: Get, key: string) {
+  if (!SWID.test(key)) throw new Error("bad key");
+  const e = await get(`/api/esw/${key}`);
+  if (!e || typeof e !== "object" || !e.long_name && !e.name) throw new Error("no event");
+  const ds = await quiet(get(`/api/esw/${key}/divisions`));
+  const divisions = (Array.isArray(ds) ? ds : []).map((d: any) => ({ id: String(d.division_id), name: str(d.name) || str(d.short_name) })).filter((d: any) => NUM.test(d.id));
+  const loc = Array.isArray(e.locations) && e.locations[0] ? str(e.locations[0].location_name) : "";
+  return { name: str(e.long_name) || str(e.name), site: loc || [str(e.city), str(e.state)].filter(Boolean).join(", ") || undefined, start: mdy(e.date_start), end: mdy(e.date_end), divisions };
+}
+export async function readSwTeams(get: Get, key: string, division: string) {
+  if (!SWID.test(key) || !NUM.test(division)) throw new Error("bad ids");
+  const ts = await get(`/api/esw/${key}/divisions/${division}/teams`);
+  const seen = new Set<string>();
+  return (Array.isArray(ts) ? ts : []).map((t: any) => ({ id: id(t.roster_team_id) || "", name: teamName(str(t.team_name)), code: str(t.organization_code) || undefined, club: str(t.club_name) || undefined }))
+    .filter((t: any) => NUM.test(t.id) && t.name && !seen.has(t.id) && !!seen.add(t.id)).sort((a: any, b: any) => a.name.localeCompare(b.name));
+}
+/** A team's schedule: its own match list (playing and reffing), then the full pool sheets and brackets it's in. */
+export async function readSwSchedule(get: Get, key: string, division: string, team: string): Promise<Snap> {
+  if (!SWID.test(key) || !NUM.test(team)) throw new Error("bad ids");
+  const ev = await readSwEvent(get, key);
+  const T = await get(`/api/esw/${key}/teams/${team}`);
+  const all = new Map<string, SMatch>(), groups = new Map<string, { pool: boolean; name: string }>();
+  const parseList = (x: unknown) => { if (Array.isArray(x)) return x; try { const v = JSON.parse(str(x) || "[]"); return Array.isArray(v) ? v : []; } catch { return []; } };
+  // the team's own list: upcoming (with the pool or bracket each is in) and results (grouped by pool or bracket)
+  for (const m of Array.isArray(T?.upcoming) ? T.upcoming : []) {
+    const pb = str(m.pool_bracket_id), pool = !!Number(m.is_pool), play = [str(m.round_name), str(m.pb_name)].filter(Boolean).join(" ");
+    if (pb) groups.set(pb, { pool, name: play });
+    // what the team's list says, until the pool sheet or bracket fills in both teams
+    const me = teamName(str(T.team_name)), opp = teamName(str(m.opponent_team_name)) || undefined;
+    const sides = m.match_type === "ref" ? { a: opp, work: me, workId: team } : m.match_type === "team2" ? { a: opp, b: me, bId: team } : { a: me, aId: team, b: opp };
+    const base: SMatch = { id: "sw:" + m.match_id, stage: pool ? "pool" : "bracket", ...swWhen(m.date_start), court: swCourt(m.court_name), round: pool ? undefined : [play, str(m.display_name)].filter(Boolean).join(" · ") || undefined, sets: [], done: false, ...sides };
+    all.set(base.id, base);
+  }
+  for (const g of Array.isArray(T?.results) ? T.results : []) {
+    const pool = !!Number(g.is_pool), play = [str(g.round_name), str(g.pb_name)].filter(Boolean).join(" ");
+    if (g.uuid) groups.set(str(g.uuid), { pool, name: play });
+    for (const m of parseList(g.matches)) {
+      const me = teamName(str(T.team_name)), opp = str(m.opponent_team_name), oid = m.opponent_team_id;
+      // the list says whether we were team1, team2 or the ref; results are written team1-first
+      const shaped = m.match_type === "ref" ? { team1_name: opp, team1_roster_id: oid, ref_team_name: me, ref_roster_id: team }
+        : m.match_type === "team2" ? { team1_name: opp, team1_roster_id: oid, team2_name: me, team2_roster_id: team }
+        : { team1_name: me, team1_roster_id: team, team2_name: opp, team2_roster_id: oid };
+      const x = swMatch({ match_id: m.match_id, date_start: m.date_start, court_name: m.court_name, display_name: m.display_name, unix_finished: m.unix_finished, results: m.results, ...shaped }, { stage: pool ? "pool" : "bracket", play });
+      if (x) all.set(x.id, x);
+    }
+  }
+  // the full pool sheets (both teams of every match, for work duties and standings) and brackets
+  let pool: string | undefined, poolTeams: string[] = [];
+  for (const [uuid, g] of [...groups].slice(0, 8)) {
+    if (!/^[0-9a-f-]{8,40}$/i.test(uuid)) continue;
+    if (g.pool) {
+      const P = await quiet(get(`/api/esw/${key}/pools/${uuid}`));
+      const ms = [...(Array.isArray(P?.results) ? P.results : []), ...(Array.isArray(P?.upcoming_matches) ? P.upcoming_matches : [])];
+      for (const m of ms) { const x = swMatch(m, { stage: "pool", play: g.name }); if (x) all.set(x.id, { ...all.get(x.id), ...x } as SMatch); }
+      const names = new Set<string>(); for (const m of ms) for (const k of ["team1", "team2"]) if (m[k + "_roster_id"] != null && String(m[k + "_roster_id"]) !== team && str(m[k + "_name"])) names.add(teamName(str(m[k + "_name"])));
+      if (ms.some((m) => String(m.team1_roster_id) === team || String(m.team2_roster_id) === team)) { pool = str(P?.display_name_short) || g.name || pool; poolTeams = [...names]; }
+    } else {
+      const B = await quiet(get(`/api/esw/${key}/brackets/${uuid}/matches`));
+      for (const m of Array.isArray(B?.matches) ? B.matches : []) {
+        if (![m.team1_roster_id, m.team2_roster_id, m.ref_roster_id].map((x) => String(x)).includes(team)) continue;
+        const x = swMatch({ ...m, ref_team_name: m.ref_team_name || m.ref_name }, { stage: "bracket", play: g.name }); if (x) all.set(x.id, { ...all.get(x.id), ...x } as SMatch);
+      }
+    }
+  }
+  return { event: ev.name, site: ev.site, start: ev.start, end: ev.end, team: teamName(str(T?.team_name)), teamId: team, division, pool, poolTeams, matches: [...all.values()] };
+}
+
+/** Which site a link or a stored watch is from, and its readers. */
+export function sourceOf(link: string): "aes" | "sw" | null { return parseSwLink(link) ? "sw" : parseAesLink(link) ? "aes" : null; }
+export const readers = (src: string, fetcher: (u: string, i?: RequestInit) => Promise<Response> = fetch, ttl = 60_000) => src === "sw"
+  ? { get: getter(fetcher, ttl, SW_HOSTS), event: readSwEvent, teams: readSwTeams, schedule: readSwSchedule }
+  : { get: getter(fetcher, ttl), event: readEvent, teams: readTeams, schedule: readSchedule };
+
 /* ---------- the server ---------- */
 const cors = { "access-control-allow-origin": "*", "access-control-allow-headers": "authorization, apikey, content-type, x-alerts-secret", "access-control-allow-methods": "POST, OPTIONS" };
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { ...cors, "content-type": "application/json" } });
@@ -219,7 +328,6 @@ async function handle(req: Request): Promise<Response> {
   const svc = { apikey: SERVICE, authorization: "Bearer " + SERVICE, "content-type": "application/json" };
   const rest = (path: string, init: RequestInit = {}) => fetch(`${URL_}/rest/v1/${path}`, { ...init, headers: { ...svc, ...(init.headers || {}) } });
   let b: any; try { b = await req.json(); } catch { return json(400, { error: "Bad request." }); }
-  const get = getter();
 
   if (b?.kind === "check") {
     const secret = env("ALERTS_SECRET");
@@ -228,7 +336,8 @@ async function handle(req: Request): Promise<Response> {
     const ws: any[] = await rest(`tourney_watch?select=*&start=lte.${today}&until=gte.${today}`).then((r) => r.json()).catch(() => []);
     let alerts = 0;
     for (const w of Array.isArray(ws) ? ws.slice(0, 60) : []) {
-      const snap = await readSchedule(get, w.key, w.division, w.aes_team).catch(() => null);
+      const R = readers(w.src || "aes");
+      const snap = await R.schedule(R.get, w.key, w.division, w.aes_team).catch(() => null);
       if (!snap || !snap.matches.length) continue;
       const said = changes(w.snapshot, snap, fmt);
       const log = said.length ? [...said.map((text) => ({ at: Date.now(), text })), ...(Array.isArray(w.changes) ? w.changes : [])].slice(0, 40) : w.changes;
@@ -247,12 +356,14 @@ async function handle(req: Request): Promise<Response> {
       const last = await rest("tourney_watch?select=checked_at&checked_at=not.is.null&order=checked_at.desc&limit=1").then((r) => (r.ok ? r.json() : null)).catch(() => null);
       return json(200, { ok: true, table: Array.isArray(last), alerts: !!(env("ALERTS_SECRET") && env("VAPID_PUBLIC_KEY") && env("VAPID_PRIVATE_KEY")), checked: last?.[0]?.checked_at || null });
     }
+    const src = b.src === "sw" ? "sw" : "aes", R = readers(src);
     if (b.action === "event") {
-      const l = parseAesLink(b.link); if (!l) return json(400, { error: "That doesn't look like an AES event link." });
-      return json(200, { ...l, ...(await readEvent(get, l.key)) });
+      const from = sourceOf(String(b.link || "")); if (!from) return json(400, { error: "That isn't an AES or SportWrench link." });
+      const l = from === "sw" ? parseSwLink(b.link)! : parseAesLink(b.link)!, E = readers(from);
+      return json(200, { ...l, src: from, ...(await E.event(E.get, l.key)) });
     }
-    if (b.action === "teams") return json(200, { teams: await readTeams(get, String(b.key), String(b.division)) });
-    if (b.action === "schedule") return json(200, await readSchedule(get, String(b.key), String(b.division), String(b.team)));
+    if (b.action === "teams") return json(200, { teams: await R.teams(R.get, String(b.key), String(b.division)) });
+    if (b.action === "schedule") return json(200, await R.schedule(R.get, String(b.key), String(b.division), String(b.team)));
     if (b.action === "watch" || b.action === "unwatch") {
       const team = String(b.team_id || ""), tid = String(b.tournament_id || "");
       if (!team || !/^[\w-]{1,60}$/.test(tid)) return json(400, { error: "Missing tournament." });
@@ -262,9 +373,9 @@ async function handle(req: Request): Promise<Response> {
       if (b.action === "unwatch") { await rest(`tourney_watch?${where}`, { method: "DELETE" }); return json(200, { ok: true }); }
       const key = String(b.key), division = String(b.division), aes = String(b.team);
       if (!KEY.test(key) || !NUM.test(division) || !NUM.test(aes) || !DAY.test(String(b.start)) || !DAY.test(String(b.until || b.start))) return json(400, { error: "Missing event details." });
-      const snap = await readSchedule(get, key, division, aes);
+      const snap = await R.schedule(R.get, key, division, aes);
       const base = /^https:\/\/[a-z0-9.-]+(\/[\w./-]*)?$/i.test(String(b.base || "")) ? String(b.base) : "";
-      const row = { team_id: team, tournament_id: tid, key, division, aes_team: aes, start: b.start, until: b.until || b.start, base, snapshot: snap, created_by: who.id, checked_at: new Date().toISOString() };
+      const row = { team_id: team, tournament_id: tid, src, key, division, aes_team: aes, start: b.start, until: b.until || b.start, base, snapshot: snap, created_by: who.id, checked_at: new Date().toISOString() };
       const r = await rest("tourney_watch?on_conflict=team_id,tournament_id", { method: "POST", headers: { prefer: "resolution=merge-duplicates,return=minimal" }, body: JSON.stringify(row) });
       return r.ok ? json(200, { ok: true, snap }) : json(500, { error: "Couldn't save the alerts." });
     }
@@ -276,7 +387,7 @@ async function handle(req: Request): Promise<Response> {
       return json(200, w?.[0] || { changes: [] });
     }
   } catch (e) {
-    return json(502, { error: "AES didn't answer. Try again in a minute, or paste the schedule instead.", detail: String((e as Error)?.message || e).slice(0, 80) });
+    return json(502, { error: `${b.src === "sw" ? "SportWrench" : "AES"} didn't answer. Try again in a minute, or paste the schedule instead.`, detail: String((e as Error)?.message || e).slice(0, 80) });
   }
   return json(400, { error: "Unknown action." });
 }

@@ -21,7 +21,7 @@ export interface Tournament {
   /** What families need the night before, shown on FloorCall Live. */
   info?: TInfo;
   /** Linked to the event on AES: the schedule refreshes from there, and families get alerts when it changes. */
-  aes?: { key: string; division: string; team: string; teamName?: string; at?: number; watching?: boolean; /** the last schedule read, to tell what changed */ snap?: unknown };
+  aes?: { /** "sw": SportWrench (OTTO EVENT); otherwise AES */ src?: "aes" | "sw"; key: string; division: string; team: string; teamName?: string; at?: number; watching?: boolean; /** the last schedule read, to tell what changed */ snap?: unknown };
   /** What changed on the schedule, newest first. */
   log?: { at: number; text: string }[];
 }

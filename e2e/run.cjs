@@ -629,7 +629,7 @@ const scenarios = {
     {
       const p = await newPage(browser, { cloud: false });
       await go(p, "track"); await p.getByRole("button", { name: "Use without an account" }).click(); await p.getByLabel("Team name").fill("Offline Owls"); await p.getByRole("button", { name: "Create team" }).click(); await p.waitForTimeout(400);
-      await go(p, "tournament/new"); await p.getByRole("button", { name: "Import from AES" }).click();
+      await go(p, "tournament/new"); await p.getByRole("button", { name: "Import a schedule" }).click();
       ok("aes: without an account, it says signing in is needed", /needs a free FloorCall account/.test(await p.locator(".tn-paste").innerText()));
       await p.context().close();
     }
@@ -638,10 +638,10 @@ const scenarios = {
     await A.getByLabel("Email").fill("aes@e2e.test"); await A.locator("#auth-pw").fill("secret123"); await A.locator("#auth-name").fill("AES Coach"); await A.locator(".auth-agree input").first().check(); await A.getByRole("button", { name: "Create account" }).click(); await A.waitForTimeout(900);
     await A.getByLabel("Team name").fill("Clovis North 16"); await A.getByRole("button", { name: "Create team" }).click(); await A.waitForTimeout(1500);
     await go(A, "matchup"); await A.getByRole("button", { name: "New tournament" }).click(); await A.waitForTimeout(200);
-    await A.getByRole("button", { name: "Import from AES" }).click();
-    await A.getByLabel("AES link").fill("not a link");
-    ok("aes: a link that isn't AES is caught", /isn't an AES event link/.test(await A.locator(".tn-paste").innerText()));
-    await A.getByLabel("AES link").fill("https://results.advancedeventsystems.com/event/PTAwMDAwMzg4Mzk90/divisions/193839/teams/501/schedule");
+    await A.getByRole("button", { name: "Import a schedule" }).click();
+    await A.getByLabel("Link from AES or SportWrench").fill("not a link");
+    ok("aes: a link that isn't AES is caught", /isn.t an AES or SportWrench event link/.test(await A.locator(".tn-paste").innerText()));
+    await A.getByLabel("Link from AES or SportWrench").fill("https://results.advancedeventsystems.com/event/PTAwMDAwMzg4Mzk90/divisions/193839/teams/501/schedule");
     await A.getByRole("button", { name: "Find the event" }).click(); await A.waitForTimeout(800);
     const box = A.locator(".tn-paste");
     ok("aes: finds the event and where it is", /Far Western Qualifier/.test(await box.innerText()) && /Reno-Sparks Convention Center/.test(await box.innerText()));
@@ -682,7 +682,23 @@ const scenarios = {
     await A.getByRole("button", { name: "Unlink" }).click(); await A.waitForTimeout(400);
     ok("aes: unlinking keeps the games", (await A.locator(".tn-aes").count()) === 0 && (await A.locator(".tn-games li").count()) === 5);
     ok("aes: no page errors", !A.errors.length, A.errors.slice(0, 3).join(" | "));
-    await fetch(`http://localhost:${MOCK_PORT}/__mock/aes`, { method: "POST", headers: { apikey: "anon", "content-type": "application/json" }, body: JSON.stringify({ court3: "Court 12" }) });
+    // SportWrench (OTTO EVENT): the same, from a SoCal Cup-style link
+    await go(A, "matchup"); await A.getByRole("button", { name: "New tournament" }).click(); await A.waitForTimeout(200);
+    await A.getByRole("button", { name: "Import a schedule" }).click();
+    await A.getByLabel("Link from AES or SportWrench").fill("https://eventslegacy.ottoevent.ai/#/events/5c3f1d2ab/divisions/31500/teams/501/results");
+    await A.getByRole("button", { name: "Find the event" }).click(); await A.waitForTimeout(800);
+    ok("sportwrench: finds the event, its division and our team from the link", /SoCal Cup: 16\/15 Tourney 3/.test(await A.locator(".tn-paste").innerText()) && (await A.getByLabel("Your team").inputValue()) === "501");
+    await A.getByRole("button", { name: "Bring in the schedule" }).click(); await A.waitForTimeout(1500);
+    const sw = await A.locator(".tn-games li").allInnerTexts();
+    ok("sportwrench: pool games, the ref duty and the bracket match come in", /SoCal Cup: 16\/15 Tourney 3/.test(await A.locator("h1").first().innerText()) && sw.length === 4 && sw.some((x) => /Work: Coast 16 Navy vs Legacy 16 Red/.test(x) && /9:00 AM/.test(x)) && sw.some((x) => /vs Rivals 16/.test(x) && /Gold 1/.test(x) && /Ct 4/.test(x)) && sw.some((x) => /Legacy 16 Red/.test(x) && /W 2–0/.test(x)), sw.join(" | "));
+    ok("sportwrench: says where the schedule comes from", /Schedule from SportWrench/.test(await A.locator(".tn-aes").innerText()));
+    await fetch(`http://localhost:${MOCK_PORT}/__mock/aes`, { method: "POST", headers: { apikey: "anon", "content-type": "application/json" }, body: JSON.stringify({ swCourt3: "AIM Sportsplex HQ Ct 9" }) });
+    await A.getByRole("button", { name: "Check now" }).click(); await A.waitForTimeout(1200);
+    ok("sportwrench: a court move is caught", /Court change: vs Mavericks 16-1 now on Court 9 at 10:00 AM/.test(await A.locator(".tn-log").innerText().catch(() => "")), await A.locator(".tn-aes").innerText());
+    { const w2 = await (await fetch(`http://localhost:${MOCK_PORT}/__mock/aes`, { method: "POST", headers: { apikey: "anon", "content-type": "application/json" }, body: "{}" })).json();
+      ok("sportwrench: alerts are on for it too", w2.watches.some((x) => x.src === "sw" && x.team === "501"), JSON.stringify(w2.watches)); }
+    ok("sportwrench: no page errors", !A.errors.length, A.errors.slice(0, 3).join(" | "));
+    await fetch(`http://localhost:${MOCK_PORT}/__mock/aes`, { method: "POST", headers: { apikey: "anon", "content-type": "application/json" }, body: JSON.stringify({ court3: "Court 12", swCourt3: "AIM Sportsplex HQ Ct 5" }) });
   },
   async challenges(browser) {
     const p = await newPage(browser, { cloud: false });
