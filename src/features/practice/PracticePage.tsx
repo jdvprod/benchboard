@@ -225,7 +225,7 @@ function DrillLibrary() {
       <p className="small" style={{ marginBottom: 10 }}>Your team's drills, for any practice plan. <button className="linkbtn" onClick={() => { location.hash = "#/practice/library"; }}><b>Browse FloorCall drills</b></button>: more than 350 for every skill, ready to add or send to your players.</p>
       {hidden > 0 && <p className="small muted" style={{ marginBottom: 8 }}>{every ? "Showing every drill." : `${hidden} ${hidden === 1 ? "drill is" : "drills are"} for ${t.gender === "girls" ? "boys'" : "girls'"} teams.`} <button className="linkbtn" onClick={() => setEvery(!every)}>{every ? `Only ${t.gender}'s drills` : "Show them"}</button></p>}
       {DRILL_CATEGORIES.map((c) => { const ds = drills.filter((d) => d.category === c); return ds.length ? <div key={c} style={{ marginBottom: 10 }}>
-        <div className="label" style={{ color: catColor(c) }}>{c}</div>
+        <div className="label"><i className="cat-dot" aria-hidden="true" style={{ background: catColor(c) }} />{c}</div>
         <ul className="log">{ds.map((d) => <li key={d.id} className="click" style={{ gridTemplateColumns: "1fr auto", cursor: "pointer" }} onClick={() => setEdit(d)}><span><b>{d.name}</b>{d.for && <span className="tagchip">{d.for === "girls" ? "Girls" : "Boys"}</span>}<br /><span className="small muted">{d.description}</span></span><span className="small muted">{d.minutes} min</span></li>)}</ul>
       </div> : null; })}
     </Card>

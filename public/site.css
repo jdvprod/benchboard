@@ -122,10 +122,11 @@ footer nav{display:flex;gap:20px;flex-wrap:wrap}footer a{color:var(--grey)}
 .free{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:40px;margin-top:clamp(40px,5vw,56px)}
 .free p{margin:6px 0 0;color:var(--grey);font-size:17px}
 @media (max-width:760px){.free{grid-template-columns:1fr;gap:24px}}
-.compare{width:100%;border-collapse:collapse;margin-top:clamp(40px,5vw,56px);font-size:16px}
+.compare{width:100%;min-width:620px;border-collapse:collapse;margin-top:clamp(40px,5vw,56px);font-size:16px}
 .compare th,.compare td{padding:14px 12px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
 .compare th{font-weight:600;color:var(--grey);font-size:14px}
 .compare td:first-child{font-weight:600;color:var(--black)}
+@media (max-width:640px){.compare{font-size:14px}.compare th,.compare td{padding:12px 10px}}
 .tablewrap{overflow-x:auto}
 .faq{max-width:760px;margin:clamp(40px,5vw,56px) auto 0;border-top:1px solid var(--line)}
 .faq details{border-bottom:1px solid var(--line);padding:18px 0}

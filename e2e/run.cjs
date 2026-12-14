@@ -179,6 +179,59 @@ const scenarios = {
       await d.locator(".nav .tm-btn").click(); await d.waitForTimeout(250); await d.screenshot({ path: path.join(process.env.SHOTS, "g-teammenu.png"), clip: { x: 0, y: 0, width: 520, height: 420 } }); await d.keyboard.press("Escape");
       await d.getByRole("button", { name: "Collapse the sidebar" }).click(); await d.waitForTimeout(400); await d.screenshot({ path: path.join(process.env.SHOTS, "g-folded.png") }); await d.context().close(); }
   },
+  /** Every screen and every tab on it, at each size, light and dark: errors, odd text, broken pictures, layout, names, contrast. */
+  async sweep(browser) {
+    const BAD = /\bundefined\b|\bNaN\b|\[object Object\]|Invalid Date|\bInfinity\b|\bnull\b/;
+    const look = async (p, tag, where) => {
+      const txt = await p.evaluate(() => { const m = document.querySelector("#root, main, body"); return m ? m.innerText : ""; });
+      const bad = (txt.match(new RegExp(BAD.source, "g")) || []); ok(`${tag} ${where}: no undefined/NaN/null text`, !bad.length, txt.split("\n").filter((l) => BAD.test(l)).slice(0, 3).join(" | "));
+      const imgs = await p.evaluate(() => [...document.images].filter((i) => i.complete && i.naturalWidth === 0 && i.getBoundingClientRect().width > 0 && !/^blob:|^data:/.test(i.src)).map((i) => i.src.slice(-40)));
+      ok(`${tag} ${where}: pictures load`, !imgs.length, imgs.join(" | "));
+      ok(`${tag} ${where}: no page errors`, !p.errors.length, p.errors.slice(0, 3).join(" | ")); p.errors.length = 0;
+      if (tag !== "desktop") ok(`${tag} ${where}: no sideways scroll`, (await overflow(p)) <= 1, `${await overflow(p)}px`);
+      if (tag === "phone") { const sq = await squashed(p); ok(`${tag} ${where}: no squeezed text`, !sq.length, sq.join(" | ")); }
+      if (tag !== "dark") { const ax = await a11y(p); ok(`${tag} ${where}: controls named`, !ax.length, ax.join(" | ")); }
+      const cx = await contrast(p); ok(`${tag} ${where}: contrast`, !cx.length, cx.slice(0, 3).join(" | "));
+    };
+    const ROUTES = ["home", "track", "stats", "calendar", "lineup", "formations", "matchup", "practice", "court", "notes", "team", "film", "motion", "live", "beach", "lessons", "tryouts", "club", "archive", "labs", "settings", "account", "tournament/new"];
+    for (const opts of [{}, { phone: true }, { tablet: true }, { dark: true, phone: true }]) {
+      const tag = opts.dark ? "dark" : opts.phone ? "phone" : opts.tablet ? "tablet" : "desktop", p = await newPage(browser, { ...opts, cloud: false });
+      await go(p, "sample"); await p.waitForTimeout(1200);
+      if (opts.dark) { await go(p, "settings"); await p.getByRole("group", { name: "Theme" }).getByRole("button", { name: "Dark" }).click(); await p.waitForTimeout(150); }
+      const pid = await p.evaluate(() => new Promise((r) => { const q = indexedDB.open("bench-stats"); q.onsuccess = () => { const a = q.result.transaction("players").objectStore("players").getAll(); a.onsuccess = () => r((a.result.find((x) => x.first) || {}).id); }; }));
+      for (const r of [...ROUTES, "player/" + pid]) {
+        await go(p, r); await p.waitForTimeout(250);
+        await look(p, tag, r);
+        // every tab and section switch on the page
+        const groups = p.locator("main [role=group]:visible, .page [role=group]:visible");
+        const n = Math.min(await groups.count(), 4);
+        for (let g = 0; g < n; g++) {
+          const btns = groups.nth(g).locator("button[aria-pressed]:visible"); const k = Math.min(await btns.count(), 8);
+          if (k < 2) continue;
+          const name = (await groups.nth(g).getAttribute("aria-label")) || "tabs";
+          for (let b = 0; b < k; b++) { const bt = btns.nth(b); const label = (await bt.innerText().catch(() => "")).trim().slice(0, 20); if (!label) continue; await bt.click({ timeout: 2000 }).catch(() => {}); await p.waitForTimeout(200); await look(p, tag, `${r} › ${name} › ${label}`); }
+        }
+      }
+      await p.context().close();
+    }
+    // what players and families see (view-only), on a phone: the screens they can open, and coach screens turn them away cleanly
+    { const p = await newPage(browser, { phone: true, cloud: false }); await go(p, "sample"); await p.waitForTimeout(1200);
+      await go(p, "settings"); await p.getByRole("button", { name: "Preview" }).first().click(); await p.waitForTimeout(400);
+      for (const r of ["home", "stats", "team", "calendar", "notes", "track", "practice", "film", "settings"]) { await go(p, r); await p.waitForTimeout(250); await look(p, "phone", "players' view " + r); }
+      await p.context().close(); }
+    // the other sites: marketing pages, Live's public pages, Recruit and Motion, signed out
+    const SITES = ["", "about.html", "pricing.html", "contact.html", "flyer.html", "legal/privacy.html", "legal/terms.html", "404.html", "live/#/", "live/#/guide", "live/#/work", "recruit/#/", "motion/", "beach/", "lessons/"];
+    for (const opts of [{}, { phone: true }, { dark: true, phone: true }]) {
+      const tag = opts.dark ? "dark" : opts.phone ? "phone" : "desktop", p = await newPage(browser, { ...opts, cloud: false });
+      for (const u of SITES) {
+        await p.goto(U + u); await p.waitForTimeout(700);
+        const broken = await p.evaluate(() => [...document.querySelectorAll("a[href]")].map((a) => a.getAttribute("href")).filter((h) => h && /^(\/|\.\/|[a-z-]+\.html)/.test(h) && !/^\/\//.test(h)));
+        await look(p, tag, "/" + u);
+        for (const h of [...new Set(broken)].slice(0, 30)) { const url = new URL(h, p.url()); if (url.origin !== new URL(U).origin) continue; const r = await fetch(url.href.split("#")[0]).catch(() => null); ok(`${tag} /${u}: link ${h} works`, !!r && r.status === 200, r ? String(r.status) : "no answer"); }
+      }
+      await p.context().close();
+    }
+  },
   async tour(browser) {
     for (const opts of [{}, { phone: true }, { phone: true, dark: true }, { tablet: true }]) {
       const tag = opts.phone ? (opts.dark ? "phone dark" : "phone") : opts.tablet ? "tablet" : "desktop", p = await newPage(browser, opts);
