@@ -1,4 +1,5 @@
 /** FloorCall Live: a tournament day on the team page — our games with times, courts and results, pool standings, bracket path. */
+import type { SeasonData } from "./data";
 import { standings, sortGames, mapUrl, TGame, Tournament, OurResult } from "../tournament/model";
 import { Game, isLive, LPlayer } from "./data";
 import { locale, tr } from "../lib/i18n";
@@ -6,7 +7,7 @@ import { locale, tr } from "../lib/i18n";
 const clock = (t?: string) => { if (!t) return ""; const [h, m] = t.split(":").map(Number); return `${((h + 11) % 12) + 1}:${String(m).padStart(2, "0")} ${h < 12 ? "AM" : "PM"}`; };
 const day = (d: string) => new Date(d + "T12:00").toLocaleDateString(locale(), { weekday: "short", month: "short", day: "numeric" });
 
-export function TournamentCard({ t, team, games, code, players = [] }: { t: Tournament; team: string; games: Game[]; code: string; players?: LPlayer[] }) {
+export function TournamentCard({ t, team, games, code, players = [], server }: { t: Tournament; team: string; games: Game[]; code: string; players?: LPlayer[]; server?: SeasonData["scheduleChanges"] }) {
   const P = new Map(players.map((p) => [p.id, p])), who = (id: string) => { const p = P.get(id); return !p ? "" : p.first ? `${p.first}${p.last ? " " + p.last + "." : ""}` : "#" + p.num; };
   const info = t.info || {};
   const byId = new Map(games.map((g) => [g.m.id, g]));
@@ -14,7 +15,9 @@ export function TournamentCard({ t, team, games, code, players = [] }: { t: Tour
   // a match tracked on FloorCall counts as tracked; otherwise the result the tournament posted (AES), if any
   const ours: OurResult[] = t.games.filter((g) => g.stage === "pool").map((g) => { const s = st(g); return s || !g.res?.length ? { opp: g.opp, sets: s?.sets || [], over: !!s && !s.live } : { opp: g.opp, sets: g.res, over: true }; });
   const today = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
-  const recent = (t.log || []).filter((l) => new Date(l.at - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10) === today).slice(0, 3);
+  // the coach's app and the server both log changes; show each once, newest first
+  const seen = new Set<string>(), log = [...(t.log || []), ...((server || []).find((x) => x.tournamentId === t.id)?.changes || [])].filter((l) => l && typeof l.text === "string" && !seen.has(l.text) && !!seen.add(l.text)).sort((a, b) => b.at - a.at);
+  const recent = log.filter((l) => new Date(l.at - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10) === today).slice(0, 3);
   const S = standings(team, t.poolTeams, ours, t.others);
   const list = sortGames(t), bracket = list.filter((g) => g.stage === "bracket");
   return <section className="lv-card lv-tn" aria-label="Tournament">

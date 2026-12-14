@@ -561,6 +561,9 @@ expect "$(SVC "select billing_customer_set('$TM', 'cus_1'); select billing_custo
 expect "$(as $TM "select my_billing()->>'customer';")" "true" "and the app knows there's a billing account to manage"
 # tournament schedule alerts (AES): only the tourney function touches them
 expect "$(SVC "insert into tourney_watch (team_id, tournament_id, key, division, aes_team, start, until) values ('tk', 'tn1', 'PTAwMDAwMzg4Mzk90', '193839', '55501', current_date, current_date + 1); select count(*) from tourney_watch;")" "1" "the server keeps a watched AES schedule"
+q -c "update tourney_watch set changes = '[{\"at\": 1, \"text\": \"Court change: vs Legacy now on Court 7\"}]' where tournament_id = 'tn1';" >/dev/null
+q -c "insert into season_shares (code, team_id, season_id) values ('TWATCH1', 'tk', 'sx') on conflict do nothing;" >/dev/null
+expect "$(q -c "set role anon; select season_view('TWATCH1')->'scheduleChanges'->0->'changes'->0->>'text';")" "Court change: vs Legacy now on Court 7" "families' season page shows the changes the server found"
 expect "$(as $TM "select count(*) from tourney_watch;")" "0" "accounts can't read the watch list directly (the function checks who's asking)"
 expect "$(asall $TM "insert into tourney_watch (team_id, tournament_id, key, division, aes_team, start, until) values ('tk', 'tn2', 'abcdefgh', '1', '2', current_date, current_date);" | grep -c 'permission denied\|row-level security')" "1" "nor add one"
 expect "$(q -c "set role service_role; insert into tourney_watch (team_id, tournament_id, key, division, aes_team, start, until) values ('tk', 'tn3', 'bad key!', '1', '2', current_date, current_date);" 2>&1 | grep -c 'check constraint')" "1" "event keys and ids are checked"

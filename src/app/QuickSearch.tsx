@@ -4,6 +4,7 @@ import { matchesOf, opponentsOf, team, teamPlayers } from "../data/store";
 import { setUi } from "./ui";
 import { go } from "./router";
 import { Hit, search } from "./search";
+import { COACH_ONLY, isViewer } from "./viewAs";
 
 const PAGES: [string, string, string?][] = [
   ["home", "Home"], ["track", "Track a match", "stats live score"], ["stats", "Stats", "numbers hitting passing serving"], ["calendar", "Calendar", "schedule"],
@@ -31,8 +32,10 @@ export function QuickSearch() {
   const close = () => { setOpen(false); back.current?.focus?.(); };
   const items = useMemo<Hit[]>(() => {
     if (!open) return [];
-    const t = team(), out: Hit[] = PAGES.map(([to, label, words]) => ({ kind: "Page", label, to, words }));
-    for (const [label, to] of SETTINGS) out.push({ kind: "Setting", label, to });
+    const t = team(), viewer = !!t && isViewer(t.id), coachOnly = (to: string) => viewer && COACH_ONLY.includes(to.split("/")[0]);
+    // players and families only see the screens they can open
+    const out: Hit[] = PAGES.filter(([to]) => !coachOnly(to)).map(([to, label, words]) => ({ kind: "Page", label, to, words }));
+    for (const [label, to] of SETTINGS) if (!coachOnly(to) && !(viewer && /tournament|import|maxpreps|billing/i.test(label + to))) out.push({ kind: "Setting", label, to });
     if (!t) return out;
     for (const p of teamPlayers()) out.push({ kind: "Player", label: `#${p.num} ${p.first} ${p.last}`.trim(), sub: p.pos || undefined, to: "player/" + p.id });
     const played = new Map<string, number>();
@@ -40,8 +43,8 @@ export function QuickSearch() {
       out.push({ kind: "Match", label: m.kind === "match" ? "vs " + m.opp : m.opp || "Practice", sub: [new Date(m.date + "T12:00").toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" }), m.event || "", m.kind !== "match" ? m.kind : ""].filter(Boolean).join(" · "), to: "stats", scope: "m:" + m.id, words: m.date });
       if (m.opp) played.set(m.opp.toLowerCase(), (played.get(m.opp.toLowerCase()) || 0) + 1);
     }
-    for (const o of opponentsOf()) { const n = played.get(o.name.toLowerCase()) || 0; out.push({ kind: "Opponent", label: o.name, sub: n ? `scouting · ${n} ${n === 1 ? "match" : "matches"}` : "scouting", to: "matchup/" + o.id }); }
-    for (const tn of t.tournaments || []) out.push({ kind: "Tournament", label: tn.name, sub: [tn.start, tn.site].filter(Boolean).join(" · "), to: "tournament/" + tn.id });
+    if (!viewer) for (const o of opponentsOf()) { const n = played.get(o.name.toLowerCase()) || 0; out.push({ kind: "Opponent", label: o.name, sub: n ? `scouting · ${n} ${n === 1 ? "match" : "matches"}` : "scouting", to: "matchup/" + o.id }); }
+    if (!viewer) for (const tn of t.tournaments || []) out.push({ kind: "Tournament", label: tn.name, sub: [tn.start, tn.site].filter(Boolean).join(" · "), to: "tournament/" + tn.id });
     return out;
   }, [open]);
   const hits = search(q, items);

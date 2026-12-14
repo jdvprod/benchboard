@@ -724,8 +724,11 @@ const scenarios = {
     const tnUrl = A.url();
     await go(A, "team"); await A.getByRole("button", { name: "Sync now" }).click(); await A.waitForTimeout(1000);
     await A.getByRole("button", { name: "Share team page" }).click(); await A.waitForTimeout(1000);
+    // the server's scheduler found a change while no coach had the app open
+    await fetch(`http://localhost:${MOCK_PORT}/__mock/aes`, { method: "POST", headers: { apikey: "anon", "content-type": "application/json" }, body: JSON.stringify({ serverChange: "Time change: Gold vs Rivals 16 now at 11:30 AM on Court 4" }) });
     { const teamUrl = await A.locator("a", { hasText: "/live/#/t/" }).first().getAttribute("href");
       const P = await newPage(browser, { phone: true }); await P.goto(teamUrl); await P.waitForTimeout(1800);
+      ok("aes on Live: changes the server found show too, even with no coach on", /Time change: Gold vs Rivals 16 now at 11:30 AM/.test(await P.locator(".lv-tn").innerText().catch(() => "")));
       const card = await P.locator(".lv-tn").innerText().catch(() => "");
       ok("aes on Live: families see today's schedule change", /Schedule changes/.test(card) && /Court change: vs Legacy 16 Red now on Court 7/.test(card), card.slice(0, 300));
       ok("aes on Live: AES's posted result and standings count", /W 2–0/.test(card) && /Mavericks 16-1/.test(card), card.slice(0, 500));
@@ -785,6 +788,11 @@ const scenarios = {
     ok("search: a match opens its stats", /#\/stats/.test(p.url()) && (await p.locator(".pagehead h1").innerText()).length > 0, mtxt);
     await p.keyboard.press("Control+k"); await p.keyboard.type("zzqqx"); await p.waitForTimeout(100);
     ok("search: says when nothing matches", /Nothing matches/.test(await p.locator(".qs").innerText()));
+    await p.keyboard.press("Escape");
+    // players' view: coach-only screens aren't offered
+    await go(p, "settings"); await p.getByRole("button", { name: "Preview" }).first().click(); await p.waitForTimeout(300);
+    await p.keyboard.press("Control+k"); await p.keyboard.type("practice"); await p.waitForTimeout(150);
+    ok("search: the players' view doesn't offer coach-only screens", !/Page\s*Practice/.test(await p.locator(".qs").innerText()), await p.locator(".qs").innerText());
     await p.keyboard.press("Escape");
     const ph = await newPage(browser, { cloud: false, phone: true }); await go(ph, "sample"); await ph.waitForTimeout(1500); await go(ph, "home"); await ph.waitForTimeout(300);
     await ph.getByRole("button", { name: "Search", exact: true }).click(); await ph.waitForTimeout(150);

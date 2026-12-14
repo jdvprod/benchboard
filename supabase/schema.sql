@@ -244,6 +244,10 @@ begin
                          from records where store = 'players' and team_id = s.team_id and not deleted and coalesce((data->>'active')::boolean, true)), '[]'::jsonb),
     -- gamecast links the coach shared for this team's matches, so the season page can send families to the live game
     'live', coalesce((select jsonb_agg(jsonb_build_object('matchId', match_id, 'code', code)) from live_shares where team_id = s.team_id), '[]'::jsonb),
+    -- v46: schedule changes the tourney function found at AES or SportWrench (public schedule facts), so families
+    -- see a court move even when no coach has the app open
+    'scheduleChanges', case when to_regclass('public.tourney_watch') is null then '[]'::jsonb else coalesce((select jsonb_agg(jsonb_build_object('tournamentId', w.tournament_id, 'changes', (select coalesce(jsonb_agg(c), '[]'::jsonb) from (select c from jsonb_array_elements(w.changes) c limit 12) x), 'checked', w.checked_at))
+                         from tourney_watch w where w.team_id = s.team_id and w.until >= current_date - 1), '[]'::jsonb) end,
     -- upcoming practices: date, start time and title only (the drills stay with the coaches)
     'practices', coalesce((select jsonb_agg(jsonb_build_object('id', data->>'id', 'date', data->>'date', 'start', data->>'start', 'title', left(coalesce(data->>'title', ''), 80),
                              -- the blocks too when the coach chose to show the plan: names and minutes only

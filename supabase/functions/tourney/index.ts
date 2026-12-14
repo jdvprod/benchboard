@@ -372,8 +372,10 @@ async function handle(req: Request): Promise<Response> {
   if (b?.kind === "check") {
     const secret = env("ALERTS_SECRET");
     if (!secret || req.headers.get("x-alerts-secret") !== secret) return json(403, { error: "no" });
-    const today = new Date().toISOString().slice(0, 10);
-    const ws: any[] = await rest(`tourney_watch?select=*&start=lte.${today}&until=gte.${today}`).then((r) => r.json()).catch(() => []);
+    // the server's clock is UTC: a day either side covers every US time zone (a Pacific evening is already tomorrow in UTC),
+    // and the night before, when brackets and first-day courts get posted
+    const day = (n: number) => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10);
+    const ws: any[] = await rest(`tourney_watch?select=*&start=lte.${day(1)}&until=gte.${day(-1)}`).then((r) => r.json()).catch(() => []);
     let alerts = 0;
     for (const w of Array.isArray(ws) ? ws.slice(0, 60) : []) {
       const R = readers(w.src || "aes");
