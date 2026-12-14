@@ -11,7 +11,10 @@ export function TournamentCard({ t, team, games, code, players = [] }: { t: Tour
   const info = t.info || {};
   const byId = new Map(games.map((g) => [g.m.id, g]));
   const st = (g: TGame) => { const x = g.matchId ? byId.get(g.matchId) : undefined; if (!x) return null; const sets = x.R.sets.filter((s) => s.us + s.them > 0).map((s) => [s.us, s.them] as [number, number]); return { x, sets, live: isLive(x), res: x.R.wonUs > x.R.wonThem ? "W" : x.R.wonThem > x.R.wonUs ? "L" : "" }; };
-  const ours: OurResult[] = t.games.filter((g) => g.stage === "pool").map((g) => { const s = st(g); return { opp: g.opp, sets: s?.sets || [], over: !!s && !s.live }; });
+  // a match tracked on FloorCall counts as tracked; otherwise the result the tournament posted (AES), if any
+  const ours: OurResult[] = t.games.filter((g) => g.stage === "pool").map((g) => { const s = st(g); return s || !g.res?.length ? { opp: g.opp, sets: s?.sets || [], over: !!s && !s.live } : { opp: g.opp, sets: g.res, over: true }; });
+  const today = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+  const recent = (t.log || []).filter((l) => new Date(l.at - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10) === today).slice(0, 3);
   const S = standings(team, t.poolTeams, ours, t.others);
   const list = sortGames(t), bracket = list.filter((g) => g.stage === "bracket");
   return <section className="lv-card lv-tn" aria-label="Tournament">
@@ -24,10 +27,11 @@ export function TournamentCard({ t, team, games, code, players = [] }: { t: Tour
       {info.bring && <><dt>{tr("Bring")}</dt><dd>{info.bring}</dd></>}
       {info.note && <><dt>{tr("Also")}</dt><dd>{info.note}</dd></>}
     </dl>}
+    {recent.length > 0 && <div className="lv-tn-changes" role="status"><b>{tr("Schedule changes")}</b><ul>{recent.map((l, i) => <li key={i}><small>{new Date(l.at).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })}</small> {l.text}</li>)}</ul></div>}
     <ul className="lv-tn-games">{list.map((g) => { const s = st(g); return <li key={g.id} className={g.stage === "work" ? "work" : ""}>
       <span className="lv-tn-time">{clock(g.time) || "—"}{g.court ? <small>{tr("Court {n}", { n: g.court })}</small> : null}</span>
       <span><b>{g.stage === "work" ? tr("Working: {x}", { x: g.opp }) : "vs " + g.opp}</b><small>{g.stage === "bracket" ? g.round || tr("Bracket") : g.stage === "pool" ? t.poolName || tr("Pool") : tr("Ref duty")}{g.day && g.day !== t.start ? " · " + day(g.day) : ""}</small></span>
-      {s ? <a className={"lv-res " + (s.live ? "live" : s.res === "W" ? "w" : s.res === "L" ? "l" : "")} href={`#/t/${code}/m/${s.x.m.id}`}>{s.live ? `${tr("Live · ")}${s.x.R.cur?.us ?? 0}–${s.x.R.cur?.them ?? 0}` : `${tr(s.res)} ${s.x.R.wonUs}–${s.x.R.wonThem}`}</a> : <span className="lv-ev">{g.stage === "work" ? "" : tr("Upcoming")}</span>}
+      {s ? <a className={"lv-res " + (s.live ? "live" : s.res === "W" ? "w" : s.res === "L" ? "l" : "")} href={`#/t/${code}/m/${s.x.m.id}`}>{s.live ? `${tr("Live · ")}${s.x.R.cur?.us ?? 0}–${s.x.R.cur?.them ?? 0}` : `${tr(s.res)} ${s.x.R.wonUs}–${s.x.R.wonThem}`}</a> : g.res?.length && g.stage !== "work" ? (() => { const w = g.res!.filter(([a, b]) => a > b).length, l = g.res!.filter(([a, b]) => b > a).length; return <span className={"lv-res " + (w > l ? "w" : l > w ? "l" : "")}>{w > l ? tr("W") : l > w ? tr("L") : ""} {w}–{l}</span>; })() : <span className="lv-ev">{g.stage === "work" ? "" : tr("Upcoming")}</span>}
       {g.stage === "work" && g.crew && <span className="lv-crew">{Object.entries(g.crew).map(([j, ids]) => `${tr(j)}: ${ids.map(who).filter(Boolean).join(", ")}`).join(" · ")}</span>}
     </li>; })}</ul>
     {(t.poolTeams.length > 0) && <><h3 className="lv-sub">{tr("{pool} standings", { pool: t.poolName || tr("Pool") })}</h3>

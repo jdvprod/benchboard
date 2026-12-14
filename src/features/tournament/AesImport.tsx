@@ -9,7 +9,7 @@ import { isViewer } from "../../app/viewAs";
 import { go } from "../../app/router";
 import { team, todayISO, toast, uid } from "../../data/store";
 import { Tournament } from "../../tournament/model";
-import { due, mergeAes, parseAesLink, Snap } from "../../tournament/aes";
+import { due, keepSnap, lastSnap, mergeAes, parseAesLink, Snap } from "../../tournament/aes";
 import { guessUs } from "../../tournament/paste";
 
 interface Ev { key: string; division?: string; team?: string; name: string; site?: string; start?: string; end?: string; divisions: { id: string; name: string }[] }
@@ -55,8 +55,8 @@ export function AesImport({ t, save, clock, done }: { t?: Tournament; save: (t: 
       if (!snap?.matches?.length) { setErr("AES hasn't posted this team's schedule yet. Link it anyway and it fills in when AES does."); }
       const base: Tournament = t || { id: uid("tn"), name: ev.name || "Tournament", start: ev.start || todayISO(), end: ev.end && ev.end !== ev.start ? ev.end : undefined, site: ev.site, poolTeams: [], games: [], others: [], createdAt: Date.now() };
       const linked: Tournament = { ...base, aes: { key: ev.key, division: div, team: pick, teamName: teams?.find((x) => x.id === pick)?.name } };
-      const { t: merged } = mergeAes(linked, snap, { bestOf: 2, scoring: team()?.settings.scoring || "25" }, () => uid("tg"), Date.now(), clock);
-      save(merged);
+      const { t: merged } = mergeAes(linked, snap, { bestOf: 2, scoring: team()?.settings.scoring || "25" }, () => uid("tg"), Date.now(), clock, null);
+      save(merged); keepSnap(merged.id, snap);
       const on = await watch(merged); if (on) save({ ...merged, aes: { ...merged.aes!, watching: true } });
       const n = merged.games.filter((g) => g.src).length;
       toast(`${n} ${n === 1 ? "game" : "games"} from AES.${on ? " Families following the team get alerts when the schedule changes." : ""}`);
@@ -95,8 +95,8 @@ export function AesSync({ t, save, clock }: { t: Tournament; save: (t: Tournamen
     setBusy(true); setErr("");
     try {
       const snap: Snap = await fn("tourney", { action: "schedule", key: cur.aes.key, division: cur.aes.division, team: cur.aes.team });
-      const { t: merged, said } = mergeAes(latest(), snap, { bestOf: 2, scoring: team()?.settings.scoring || "25" }, () => uid("tg"), Date.now(), clock);
-      save(merged);
+      const { t: merged, said } = mergeAes(latest(), snap, { bestOf: 2, scoring: team()?.settings.scoring || "25" }, () => uid("tg"), Date.now(), clock, lastSnap(cur.id));
+      save(merged); keepSnap(cur.id, snap);
       if (said.length) toast(said[0] + (said.length > 1 ? ` (+${said.length - 1} more)` : ""));
       else if (!quiet) toast("Up to date with AES.");
     } catch (e: any) { if (!quiet) setErr(errOf(e)); }

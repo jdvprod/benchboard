@@ -18,7 +18,12 @@ export function ourSide(m: SMatch, s: Snap): { stage: TGame["stage"]; opp: strin
   return { stage: m.stage, opp: (isA ? m.b : m.a) || "TBD", res };
 }
 
-export function mergeAes(t: Tournament, s: Snap, def: { bestOf: number; scoring: string }, newId: () => string, now = Date.now(), clock?: (x?: string) => string): { t: Tournament; said: string[] } {
+/** The last schedule read is kept on this device (not in the tournament, which families' pages load). */
+const SNAP = (id: string) => "fc-aes-snap-" + id;
+export function lastSnap(id: string): Snap | null { try { return JSON.parse(localStorage.getItem(SNAP(id)) || "null"); } catch { return null; } }
+export function keepSnap(id: string, s: Snap) { try { localStorage.setItem(SNAP(id), JSON.stringify(s)); } catch { /* full or private: next read just won't list changes */ } }
+
+export function mergeAes(t: Tournament, s: Snap, def: { bestOf: number; scoring: string }, newId: () => string, now = Date.now(), clock?: (x?: string) => string, prev?: Snap | null): { t: Tournament; said: string[] } {
   const { games, others } = ours(s);
   const bySrc = new Map(t.games.filter((g) => g.src).map((g) => [g.src!, g]));
   let hand = t.games.filter((g) => !g.src);
@@ -43,7 +48,7 @@ export function mergeAes(t: Tournament, s: Snap, def: { bestOf: number; scoring:
   const keptOthers = t.others.filter((o) => !o.src);
   const newOthers: TOther[] = others.filter((m) => m.a && m.b).map((m) => ({ id: "aes-" + m.id, src: m.id, a: m.a!, b: m.b!, sets: m.sets }));
   const pool = t.poolTeams.slice(); for (const x of s.poolTeams) if (!pool.some((y) => norm(y) === norm(x))) pool.push(x);
-  const prevSnap = (t.aes?.snap as Snap | undefined) || null;
+  const prevSnap = prev !== undefined ? prev : (t.aes?.snap as Snap | undefined) || null;
   const said = prevSnap ? changes(prevSnap, s, clock) : [];
   const log = said.length ? [...said.map((text) => ({ at: now, text })), ...(t.log || [])].slice(0, 30) : t.log;
   return {
@@ -52,7 +57,7 @@ export function mergeAes(t: Tournament, s: Snap, def: { bestOf: number; scoring:
       ...t,
       name: t.name || s.event, site: t.site || s.site, start: t.start || s.start || t.start, end: t.end || (s.end && s.end !== (t.start || s.start) ? s.end : undefined),
       poolName: s.pool || t.poolName, poolTeams: pool, games: [...hand, ...out], others: [...keptOthers, ...newOthers], log,
-      aes: { ...(t.aes || { key: "", division: "", team: "" }), teamName: s.team || t.aes?.teamName, at: now, snap: s },
+      aes: { ...(t.aes || { key: "", division: "", team: "" }), teamName: s.team || t.aes?.teamName, at: now, snap: undefined },
     },
   };
 }

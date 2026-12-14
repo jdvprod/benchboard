@@ -52,7 +52,8 @@ test("merging keeps the coach's own work: started matches, crews, typed games", 
   let n = 0; const nid = () => "g" + n++;
   const t0: Tournament = { id: "tn", name: "Far Western", start: "2027-03-13", poolTeams: [], others: [], createdAt: 0,
     games: [{ id: "mine", stage: "pool", opp: "Mavericks 16-1", time: "08:00", bestOf: 2, scoring: "25", matchId: "m1" }] };
-  const a = mergeAes(t0, s, { bestOf: 2, scoring: "25" }, nid, 1000).t;
+  const a = mergeAes(t0, s, { bestOf: 2, scoring: "25" }, nid, 1000, undefined, null).t;
+  assert.equal((a.aes as any)?.snap, undefined, "the raw AES read isn't stored in the tournament families load");
   const mav = a.games.find((g) => g.src === "1")!;
   assert.equal(mav.id, "mine", "the pasted game is taken over, not doubled"); assert.equal(mav.matchId, "m1"); assert.equal(mav.court, "12");
   assert.deepEqual(mav.res, [[25, 20], [25, 18]], "our sets, our points first");
@@ -66,7 +67,7 @@ test("merging keeps the coach's own work: started matches, crews, typed games", 
     pm(1, "2027-03-13T08:00:00", "Court 12", US, M, C, [[25, 20], [25, 18]], 1), pm(2, "2027-03-13T09:00:00", "Court 12", C, L, US),
     pm(3, "2027-03-13T10:00:00", "Court 7", L, US, M), pm(4, "2027-03-13T11:00:00", "Court 12", M, C, L) ] } });
   const s2 = await readSchedule(getter(f2 as any, 0), KEY, "193839", "501");
-  const b = mergeAes(crewed, s2, { bestOf: 2, scoring: "25" }, nid, 2000);
+  const b = mergeAes(crewed, s2, { bestOf: 2, scoring: "25" }, nid, 2000, undefined, s);
   assert.deepEqual(b.said, ["Court change: vs Legacy 16 Red now on Court 7 at 10:00"]);
   assert.equal(b.t.games.find((g) => g.src === "3")!.court, "7");
   assert.deepEqual(b.t.games.find((g) => g.src === "2")!.crew, { "Down ref": ["p1"] }, "the work crew stays");

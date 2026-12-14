@@ -667,6 +667,18 @@ const scenarios = {
     ok("aes: and the game moves", g2.some((x) => /Legacy/.test(x) && /Ct 7/.test(x)) && g2.length === 5, g2.join(" | "));
     await A.getByRole("button", { name: "Check now" }).click(); await A.waitForTimeout(900);
     ok("aes: checking again with nothing new adds nothing", (await A.locator(".tn-log li").count()) === 1);
+    // families see the changes and AES's results on the team page
+    const tnUrl = A.url();
+    await go(A, "team"); await A.getByRole("button", { name: "Sync now" }).click(); await A.waitForTimeout(1000);
+    await A.getByRole("button", { name: "Share team page" }).click(); await A.waitForTimeout(1000);
+    { const teamUrl = await A.locator("a", { hasText: "/live/#/t/" }).first().getAttribute("href");
+      const P = await newPage(browser, { phone: true }); await P.goto(teamUrl); await P.waitForTimeout(1800);
+      const card = await P.locator(".lv-tn").innerText().catch(() => "");
+      ok("aes on Live: families see today's schedule change", /Schedule changes/.test(card) && /Court change: vs Legacy 16 Red now on Court 7/.test(card), card.slice(0, 300));
+      ok("aes on Live: AES's posted result and standings count", /W 2–0/.test(card) && /Mavericks 16-1/.test(card), card.slice(0, 500));
+      ok("aes on Live: no page errors", !P.errors.length, P.errors.slice(0, 2).join(" | "));
+      await P.context().close(); }
+    await A.goto(tnUrl); await A.waitForTimeout(800);
     await A.getByRole("button", { name: "Unlink" }).click(); await A.waitForTimeout(400);
     ok("aes: unlinking keeps the games", (await A.locator(".tn-aes").count()) === 0 && (await A.locator(".tn-games li").count()) === 5);
     ok("aes: no page errors", !A.errors.length, A.errors.slice(0, 3).join(" | "));
