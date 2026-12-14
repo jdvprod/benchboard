@@ -11,6 +11,7 @@ import { parseSetScores } from "../../import/statsImport";
 import { CrewEditor, GameDayCard } from "./GameDay";
 import { PasteSchedule } from "./PasteSchedule";
 import { AesImport, AesSync } from "./AesImport";
+import { siteName } from "../../tournament/aes";
 
 import { todaysTournament, tournamentsOf } from "../../tournament/today";
 export { todaysTournament, tournamentsOf };
@@ -114,9 +115,9 @@ function TGames({ t, games, set }: { t: Tournament; games: TGame[]; set: (p: Par
   return <div className="stack">
     {games.length ? <ul className="tn-games">{games.map((g) => { const s = gameState(g); return <li key={g.id} className={g.stage === "work" ? "work" : ""}>
       <span className="tn-time">{fmtClock(g.time) || "—"}{g.court ? <small>Ct {g.court}</small> : null}</span>
-      <span className="tn-main"><b>{g.stage === "work" ? "Work: " + g.opp : "vs " + g.opp}</b><small>{[g.day && g.day !== t.start ? fmtDay(g.day) : "", g.stage === "bracket" ? g.round || "Bracket" : STAGE[g.stage], g.stage !== "work" ? fmtLabel(g) : ""].filter(Boolean).join(" · ")}</small></span>
+      <span className="tn-main"><b>{g.stage === "work" ? "Work: " + g.opp : "vs " + g.opp}</b><small>{[g.day && g.day !== t.start ? fmtDay(g.day) : "", g.stage === "bracket" ? g.round || "Bracket" : STAGE[g.stage], g.stage !== "work" ? fmtLabel(g) : ""].filter(Boolean).join(" · ")}</small>{g.next && !s.m && !g.res?.length && <small className="tn-ifs">{[g.next.win ? "Win: " + g.next.win : "", g.next.lose ? "Lose: " + g.next.lose : ""].filter(Boolean).join(" · ")}</small>}</span>
       <span className="tn-res">{s.m ? <button className={"linkish tn-r " + (s.res === "W" ? "w" : s.res === "L" ? "l" : "")} onClick={() => { if (s.live) { setTeamPatch({ currentMatchId: s.m!.id }); go("track"); } else { setUi({ statsScope: "m:" + s.m!.id }); go("stats"); } }}>{s.res ? s.res + " " : ""}{s.text}</button>
-        : g.res?.length && g.stage !== "work" ? (() => { const w = g.res!.filter(([a, b]) => a > b).length, l = g.res!.filter(([a, b]) => b > a).length; return <span className={"tn-r " + (w > l ? "w" : l > w ? "l" : "")} title={"From AES: " + g.res!.map((x) => x.join("-")).join(", ")}>{w > l ? "W " : l > w ? "L " : ""}{w}–{l}</span>; })()
+        : g.res?.length && g.stage !== "work" ? (() => { const w = g.res!.filter(([a, b]) => a > b).length, l = g.res!.filter(([a, b]) => b > a).length; return <span className={"tn-r " + (w > l ? "w" : l > w ? "l" : "")} title={`From ${siteName(t.aes?.src)}: ` + g.res!.map((x) => x.join("-")).join(", ")}>{w > l ? "W " : l > w ? "L " : ""}{w}–{l}</span>; })()
         : g.stage !== "work" ? <button className="btn sm" onClick={() => startGame(t, g)}>Start</button> : null}
         <ConfirmButton className="btn sm ghost" confirmText="Remove?" onConfirm={() => set({ games: t.games.filter((x) => x.id !== g.id) })}>✕</ConfirmButton></span>
       {g.stage === "work" && <div className="tn-crew"><CrewEditor t={t} g={g} set={set} /></div>}

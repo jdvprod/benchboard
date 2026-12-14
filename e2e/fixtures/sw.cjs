@@ -29,7 +29,8 @@ function routes({ court3 = "AIM Sportsplex HQ Ct 5", day1 = "2027-03-13", day2 =
     },
     [`/api/esw/${KEY}/pools/${P}`]: pool,
     [`/api/esw/${KEY}/brackets/${B}/matches`]: { display_name: "R2G1", matches: [
-      { match_id: "b-0018", match_number: 1, team1_roster_id: 505, team1_name: R[1], team2_roster_id: 501, team2_name: US[1], ref_roster_id: 506, ref_name: "Wave 16", display_name: "R2G1M1", date_start: String(at(day2, 11)), court_name: "AIM Sportsplex HQ Ct 4", results: null },
+      { match_id: "b-0018", match_number: 1, team1_roster_id: 505, team1_name: R[1], team2_roster_id: 501, team2_name: US[1], ref_roster_id: 506, ref_name: "Wave 16", display_name: "R2G1M1", date_start: String(at(day2, 11)), court_name: "AIM Sportsplex HQ Ct 4", results: null,
+        finishes: JSON.stringify({ Winner: { next_ref: {}, next_match: { court: "AIM Sportsplex HQ Ct 4", match_id: "b-0020", week_day: "Sun", display_name: "R2G1M3", start_time_string: "1:00 PM" } }, Loser: { next_ref: { court: "AIM Sportsplex HQ Ct 4", match_id: "b-0020", display_name: "R2G1M3", start_time_string: "1:00 PM" }, next_match: {} } }) },
       { match_id: "b-0019", match_number: 2, team1_roster_id: 507, team1_name: "A5 16", team2_roster_id: 508, team2_name: "Tstreet 16", ref_roster_id: 509, ref_name: "Bay 16", display_name: "R2G1M2", date_start: String(at(day2, 11)), court_name: "AIM Sportsplex HQ Ct 5", results: null },
     ] },
   };

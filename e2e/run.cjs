@@ -690,7 +690,7 @@ const scenarios = {
     ok("sportwrench: finds the event, its division and our team from the link", /SoCal Cup: 16\/15 Tourney 3/.test(await A.locator(".tn-paste").innerText()) && (await A.getByLabel("Your team").inputValue()) === "501");
     await A.getByRole("button", { name: "Bring in the schedule" }).click(); await A.waitForTimeout(1500);
     const sw = await A.locator(".tn-games li").allInnerTexts();
-    ok("sportwrench: pool games, the ref duty and the bracket match come in", /SoCal Cup: 16\/15 Tourney 3/.test(await A.locator("h1").first().innerText()) && sw.length === 4 && sw.some((x) => /Work: Coast 16 Navy vs Legacy 16 Red/.test(x) && /9:00 AM/.test(x)) && sw.some((x) => /vs Rivals 16/.test(x) && /Gold 1/.test(x) && /Ct 4/.test(x)) && sw.some((x) => /Legacy 16 Red/.test(x) && /W 2–0/.test(x)), sw.join(" | "));
+    ok("sportwrench: pool games, the ref duty and the bracket match come in", /SoCal Cup: 16\/15 Tourney 3/.test(await A.locator("h1").first().innerText()) && sw.length === 4 && sw.some((x) => /Work: Coast 16 Navy vs Legacy 16 Red/.test(x) && /9:00 AM/.test(x)) && sw.some((x) => /vs Rivals 16/.test(x) && /Gold 1/.test(x) && /Ct 4/.test(x) && /Win: 1:00 PM, Court 4 · Lose: ref 1:00 PM, Court 4/.test(x)) && sw.some((x) => /Legacy 16 Red/.test(x) && /W 2–0/.test(x)), sw.join(" | "));
     ok("sportwrench: says where the schedule comes from", /Schedule from SportWrench/.test(await A.locator(".tn-aes").innerText()));
     await fetch(`http://localhost:${MOCK_PORT}/__mock/aes`, { method: "POST", headers: { apikey: "anon", "content-type": "application/json" }, body: JSON.stringify({ swCourt3: "AIM Sportsplex HQ Ct 9" }) });
     await A.getByRole("button", { name: "Check now" }).click(); await A.waitForTimeout(1200);

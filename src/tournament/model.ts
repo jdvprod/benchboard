@@ -12,6 +12,8 @@ export interface TGame {
   src?: string;
   /** The result the tournament site posted (our points first), for games nobody tracked here. */
   res?: [number, number][];
+  /** Brackets: where we go next if we win or lose, from the tournament site. */
+  next?: { win?: string; lose?: string };
 }
 export interface TOther { id: string; a: string; b: string; sets: [number, number][]; src?: string }
 export interface Tournament {

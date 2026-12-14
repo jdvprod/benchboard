@@ -42,6 +42,7 @@ export function mergeAes(t: Tournament, s: Snap, def: { bestOf: number; scoring:
       src: m.id, stage: side.stage, opp: side.opp, time: m.time, court: m.court, day: m.day,
       round: side.stage === "bracket" ? short(m.round) || prev?.round || "Bracket" : undefined,
       res: side.res,
+      next: side.stage === "bracket" && !m.done ? m.next : undefined,
     });
   }
   // gone from AES: keep it only if it was already played or started here

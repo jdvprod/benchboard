@@ -114,6 +114,7 @@ test("a team's SportWrench schedule: pool games, ref duty, bracket match, posted
   assert.deepEqual([g[0].day, g[0].time, g[0].court, g[0].done, g[0].sets], ["2027-03-13", "08:00", "5", true, [[25, 20], [25, 18]]]);
   assert.deepEqual([g[1].a, g[1].b, g[1].workId], ["Coast 16 Navy", "Legacy 16 Red", "501"], "the ref duty names both teams, from the pool sheet");
   assert.equal(g[3].stage, "bracket"); assert.match(g[3].round!, /Gold 1/); assert.equal(g[3].court, "4"); assert.equal(g[3].time, "11:00");
+  assert.deepEqual(g[3].next, { win: "1:00 PM, Court 4", lose: "ref 1:00 PM, Court 4" }, "where we go if we win or lose");
   assert.deepEqual(ours(s).others.map((m) => m.id), ["sw:m-0004"]);
   // merged into a tournament: our posted win, the work game, the bracket
   let n = 0; const t = mergeAes({ id: "tn", name: "", start: "2027-03-13", poolTeams: [], games: [], others: [], createdAt: 0 }, s, { bestOf: 2, scoring: "25" }, () => "g" + n++, 1, undefined, null).t;

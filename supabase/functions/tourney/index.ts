@@ -22,6 +22,8 @@ export interface SMatch {
   id: string; stage: "pool" | "bracket"; day?: string; time?: string; court?: string; round?: string;
   a?: string; aId?: string; b?: string; bId?: string; work?: string; workId?: string;
   sets: [number, number][]; done: boolean; aWon?: boolean;
+  /** Brackets: where the winner and the loser go next ("10:00 AM, Court 6", "ref 12:00 PM, Court 8", "done"). */
+  next?: { win?: string; lose?: string };
 }
 export interface Snap {
   event: string; site?: string; start?: string; end?: string;
@@ -227,6 +229,23 @@ const mdy = (s: unknown) => { const m = /^(\d{2})\/(\d{2})\/(\d{4})/.exec(str(s)
 const swSets = (r: any): [number, number][] => { if (!r || typeof r !== "object") return []; const out: [number, number][] = []; for (let i = 1; i <= 5; i++) { const m = /^(\d+)\s*-\s*(\d+)$/.exec(str(r["set" + i])); if (m) out.push([+m[1], +m[2]]); } return out; };
 const swCourt = (c: unknown) => { const s = str(c); if (!s) return undefined; const m = /\b(?:ct|court)\.?\s*#?\s*([A-Za-z0-9]+)\b/i.exec(s); return m ? m[1] : courtLabel(s); };
 
+/** Where a bracket match's winner and loser go next, from SportWrench's "finishes" (a JSON string). */
+export function swNext(f: unknown): { win?: string; lose?: string } | undefined {
+  let o: any = f; if (typeof f === "string") { try { o = JSON.parse(f); } catch { return undefined; } }
+  if (!o || typeof o !== "object") return undefined;
+  const say = (x: any): string | undefined => {
+    if (!x || typeof x !== "object") return undefined;
+    const at = (n: any) => [str(n?.start_time_string), swCourt(n?.court) ? "Court " + swCourt(n?.court) : ""].filter(Boolean).join(", ");
+    const play = x.next_match && (x.next_match.court || x.next_match.start_time_string) ? at(x.next_match) : "";
+    const ref = x.next_ref && (x.next_ref.court || x.next_ref.start_time_string) ? "ref " + at(x.next_ref) : "";
+    if (play || ref) return [play, ref].filter(Boolean).join(", then ");
+    const end = str(x.next_match?.display_name) || str(x.next_ref?.display_name);
+    return /complete|done|finish/i.test(end) ? "done for the day" : undefined;
+  };
+  const r = { win: say(o.Winner), lose: say(o.Loser) };
+  return r.win || r.lose ? r : undefined;
+}
+
 /** One SportWrench match (pool sheet, bracket, or a team's own list) in our shape. */
 export function swMatch(m: any, ctx: { stage: "pool" | "bracket"; play?: string }): SMatch | null {
   if (!m || typeof m !== "object" || !m.match_id) return null;
@@ -239,6 +258,7 @@ export function swMatch(m: any, ctx: { stage: "pool" | "bracket"; play?: string 
     a: name(m.team1_name) || name(m.team1_temp_name) || name(m.team1_pool_name), aId: id(m.team1_roster_id), b: name(m.team2_name) || name(m.team2_temp_name) || name(m.team2_pool_name), bId: id(m.team2_roster_id),
     work: name(m.ref_team_name) || name(m.ref_name) || name(m.ref_pool_name), workId: id(m.ref_roster_id),
     sets: swSets(r), done, aWon: done ? str(r?.winner) === "1" || (r?.team1?.matches_won || 0) > (r?.team2?.matches_won || 0) : undefined,
+    next: ctx.stage === "bracket" && !done ? swNext(m.finishes) : undefined,
   };
 }
 
