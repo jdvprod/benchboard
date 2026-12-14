@@ -2840,6 +2840,21 @@ Match 4  11:00 AM  Legacy 16 Red (SC)  vs  SCVC 16 Black (SC)  W: Mavericks 16-1
     await ev.getByRole("button", { name: "New evaluation" }).click();
     await ev.getByRole("radio", { name: /^Serving 4 of 5/ }).click(); await ev.getByRole("button", { name: "Save", exact: true }).click(); await C.waitForTimeout(400);
     ok("evaluations: the next one starts from the last ratings and shows what went up", /▲1/.test(await ev.innerText()) && /not sent/.test(await ev.innerText()), (await ev.innerText()).slice(0, 300));
+    // work duty: each family hears only its own player's job
+    await go(C, "matchup"); await C.getByRole("button", { name: "New tournament" }).click();
+    await C.getByLabel("Name", { exact: true }).fill("Duty Open"); await C.getByRole("button", { name: "Create tournament" }).click(); await C.waitForTimeout(300);
+    if (await C.getByRole("button", { name: "Add a game" }).count()) await C.getByRole("button", { name: "Add a game" }).click();
+    await C.getByRole("button", { name: "Work (ref)", exact: true }).click(); await C.locator(".tn-add input[list=tn-teams]").fill("Buchanan vs Central"); await C.getByLabel("Time").fill("11:00"); await C.getByLabel("Court").fill("4");
+    await C.getByRole("button", { name: "Add game" }).click(); await C.waitForTimeout(200);
+    const wk = C.locator(".tn-games li.work");
+    await wk.getByRole("button", { name: "Assign crew" }).click();
+    await wk.getByLabel("Down ref").selectOption({ label: "#7 Maya" }); await wk.getByLabel("Line judges 1").selectOption({ label: "#12 Sofia" }); await C.waitForTimeout(200);
+    await wk.getByRole("button", { name: "Tell their families" }).click(); await C.waitForTimeout(800);
+    { const D = (await (await fetch(`http://localhost:${MOCK_PORT}/__mock/pushes`)).json()).pushes.filter((x) => x.kind === "duty");
+      const flat = D.length === 1 ? D[0].lines.map((l) => l.join(" / ")).sort() : [];
+      ok("work duty: each family's phone gets only its own player's job", D.length === 1 && D[0].to === 2 && flat[0] === "Maya: down ref, 11:00 AM, Court 4 (Buchanan vs Central)" && flat[1] === "Sofia: line judge, 11:00 AM, Court 4 (Buchanan vs Central)", JSON.stringify(D)); }
+    await wk.getByRole("button", { name: "Tell their families" }).click(); await C.waitForTimeout(600);
+    ok("work duty: the same crew isn't sent twice", (await (await fetch(`http://localhost:${MOCK_PORT}/__mock/pushes`)).json()).pushes.filter((x) => x.kind === "duty").length === 1);
     ok("no errors in notes", !C.errors.length && !M.errors.length && !S.errors.length, [...C.errors, ...M.errors, ...S.errors].slice(0, 3).join("; "));
     for (const x of [C, M, S]) await x.context().close();
   },

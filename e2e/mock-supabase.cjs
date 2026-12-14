@@ -329,12 +329,16 @@ module.exports = (port) => new Promise((ok) => { const srv = http.createServer((
         if (!me || !canEdit(b.team_id, me)) return send(res, 403, { error: "Only the team's coaches can send notifications." });
         const k = b.match_id + ":" + b.kind + (b.kind === "set" ? ":" + b.set : ""); if (pushSent.has(k)) return send(res, 200, { sent: 0, duplicate: true }); pushSent.add(k);
         let to;
-        if (b.kind === "note") { // only the accounts the note is for (the players' linked accounts, or the team)
+        if (b.kind === "duty") { // each family only its own player's job: followers of that player, or accounts linked to them
+          const pids = Object.keys(b.lines || {}), out = [];
+          for (const x of pushSubs.values()) { if (x.team_id !== b.team_id) continue; const mine = pids.filter((pid) => x.player === pid || noteLinks.some((l) => l.team_id === b.team_id && l.player_id === pid && l.user_id === x.user_id)); if (mine.length) out.push({ ...x, lines: mine.map((pid) => b.lines[pid]) }); }
+          to = out;
+        } else if (b.kind === "note") { // only the accounts the note is for (the players' linked accounts, or the team)
           const n = notes.find((x) => x.id === b.match_id && x.team_id === b.team_id); if (!n) return send(res, 404, { error: "That note is gone." });
           const who = new Set(n.audience === "players" ? noteLinks.filter((l) => l.team_id === b.team_id && n.players.includes(l.player_id)).map((l) => l.user_id) : members.filter((m) => m.team_id === b.team_id && m.status !== "pending").map((m) => m.user_id));
           to = [...pushSubs.values()].filter((x) => x.team_id === b.team_id && who.has(x.user_id));
         } else to = [...pushSubs.values()].filter((x) => x.team_id === b.team_id && (b.kind === "post" || (b.kind === "start" ? x.starts : b.kind === "set" ? x.sets : x.finals)));
-        pushes.push({ kind: b.kind, set: b.set, users: to.map((x) => x.user_id), title: b.title, body: b.body, base: b.base, match_id: b.match_id, to: to.length, bodies: to.map((x) => (x.player && b.lines?.[x.player] ? b.lines[x.player] + " · " : "") + b.body) });
+        pushes.push({ kind: b.kind, set: b.set, users: to.map((x) => x.user_id), lines: to.map((x) => x.lines), players: to.map((x) => x.player), title: b.title, body: b.body, base: b.base, match_id: b.match_id, to: to.length, bodies: to.map((x) => (x.player && b.lines?.[x.player] ? b.lines[x.player] + " · " : "") + b.body) });
         return send(res, 200, { sent: to.length });
       }
       return send(res, 400, { error: "Unknown action." });

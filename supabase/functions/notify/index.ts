@@ -14,6 +14,7 @@
 //   { action: "send", team_id, match_id, kind, title, body, base, lines?, set? } → a coach of that team announces a start, a set (with its number) or a final,
 //     or (kind "post", match_id = the announcement's id) a team announcement to every follower
 //                                                          (lines: { playerId: "Maya C.: 14 kills, 8 digs" } for followed players)
+//     or (kind "duty", match_id = the work game plus a crew stamp, lines: { playerId: "Maya: line judge, 11:00 AM, Court 4" }) work assignments, each family only its own
 //     or (kind "note", match_id = the note's id) a coach's note or evaluation: only to the accounts it's for (the players'
 //     linked accounts, or the whole team), and only a heads-up: the note itself stays behind sign-in
 import webpush from "npm:web-push@3.6.7";
@@ -56,7 +57,7 @@ Deno.serve(async (req) => {
   if (b.action === "send") {
     // only a coach or owner of the team can announce its matches: ask the database as the caller
     const auth = req.headers.get("authorization") || "";
-    const team = String(b.team_id || ""), match = String(b.match_id || ""), kind = b.kind === "final" ? "final" : b.kind === "start" ? "start" : b.kind === "post" ? "post" : b.kind === "set" ? "set" : b.kind === "note" ? "note" : "";
+    const team = String(b.team_id || ""), match = String(b.match_id || ""), kind = b.kind === "final" ? "final" : b.kind === "start" ? "start" : b.kind === "post" ? "post" : b.kind === "set" ? "set" : b.kind === "note" ? "note" : b.kind === "duty" ? "duty" : "";
     const setN = Number.isInteger(b.set) && b.set > 0 && b.set < 10 ? b.set : 0;
     if (!team || !match || !kind || (kind === "set" && !setN)) return json(400, { error: "Missing match details." });
     const can = await fetch(`${URL_}/rest/v1/rpc/can_edit`, { method: "POST", headers: { apikey: ANON, authorization: auth, "content-type": "application/json" }, body: JSON.stringify({ t: team }) }).then((r) => r.ok ? r.json() : false).catch(() => false);
@@ -68,19 +69,34 @@ Deno.serve(async (req) => {
     const base = /^https?:\/\//.test(b.base || "") ? String(b.base) : "";
     const url = kind === "note" ? (base ? `${base}#/notes` : "/") : code && base ? (kind === "post" ? `${base}#/t/${code}/news` : `${base}#/t/${code}/m/${match}`) : base || "/";
     let subs: any[];
-    if (kind === "note") {
+    const lines: Record<string, string> = b.lines && typeof b.lines === "object" ? b.lines : {};
+    const list = (xs: string[]) => "(" + xs.map((x) => '"' + String(x).replace(/["\\]/g, "") + '"').join(",") + ")";
+    if (kind === "duty") {
+      // work-duty assignments: each family gets only its own player's job (by the player they follow, or their linked account)
+      const pids = Object.keys(lines).filter((k) => /^[\w-]{1,60}$/.test(k) && typeof lines[k] === "string").slice(0, 30);
+      const T = encodeURIComponent(team), L = encodeURIComponent(list(pids));
+      const followers: any[] = pids.length ? await rest(`push_subs?select=endpoint,p256dh,auth,player,user_id&team_id=eq.${T}&player=in.${L}`).then((r) => r.json()).catch(() => []) : [];
+      const links: any[] = pids.length ? await rest(`member_players?select=user_id,player_id&team_id=eq.${T}&player_id=in.${L}`).then((r) => r.json()).catch(() => []) : [];
+      const uids = [...new Set((Array.isArray(links) ? links : []).map((x) => x.user_id).filter(Boolean))];
+      const linked: any[] = uids.length ? await rest(`push_subs?select=endpoint,p256dh,auth,player,user_id&team_id=eq.${T}&user_id=in.${encodeURIComponent(list(uids))}`).then((r) => r.json()).catch(() => []) : [];
+      const by = new Map<string, any>();
+      const add = (sub: any, pid: string) => { const x = by.get(sub.endpoint) || { ...sub, pids: new Set<string>() }; x.pids.add(pid); by.set(sub.endpoint, x); };
+      for (const f of Array.isArray(followers) ? followers : []) add(f, f.player);
+      for (const sub of Array.isArray(linked) ? linked : []) for (const l of links) if (l.user_id === sub.user_id && pids.includes(l.player_id)) add(sub, l.player_id);
+      subs = [...by.values()];
+    } else if (kind === "note") {
       // who the note is for, from the database (not from the request)
       const n = (await rest(`team_notes?select=audience,players&id=eq.${encodeURIComponent(match)}&team_id=eq.${encodeURIComponent(team)}`).then((r) => r.json()).catch(() => []))?.[0];
       if (!n) return json(404, { error: "That note is gone." });
-      const list = (xs: string[]) => "(" + xs.map((x) => '"' + String(x).replace(/["\\]/g, "") + '"').join(",") + ")";
       const who: any[] = n.audience === "players"
         ? (n.players?.length ? await rest(`member_players?select=user_id&team_id=eq.${encodeURIComponent(team)}&player_id=in.${encodeURIComponent(list(n.players))}`).then((r) => r.json()).catch(() => []) : [])
         : await rest(`members?select=user_id&team_id=eq.${encodeURIComponent(team)}&status=eq.active`).then((r) => r.json()).catch(() => []);
       const ids = [...new Set((Array.isArray(who) ? who : []).map((x) => x.user_id).filter(Boolean))];
       subs = ids.length ? await rest(`push_subs?select=endpoint,p256dh,auth,player&team_id=eq.${encodeURIComponent(team)}&user_id=in.${encodeURIComponent(list(ids))}`).then((r) => r.json()).catch(() => []) : [];
     } else subs = await rest(`push_subs?select=endpoint,p256dh,auth,player&team_id=eq.${encodeURIComponent(team)}${kind === "post" ? "" : `&${kind === "start" ? "starts" : kind === "set" ? "sets" : "finals"}=is.true`}`).then((r) => r.json()).catch(() => []);
-    const lines: Record<string, string> = b.lines && typeof b.lines === "object" ? b.lines : {};
-    const payload = (s: any) => { const mine = s.player && typeof lines[s.player] === "string" ? String(lines[s.player]).slice(0, 80) : ""; return JSON.stringify({ title: String(b.title || "").slice(0, 120), body: ((mine ? mine + " · " : "") + String(b.body || "")).slice(0, 240), url, tag: kind === "post" ? match + ":post" : kind === "note" ? match + ":note" : match + ":live", quiet: kind === "set" }); }; // start, sets and final replace one another on the lock screen
+    const payload = (s: any) => {
+      if (kind === "duty") return JSON.stringify({ title: String(b.title || "").slice(0, 120), body: [...s.pids].map((p: string) => String(lines[p]).slice(0, 120)).join("\n").slice(0, 240), url: code && base ? `${base}#/t/${code}` : base || "/", tag: match + ":duty" });
+      const mine = s.player && typeof lines[s.player] === "string" ? String(lines[s.player]).slice(0, 80) : ""; return JSON.stringify({ title: String(b.title || "").slice(0, 120), body: ((mine ? mine + " · " : "") + String(b.body || "")).slice(0, 240), url, tag: kind === "post" ? match + ":post" : kind === "note" ? match + ":note" : match + ":live", quiet: kind === "set" }); }; // start, sets and final replace one another on the lock screen
     let sent = 0;
     await Promise.all(subs.map(async (s) => {
       try { await webpush.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, payload(s), { TTL: kind === "start" || kind === "set" ? 3600 : 86400 }); sent++; }
