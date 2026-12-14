@@ -32,7 +32,7 @@ Deno.serve(async (req) => {
   if (!pub || !priv) return json(503, { error: "Notifications aren't set up on the server yet." });
   webpush.setVapidDetails(Deno.env.get("VAPID_SUBJECT") || "mailto:notifications@example.com", pub, priv);
 
-  if (b.action === "key" || b.ping) return json(200, { key: pub });
+  if (b.action === "key" || b.ping) return json(200, { key: pub, v: 46 }); // v: which version of this file is deployed (46: set scores, note heads-ups)
 
   if (b.action === "subscribe") {
     const code = String(b.code || "").toUpperCase().trim(), sub = b.sub || {};

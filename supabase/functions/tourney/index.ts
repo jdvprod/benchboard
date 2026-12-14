@@ -13,6 +13,7 @@
 //   { action: "schedule", key, division, team }     → the team's schedule, normalised (see Snap)
 //   { action: "watch", team_id, tournament_id, key, division, team, start, until, base } → a coach turns on alerts
 //   { action: "unwatch", team_id, tournament_id }
+//   { action: "ping" }                              → for the setup check: deployed, alert keys present, last scheduled check
 //   { kind: "check" } with x-alerts-secret          → the scheduler: re-reads every watched schedule, alerts on changes
 
 /* ---------- the normalised schedule (pure: unit tested, and used by the app) ---------- */
@@ -241,6 +242,11 @@ async function handle(req: Request): Promise<Response> {
   const who = await fetch(`${URL_}/auth/v1/user`, { headers: { apikey: ANON, authorization: req.headers.get("authorization") || "" } }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
   if (!who?.id) return json(401, { error: "Sign in to read tournament schedules." });
   try {
+    if (b.action === "ping") {
+      // for the setup check: is it deployed, can it send alerts, and when did the scheduler last check a schedule
+      const last = await rest("tourney_watch?select=checked_at&checked_at=not.is.null&order=checked_at.desc&limit=1").then((r) => (r.ok ? r.json() : null)).catch(() => null);
+      return json(200, { ok: true, table: Array.isArray(last), alerts: !!(env("ALERTS_SECRET") && env("VAPID_PUBLIC_KEY") && env("VAPID_PRIVATE_KEY")), checked: last?.[0]?.checked_at || null });
+    }
     if (b.action === "event") {
       const l = parseAesLink(b.link); if (!l) return json(400, { error: "That doesn't look like an AES event link." });
       return json(200, { ...l, ...(await readEvent(get, l.key)) });

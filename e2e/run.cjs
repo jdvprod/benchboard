@@ -896,6 +896,7 @@ const scenarios = {
     await fetch(`http://localhost:${MOCK_PORT}/__mock/make-admin?email=notify%40e2e.test`, { headers: { apikey: "anon" } }); await A.reload(); await A.waitForTimeout(600);
     await go(A, "settings"); await A.waitForTimeout(600); await A.getByRole("button", { name: "Run check" }).click(); await A.waitForTimeout(1500);
     ok("setup check finds the notify function", (await A.locator(".check-list li.sc-ok", { hasText: "Family notifications" }).count()) === 1);
+    ok("setup check finds the tourney function, ready for schedule alerts", (await A.locator(".check-list li.sc-ok", { hasText: "Tournament schedules (AES)" }).count()) === 1);
     ok("notify: no page errors", !A.errors.length && !P.errors.length, A.errors.concat(P.errors).slice(0, 3).join(" | "));
     await A.context().close(); await P.context().close();
   },

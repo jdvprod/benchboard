@@ -202,11 +202,21 @@ function SetupCheck() {
       }
     }
     if (user) {
-      try { await fn("notify", { action: "key" }); out.push({ label: "Family notifications", state: "ok", detail: "The notify Edge Function is deployed with its keys. Families can turn on match notifications on your team page." }); }
+      try { const r = await fn("notify", { action: "key" }); out.push(+(r?.v || 0) >= 46 ? { label: "Family notifications", state: "ok", detail: "The notify Edge Function is deployed with its keys. Families can turn on match notifications on your team page, including the score after every set." } : { label: "Family notifications", state: "todo", detail: "The notify function is an older copy. Paste the latest supabase/functions/notify/index.ts into it (Edge Functions → notify → Code → Deploy) for set-by-set scores and note heads-ups." }); }
       catch (e: any) {
         out.push(e?.status === 404 ? { label: "Family notifications", state: "todo", detail: "Optional: deploy the notify Edge Function (supabase/functions/notify/index.ts, with Verify JWT turned off) so families get a notification when a match starts and ends. Then add its keys below." }
           : e?.status === 503 ? { label: "Family notifications", state: "todo", detail: "The notify function is deployed but has no keys. Make them below and add them in Supabase → Edge Functions → Secrets." }
           : { label: "Family notifications", state: "warn", detail: "The notify function didn't answer: " + (e?.message || "unknown error") + "." });
+      }
+      try {
+        const r = await fn("tourney", { action: "ping" });
+        const when = r?.checked ? new Date(r.checked).toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : "";
+        out.push(!r?.table ? { label: "Tournament schedules (AES)", state: "todo", detail: "The tourney function is deployed, but the database is older. Run the latest supabase/schema.sql." }
+          : !r?.alerts ? { label: "Tournament schedules (AES)", state: "warn", detail: "AES import works. For schedule-change alerts, the tourney function needs ALERTS_SECRET and the VAPID keys (the same secrets as alerts and notify)." }
+          : { label: "Tournament schedules (AES)", state: "ok", detail: `AES import and schedule-change alerts are ready.${when ? ` The scheduler last checked a schedule ${when}.` : " Once a linked tournament is on, this shows the scheduler's last check. If it never does, run the cron line in LAUNCH.md."}` });
+      } catch (e: any) {
+        out.push(e?.status === 404 ? { label: "Tournament schedules (AES)", state: "todo", detail: "Deploy the tourney Edge Function (supabase/functions/tourney/index.ts, Verify JWT off) and add its schedule. See LAUNCH.md, Tournament schedules from AES." }
+          : { label: "Tournament schedules (AES)", state: "warn", detail: "The tourney function didn't answer: " + (e?.message || "unknown error") + "." });
       }
       try { await fn("stream", { ping: true }); out.push({ label: "Livestreams", state: "ok", detail: "The stream Edge Function is deployed with its Cloudflare keys. Parents can go live on FloorCall Live." }); }
       catch (e: any) {

@@ -56,6 +56,7 @@ async function tourneyMock(b, me, res) {
   if (!me) return send(res, 401, { error: "Sign in to read tournament schedules." });
   const T = tourneyFn(), get = T.getter(AESF.fakeFetch(AESF.routes({ court3: AESST.court3, day1: localDay(0), day2: localDay(1) })), 0);
   try {
+    if (b.action === "ping") return send(res, 200, { ok: true, table: true, alerts: true, checked: null });
     if (b.action === "event") { const l = T.parseAesLink(b.link); if (!l) return send(res, 400, { error: "That doesn't look like an AES event link." }); return send(res, 200, { ...l, ...(await T.readEvent(get, l.key)) }); }
     if (b.action === "teams") return send(res, 200, { teams: await T.readTeams(get, String(b.key), String(b.division)) });
     if (b.action === "schedule") return send(res, 200, await T.readSchedule(get, String(b.key), String(b.division), String(b.team)));
@@ -321,7 +322,7 @@ module.exports = (port) => new Promise((ok) => { const srv = http.createServer((
       return send(res, 400, { error: "Unknown action." });
     }
     if (p === "/functions/v1/notify") {
-      if (b.action === "key") return send(res, 200, { key: "BEl62iUYgUivxIkv69yViEuiBIa-Ib9-SkvMeAtA3LFgDzkrxZJjSgSnfckjBJuBkr3qBUYIHBQFLXYp5Nksh8U" });
+      if (b.action === "key") return send(res, 200, { key: "BEl62iUYgUivxIkv69yViEuiBIa-Ib9-SkvMeAtA3LFgDzkrxZJjSgSnfckjBJuBkr3qBUYIHBQFLXYp5Nksh8U", v: 46 });
       if (b.action === "subscribe") { if (!me) return send(res, 401, { error: "Sign in to turn on notifications." }); const s = seasonShares.get(String(b.code).toUpperCase()); if (!s) return send(res, 404, { error: "That team page isn't shared anymore." }); if (!b.sub?.endpoint) return send(res, 400, { error: "bad" }); pushSubs.set(b.sub.endpoint, { endpoint: b.sub.endpoint, team_id: s.team_id, starts: b.starts !== false, finals: b.finals !== false, sets: b.sets === true, player: b.player || null, user_id: me }); return send(res, 200, { ok: true }); }
       if (b.action === "unsubscribe") { pushSubs.delete(b.endpoint); return send(res, 200, { ok: true }); }
       if (b.action === "send") {
