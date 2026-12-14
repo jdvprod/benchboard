@@ -1778,3 +1778,4 @@ body.nav-mini .nav-gh-btn{justify-content:center;padding:6px 0}
 .qs-open kbd{margin-left:auto;font:inherit;font-size:11px;opacity:.7;border:1px solid currentColor;border-radius:4px;padding:0 4px}
 body.nav-mini .qs-open kbd{display:none}
 .qs-mob{margin-left:auto;background:none;border:0;color:inherit;padding:6px;display:grid;place-items:center;cursor:pointer}.qs-mob svg,.qs-open svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2}
+.tn-found{list-style:none;margin:0;padding:0;display:grid;gap:4px}.tn-found button{text-align:left}

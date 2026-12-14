@@ -49,7 +49,9 @@ export function mergeAes(t: Tournament, s: Snap, def: { bestOf: number; scoring:
   for (const g of bySrc.values()) if (g.matchId) out.push(g);
   const keptOthers = t.others.filter((o) => !o.src);
   const newOthers: TOther[] = others.filter((m) => m.a && m.b).map((m) => ({ id: "aes-" + m.id, src: m.id, a: m.a!, b: m.b!, sets: m.sets }));
-  const pool = t.poolTeams.slice(); for (const x of s.poolTeams) if (!pool.some((y) => norm(y) === norm(x))) pool.push(x);
+  // a new pool (day 2's) replaces the old one's teams; the same pool adds any it didn't list before
+  const pool = s.pool && t.poolName && s.pool !== t.poolName && s.poolTeams.length ? s.poolTeams.slice() : t.poolTeams.slice();
+  for (const x of s.poolTeams) if (!pool.some((y) => norm(y) === norm(x))) pool.push(x);
   const prevSnap = prev !== undefined ? prev : (t.aes?.snap as Snap | undefined) || null;
   const said = prevSnap ? changes(prevSnap, s, clock) : [];
   const log = said.length ? [...said.map((text) => ({ at: now, text })), ...(t.log || [])].slice(0, 30) : t.log;

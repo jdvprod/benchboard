@@ -59,6 +59,7 @@ async function tourneyMock(b, me, res) {
   try {
     if (b.action === "ping") return send(res, 200, { ok: true, table: true, alerts: true, checked: null });
     if (b.action === "event") { const src = T.sourceOf(String(b.link || "")); if (!src) return send(res, 400, { error: "That isn't an AES or SportWrench link." }); const l = src === "sw" ? T.parseSwLink(b.link) : T.parseAesLink(b.link), E = R(src); return send(res, 200, { ...l, src, ...(await E.event(E.get, l.key)) }); }
+    if (b.action === "find") return send(res, 200, { teams: await T.findTeams(R(b.src), String(b.key), String(b.q || "")) });
     if (b.action === "teams") { const E = R(b.src); return send(res, 200, { teams: await E.teams(E.get, String(b.key), String(b.division)) }); }
     if (b.action === "schedule") { const E = R(b.src); return send(res, 200, await E.schedule(E.get, String(b.key), String(b.division), String(b.team))); }
     if (b.action === "watch" || b.action === "unwatch") {

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { changes, collect, getter, ours, parseAesLink, readSchedule, readTeams, Snap } from "../supabase/functions/tourney/index";
+import { changes, collect, getter, ours, parseAesLink, readSchedule, readTeams, Snap, teamName as teamNameOf } from "../supabase/functions/tourney/index";
 import { mergeAes, due } from "../src/tournament/aes";
 import { Tournament } from "../src/tournament/model";
 
@@ -123,4 +123,23 @@ test("a team's SportWrench schedule: pool games, ref duty, bracket match, posted
   // a court move is caught
   const s2 = await readers("sw", SWF.fakeFetch(SWF.routes({ court3: "AIM Sportsplex HQ Ct 9" })), 0).schedule(readers("sw", SWF.fakeFetch(SWF.routes({ court3: "AIM Sportsplex HQ Ct 9" })), 0).get, SWF.KEY, "31500", "501");
   assert.deepEqual(changes(s, s2), ["Court change: vs Mavericks 16-1 now on Court 9 at 10:00"]);
+});
+
+import { findTeams } from "../supabase/functions/tourney/index";
+test("find a team by name or club across an event's divisions", async () => {
+  const R = readers("sw", SWF.fakeFetch(SWF.routes()), 0);
+  assert.deepEqual((await findTeams(R, SWF.KEY, "legacy red")).map((t) => [t.name, t.division, t.divisionName]), [["Legacy 16 Red", "31500", "16/15"]]);
+  assert.deepEqual((await findTeams(R, SWF.KEY, "clovis volleyball")).map((t) => t.id), ["501"], "by club too");
+  assert.deepEqual(await findTeams(R, SWF.KEY, "  "), []);
+  const A = readers("aes", (F as any).fakeFetch((F as any).routes()), 0);
+  assert.deepEqual((await findTeams(A, KEY, "coast")).map((t) => t.name), ["Coast 16 Navy"]);
+});
+
+test("names lose region codes; standings use the pool we play last", () => {
+  assert.equal(teamNameOf("1United 12N Blue (NT)"), "1United 12N Blue"); assert.equal(teamNameOf("Coast 16 (3)"), "Coast 16"); assert.equal(teamNameOf("Team (Blue)"), "Team (Blue)");
+  const m = (id: string, day: string, group: string, a: string, b: string, aId?: string, bId?: string) => ({ id, stage: "pool" as const, day, time: "08:00", group, a, b, aId, bId, sets: [], done: false });
+  const s: Snap = { event: "E", team: "Us", teamId: "1", poolTeams: [], matches: [
+    m("1", "2026-02-14", "Pool C", "Us", "A", "1", "2"), m("2", "2026-02-14", "Pool C", "A", "B", "2", "3"),
+    m("3", "2026-02-15", "Pool 7", "Us", "X", "1", "8"), m("4", "2026-02-15", "Pool 7", "X", "Y", "8", "9") ] };
+  assert.deepEqual(ours(s).others.map((x) => x.id), ["4"]);
 });

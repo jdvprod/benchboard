@@ -11,6 +11,7 @@
 // Actions (POST JSON):
 //   { action: "event", link }                       → the event, its divisions, and any division/team in the link
 //   { action: "teams", src, key, division }         → the division's teams (src: "aes" or "sw")
+//   { action: "find", src, key, q }                 → teams in any division whose name or club has every word of q
 //   { action: "schedule", src, key, division, team } → the team's schedule, normalised (see Snap)
 //   { action: "watch", team_id, tournament_id, key, division, team, start, until, base } → a coach turns on alerts
 //   { action: "unwatch", team_id, tournament_id }
@@ -22,6 +23,8 @@ export interface SMatch {
   id: string; stage: "pool" | "bracket"; day?: string; time?: string; court?: string; round?: string;
   a?: string; aId?: string; b?: string; bId?: string; work?: string; workId?: string;
   sets: [number, number][]; done: boolean; aWon?: boolean;
+  /** Pools: which pool (a team can play a pool each day; standings are for the latest). */
+  group?: string;
   /** Brackets: where the winner and the loser go next ("10:00 AM, Court 6", "ref 12:00 PM, Court 8", "done"). */
   next?: { win?: string; lose?: string };
 }
@@ -41,8 +44,8 @@ export function parseAesLink(s: string): { key: string; division?: string; team?
 
 const str = (x: unknown) => (typeof x === "string" ? x.trim() : typeof x === "number" ? String(x) : "");
 const id = (x: unknown) => (x == null || x === "" ? undefined : String(x));
-/** AES adds a seed or number in brackets after a name sometimes: "Coast 16 Navy (3)". */
-export const teamName = (s: string) => s.replace(/\s*\(\d+\)\s*$/, "").trim();
+/** Sites add a seed or a region code in brackets after a name sometimes: "Coast 16 Navy (3)", "1United 12N Blue (NT)". */
+export const teamName = (s: string) => s.replace(/\s*\((\d+|[A-Z]{2})\)\s*$/, "").trim();
 /** AES times are the venue's own clock: "2026-07-01T15:00:00" → day and HH:MM, no time zone maths. */
 export function when(v: unknown): { day?: string; time?: string } {
   const s = str(v), m = /^(\d{4}-\d{2}-\d{2})[T ](\d{2}):(\d{2})/.exec(s);
@@ -60,7 +63,7 @@ export function matchOf(m: any, ctx: { stage: "pool" | "bracket"; play?: string 
   const done = !!(m.FirstTeamWon || m.SecondTeamWon || m.HasOutcome);
   const roundName = [ctx.play, str(m.MatchShortName) || str(m.ShortName) || str(m.MatchFullName) || str(m.FullName)].filter(Boolean);
   return {
-    id: String(m.MatchId), stage: ctx.stage, ...when(m.ScheduledStartDateTime), court,
+    id: String(m.MatchId), stage: ctx.stage, group: ctx.stage === "pool" ? ctx.play : undefined, ...when(m.ScheduledStartDateTime), court,
     round: ctx.stage === "bracket" ? roundName.join(" · ") || undefined : undefined,
     a: name("First") || undefined, aId: id(m.FirstTeamId), b: name("Second") || undefined, bId: id(m.SecondTeamId),
     work: name("Work") || undefined, workId: id(m.WorkTeamId), sets, done, aWon: done ? !!m.FirstTeamWon : undefined,
@@ -100,6 +103,10 @@ export function ours(s: Snap): { games: SMatch[]; others: SMatch[] } {
     if (isUs(m.aId, m.a) || isUs(m.bId, m.b) || isUs(m.workId, m.work)) games.push(m);
     else if (m.stage === "pool") others.push(m);
   }
+  // standings are for one pool: the one we play in last (day 2's pool, not day 1's)
+  const ourPools = games.filter((m) => m.stage === "pool" && m.group && (m.aId === me || m.bId === me || (!m.aId && m.a?.toLowerCase() === nm) || (!m.bId && m.b?.toLowerCase() === nm)));
+  const latest = ourPools.sort((x, y) => ((x.day || "") + (x.time || "")).localeCompare((y.day || "") + (y.time || ""))).pop()?.group;
+  if (latest) { const keep = others.filter((m) => !m.group || m.group === latest); others.length = 0; others.push(...keep); }
   const k = (m: SMatch) => (m.day || "") + (m.time || "99");
   return { games: games.sort((x, y) => k(x).localeCompare(k(y))), others };
 }
@@ -253,7 +260,7 @@ export function swMatch(m: any, ctx: { stage: "pool" | "bracket"; play?: string 
   const done = !!(m.unix_finished || r?.winner || (r && (r.team1?.matches_won || r.team2?.matches_won)));
   const name = (x: unknown) => teamName(str(x)) || undefined;
   return {
-    id: "sw:" + String(m.match_id), stage: ctx.stage, ...swWhen(m.date_start), court: swCourt(m.court_name),
+    id: "sw:" + String(m.match_id), stage: ctx.stage, group: ctx.stage === "pool" ? ctx.play : undefined, ...swWhen(m.date_start), court: swCourt(m.court_name),
     round: ctx.stage === "bracket" ? [ctx.play, str(m.display_name)].filter(Boolean).join(" · ") || undefined : undefined,
     a: name(m.team1_name) || name(m.team1_temp_name) || name(m.team1_pool_name), aId: id(m.team1_roster_id), b: name(m.team2_name) || name(m.team2_temp_name) || name(m.team2_pool_name), bId: id(m.team2_roster_id),
     work: name(m.ref_team_name) || name(m.ref_name) || name(m.ref_pool_name), workId: id(m.ref_roster_id),
@@ -335,6 +342,19 @@ export const readers = (src: string, fetcher: (u: string, i?: RequestInit) => Pr
   ? { get: getter(fetcher, ttl, SW_HOSTS), event: readSwEvent, teams: readSwTeams, schedule: readSwSchedule }
   : { get: getter(fetcher, ttl), event: readEvent, teams: readTeams, schedule: readSchedule };
 
+/** Find a team by name or club across every division of an event (for a link to the whole event). */
+export async function findTeams(R: ReturnType<typeof readers>, key: string, q: string, max = 12): Promise<{ id: string; name: string; club?: string; division: string; divisionName: string }[]> {
+  const words = q.toLowerCase().split(/\s+/).filter((w) => w.length > 0).slice(0, 5);
+  if (!words.length || q.length > 60) return [];
+  const ev = await R.event(R.get, key), out: { id: string; name: string; club?: string; division: string; divisionName: string }[] = [];
+  const divs = ev.divisions.slice(0, 40);
+  for (let i = 0; i < divs.length && out.length < max; i += 6) {
+    const lists = await Promise.all(divs.slice(i, i + 6).map((d: any) => R.teams(R.get, key, d.id).then((ts: any[]) => ts.map((t) => ({ ...t, division: d.id, divisionName: d.name }))).catch(() => [])));
+    for (const t of lists.flat()) if (words.every((w) => (t.name + " " + (t.club || "") + " " + (t.code || "")).toLowerCase().includes(w))) out.push({ id: t.id, name: t.name, club: t.club, division: t.division, divisionName: t.divisionName });
+  }
+  return out.slice(0, max);
+}
+
 /* ---------- the server ---------- */
 const cors = { "access-control-allow-origin": "*", "access-control-allow-headers": "authorization, apikey, content-type, x-alerts-secret", "access-control-allow-methods": "POST, OPTIONS" };
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { ...cors, "content-type": "application/json" } });
@@ -383,6 +403,7 @@ async function handle(req: Request): Promise<Response> {
       return json(200, { ...l, src: from, ...(await E.event(E.get, l.key)) });
     }
     if (b.action === "teams") return json(200, { teams: await R.teams(R.get, String(b.key), String(b.division)) });
+    if (b.action === "find") return json(200, { teams: await findTeams(R, String(b.key), String(b.q || "")) });
     if (b.action === "schedule") return json(200, await R.schedule(R.get, String(b.key), String(b.division), String(b.team)));
     if (b.action === "watch" || b.action === "unwatch") {
       const team = String(b.team_id || ""), tid = String(b.tournament_id || "");

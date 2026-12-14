@@ -1,7 +1,7 @@
 /** Link a tournament to its event on AES: paste the link from the AES site, pick the division and team, and the whole
  *  schedule comes in (pool, work duties, bracket). It refreshes on game days, and families following the team get
  *  phone alerts when a court or time changes. */
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { cloudAvailable, currentUser, fn } from "../../cloud/client";
 import { isLinked, roleOn } from "../../cloud/sync";
 import { siteUrl } from "../../cloud/links";
@@ -27,12 +27,16 @@ async function watch(t: Tournament): Promise<boolean> {
 export function AesImport({ t, save, clock, done }: { t?: Tournament; save: (t: Tournament) => void; clock: (x?: string) => string; done: () => void }) {
   const [link, setLink] = useState(""), [ev, setEv] = useState<Ev | null>(null), [div, setDiv] = useState(""), [teams, setTeams] = useState<{ id: string; name: string; club?: string }[] | null>(null);
   const [pick, setPick] = useState(""), [find, setFind] = useState(""), [busy, setBusy] = useState(false), [err, setErr] = useState("");
+  const want = useRef("");
+  const [q, setQ] = useState(""), [found, setFound] = useState<{ id: string; name: string; club?: string; division: string; divisionName: string }[] | null>(null), [finding, setFinding] = useState(false);
+  const findIt = async () => { if (!ev || !q.trim()) return; setFinding(true); setErr(""); try { const r = await fn("tourney", { action: "find", src: ev.src, key: ev.key, q: q.trim() }); setFound(r?.teams || []); } catch (e) { setErr(errOf(e)); } setFinding(false); };
   const parsed = sourceOf(link);
   useEffect(() => {
     if (!ev || !div) return; setTeams(null); setErr("");
     fn("tourney", { action: "teams", src: ev.src, key: ev.key, division: div }).then((r) => {
       const list = r?.teams || []; setTeams(list);
-      if (ev.team && ev.division === div && list.some((x: any) => x.id === ev.team)) setPick(ev.team);
+      if (want.current && list.some((x: any) => x.id === want.current)) setPick(want.current);
+      else if (ev.team && ev.division === div && list.some((x: any) => x.id === ev.team)) setPick(ev.team);
       else { const g = guessUs(list.map((x: any) => x.name), team()?.name || ""); setPick(list.find((x: any) => x.name === g)?.id || ""); }
     }).catch((e) => setErr(errOf(e)));
   }, [ev?.key, div]);
@@ -73,6 +77,13 @@ export function AesImport({ t, save, clock, done }: { t?: Tournament; save: (t: 
     {link.trim() && !parsed && <p className="hint warn">That isn't an AES or SportWrench event link.</p>}
     {ev && <>
       <p style={{ margin: 0 }}><b>{ev.name}</b>{ev.site ? <span className="muted"> · {ev.site}</span> : null}</p>
+      {!ev.team && <div className="stack" style={{ gap: 6 }}>
+        <label className="field"><span className="label">Search by team or club</span>
+          <input className="input" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Team or club name" onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); findIt(); } }} /></label>
+        <div className="row"><button className="btn sm" disabled={!q.trim() || finding} onClick={findIt}>{finding ? "Looking…" : "Find"}</button>{found && !found.length && <span className="small muted">No team by that name. Pick the division instead.</span>}</div>
+        {found && found.length > 0 && <ul className="tn-found">{found.map((x) => <li key={x.division + ":" + x.id}><button className="linkish" onClick={() => { want.current = x.id; setDiv(x.division); setPick(x.id); setFound(null); }}><b>{x.name}</b> <span className="muted small">{x.divisionName}{x.club ? " · " + x.club : ""}</span></button></li>)}</ul>}
+        <p className="small muted" style={{ margin: 0 }}>Or pick the division and team:</p>
+      </div>}
       <label className="field"><span className="label">Division</span>
         <select className="input" value={div} onChange={(e) => { setDiv(e.target.value); setPick(""); }}><option value="">Pick your division</option>{ev.divisions.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}</select></label>
       {div && (teams ? <>

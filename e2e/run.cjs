@@ -682,6 +682,15 @@ const scenarios = {
     await A.getByRole("button", { name: "Unlink" }).click(); await A.waitForTimeout(400);
     ok("aes: unlinking keeps the games", (await A.locator(".tn-aes").count()) === 0 && (await A.locator(".tn-games li").count()) === 5);
     ok("aes: no page errors", !A.errors.length, A.errors.slice(0, 3).join(" | "));
+    // a link to the whole event: find the team by name across divisions
+    await go(A, "matchup"); await A.getByRole("button", { name: "New tournament" }).click(); await A.waitForTimeout(200);
+    await A.getByRole("button", { name: "Import a schedule" }).click();
+    await A.getByLabel("Link from AES or SportWrench").fill("https://eventslegacy.ottoevent.ai/#/events/5c3f1d2ab");
+    await A.getByRole("button", { name: "Find the event" }).click(); await A.waitForTimeout(800);
+    await A.getByLabel("Search by team or club").fill("clovis"); await A.getByRole("button", { name: "Find", exact: true }).click(); await A.waitForTimeout(800);
+    await A.locator(".tn-found button", { hasText: "Clovis North 16" }).click(); await A.waitForTimeout(800);
+    ok("find: searching by name picks the division and the team", (await A.getByLabel("Division").inputValue()) === "31500" && (await A.getByLabel("Your team").inputValue()) === "501");
+    await A.locator(".tn-paste").getByRole("button", { name: "Cancel" }).click();
     // SportWrench (OTTO EVENT): the same, from a SoCal Cup-style link
     await go(A, "matchup"); await A.getByRole("button", { name: "New tournament" }).click(); await A.waitForTimeout(200);
     await A.getByRole("button", { name: "Import a schedule" }).click();
