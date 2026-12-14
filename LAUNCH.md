@@ -2,10 +2,13 @@
 
 Do these in order. Each step says how to know it worked. About an hour the first time.
 
-**Still to do (as of December 10, 2026):**
+**Still to do (as of December 13, 2026):**
 
-- [ ] Run `supabase/schema.sql` again (version 45), step 1. Settings → Setup check should then say version 45.
+- [ ] Run `supabase/schema.sql` again (version 46), step 1. Settings → Setup check should then say version 46. It adds billing (off until 2027), AES tournament schedules, benchmarks, and the new notification kinds.
 - [ ] Redeploy the `ai` function (it now takes pictures for jersey numbers, turns away blocked accounts, and won't call Claude if it can't count the request).
+- [ ] Redeploy `notify` (set-by-set scores, note heads-ups, work-duty messages). The setup check flags an older copy.
+- [ ] Deploy `tourney` (Verify JWT off) and schedule it every 5 minutes (Tournament schedules from AES, below). Then link a real AES event on a test tournament and check the games, courts and times match the AES site.
+- [ ] Deploy `billing` and `billing-webhook` (Verify JWT off for the webhook). The Stripe secrets can wait until 2027.
 - [ ] Livestreams: turn on Cloudflare Stream, add the `CF_STREAM_TOKEN` and `CF_ACCOUNT_ID` secrets, deploy the `stream` function (Parent livestreams, below).
 - [ ] Deploy the `alerts` function and schedule it (Error alerts, below).
 - [ ] Upgrade Supabase to Pro for backups and no pausing, then test one restore.
