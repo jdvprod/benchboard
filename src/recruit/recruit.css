@@ -162,3 +162,23 @@ body{padding-left:0}
 .sc-lvl{font-size:12px;border:1px solid var(--line,#e2e4e8);border-radius:6px;padding:1px 6px}
 .sc-meta{margin:0;font-size:14px;color:var(--muted,#686e77)}.sc-acts{display:flex;gap:6px}
 .sc-offer,.sc-committed{border-color:var(--accent,#2670a5)!important}.sc-no{opacity:.6}
+/* ---------- college eligibility ---------- */
+.el-status{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px;margin-bottom:4px}
+.el-status .rc-card{margin:0;border-top:4px solid var(--line)}
+.el-div.is-ok{border-top-color:var(--good,#1f8a4c)}.el-div.is-short{border-top-color:var(--warn,#c77700)}
+.el-verdict{margin:0 0 6px;font-weight:700;font-size:16px}
+.el-nums{margin:0 0 10px;font-size:14.5px}.el-nums b{font-variant-numeric:tabular-nums}.el-nums small{color:var(--muted)}
+.el-bars{list-style:none;margin:0 0 8px;padding:0;display:grid;gap:5px}
+.el-bars li{display:grid;grid-template-columns:minmax(0,1fr) 70px 34px;align-items:center;gap:8px;font-size:13.5px}
+.el-bars meter{width:100%;height:10px}.el-bars small{text-align:right;font-variant-numeric:tabular-nums;color:var(--muted)}
+.el-ts{font-size:13.5px;margin:6px 0}.el-ts.ok{color:var(--good,#1f8a4c);font-weight:600}
+.el-short,.el-met{margin:6px 0 0;padding-left:18px;font-size:14px}.el-met{list-style:none;padding:0;color:var(--good,#1f8a4c)}
+.el-naia{margin-top:10px}
+.el-planned{display:flex;align-items:center;gap:8px;margin:14px 0;font-size:14.5px}
+.el-year h2 small{font:500 13px var(--body);text-transform:none;letter-spacing:0;color:var(--muted)}
+.el-rows{display:grid;gap:8px;margin-bottom:10px}
+.el-row{display:grid;grid-template-columns:minmax(120px,1.4fr) minmax(130px,1.4fr) 110px 120px 58px auto;gap:8px;align-items:center}
+.el-row input:not([type=checkbox]),.el-row select{min-width:0;width:100%;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--ink);font:inherit;font-size:14.5px}
+.el-lab{display:flex;align-items:center;gap:4px;font-size:13.5px}
+@media (max-width:760px){.el-row{grid-template-columns:1fr 1fr;padding-bottom:10px;border-bottom:1px solid var(--line)}.el-row>input:first-child{grid-column:1/-1}}
+@media print{.el-row button,.el-year>button,.el-start .row{display:none}}

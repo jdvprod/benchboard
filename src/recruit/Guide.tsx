@@ -11,6 +11,7 @@ import { Beta, BetaNote } from "../ui/Beta";
 import { cloudAvailable, currentUser, updateMeta, userMeta } from "../cloud/client";
 import { MiniAuth, SignedIn } from "../cloud/MiniAuth";
 import { SchoolsBody } from "./Schools";
+import { EligibilityBody } from "./Eligibility";
 
 const KEY = "bbr-athlete";
 const BLANK: Athlete = { first: "", last: "", grad: "", pos: "", height: "" };
@@ -39,7 +40,7 @@ function Gate({ Shell, crumb, on, children }: { Shell: any; crumb: string; on: s
 const copy = async (s: string) => { try { await navigator.clipboard.writeText(s); return true; } catch { return false; } };
 
 export function GuideNav({ on }: { on: string }) {
-  return <nav className="rg-nav" aria-label="For athletes">{[["guide", "Recruiting guide"], ["schools", "My schools"], ["emails", "Emails to coaches"], ["studio", "Reel Studio"]].map(([k, l]) => <a key={k} href={"#/" + k} aria-current={on === k ? "page" : undefined}>{l}</a>)}</nav>;
+  return <nav className="rg-nav" aria-label="For athletes">{[["guide", "Recruiting guide"], ["schools", "My schools"], ["eligibility", "Eligibility"], ["emails", "Emails to coaches"], ["studio", "Reel Studio"]].map(([k, l]) => <a key={k} href={"#/" + k} aria-current={on === k ? "page" : undefined}>{l}</a>)}</nav>;
 }
 
 /* ---------- the guide ---------- */
@@ -51,7 +52,7 @@ const READY: [string, string][] = [
   ["Grades", "Unofficial transcript and GPA, plus test scores if you have them. Academics open doors to more schools and to academic aid."],
   ["Schedule", "Your club and high school schedule with your jersey number, updated before every tournament."],
   ["References", "Your club coach and high school coach, with their emails. Ask them first so they expect the call."],
-  ["Eligibility", "Register with the NCAA Eligibility Center (Division I and II) and the NAIA Eligibility Center if those levels interest you. Your counselor can check your core courses."],
+  ["Eligibility", "Register with the NCAA Eligibility Center (Division I and II) and the NAIA Eligibility Center if those levels interest you. Your counselor can check your core courses, and the Eligibility page tracks them against the rules."],
   ["An email you check", "A simple address with your name in it. Check spam every week: coaches' replies land there."],
 ];
 const YEARS: [string, string[]][] = [
@@ -91,6 +92,7 @@ function Guide({ Shell }: { Shell: any }) {
 
 /* ---------- email writer ---------- */
 export function SchoolsPage({ Shell }: { Shell: any }) { return <Gate Shell={Shell} crumb="My schools" on="schools">{() => <Shell crumb="My schools"><GuideNav on="schools" /><SchoolsBody /></Shell>}</Gate>; }
+export function EligibilityPage({ Shell }: { Shell: any }) { return <Gate Shell={Shell} crumb="College eligibility" on="eligibility">{() => <Shell crumb="College eligibility"><GuideNav on="eligibility" /><EligibilityBody /></Shell>}</Gate>; }
 export function EmailsPage({ Shell }: { Shell: any }) { return <Gate Shell={Shell} crumb="Emails to coaches" on="emails">{() => <Emails Shell={Shell} />}</Gate>; }
 function Emails({ Shell }: { Shell: any }) {
   const [a, setA] = useAthlete();

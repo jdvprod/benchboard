@@ -19,7 +19,7 @@ import { fmtAvg, fmtHit, fmtNum, fmtPct } from "../sports/volleyball/metrics";
 import type { RecruitData } from "../features/player/recruitData";
 import { College } from "./College";
 import { COLLEGE_SEARCH } from "./flags";
-import { EmailsPage, GuidePage, SchoolsPage, StudioPage } from "./Guide";
+import { EligibilityPage, EmailsPage, GuidePage, SchoolsPage, StudioPage } from "./Guide";
 import { SiteSwitch } from "../ui/SiteSwitch";
 import { SiteGate } from "../cloud/SiteGate";
 
@@ -160,6 +160,7 @@ function Landing() {
     <div className="rg-tiles">
       <a href="#/guide"><b>Recruiting guide</b><span>What coaches look for, what to have ready, and what to do each year of high school.</span></a>
       <a href="#/schools"><b>My schools</b><span>Your list of programs, where things stand with each, and the next step.</span></a>
+      <a href="#/eligibility"><b>College eligibility</b><span>Your core classes checked against the NCAA Division I and II and NAIA rules, year by year.</span></a>
       <a href="#/emails"><b>Emails to coaches</b><span>First emails, tournament schedules, follow-ups and thank-yous, written from your details.</span></a>
       <a href="#/studio"><b>Reel Studio</b><span>Drop in clips or a whole game and get a best-of plus a video for each skill, all at once.</span></a>
     </div>
@@ -181,6 +182,7 @@ function RecruitApp() {
   if (r[0] === "emails") return gated(<EmailsPage Shell={Shell} />);
   if (r[0] === "schools") return gated(<SchoolsPage Shell={Shell} />);
   if (r[0] === "studio") return gated(<StudioPage Shell={Shell} />);
+  if (r[0] === "eligibility") return gated(<EligibilityPage Shell={Shell} />);
   return gated(<Landing />);
 }
 watchErrors();

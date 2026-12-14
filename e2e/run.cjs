@@ -1497,7 +1497,7 @@ const scenarios = {
     const p = await newPage(browser);
     await p.goto(U + "recruit/"); await p.waitForTimeout(500);
     await siteSignUp(p, "athlete@e2e.test", "athlete", "Maya Chen");
-    ok("recruit landing points athletes to the guide, their schools, emails and Reel Studio", (await p.locator(".rg-tiles a").count()) === 4 && !(await p.getByText("College coach?").count()));
+    ok("recruit landing points athletes to the guide, their schools, eligibility, emails and Reel Studio", (await p.locator(".rg-tiles a").count()) === 5 && !(await p.getByText("College coach?").count()));
     await p.goto(U + "recruit/#/college"); await p.waitForTimeout(300);
     ok("college coach search is paused (no page)", !(await p.locator(".rc-auth").count()) && (await p.locator(".rg-tiles").count()) === 1);
     await p.goto(U + "recruit/#/guide"); await p.waitForTimeout(300);
@@ -1540,6 +1540,24 @@ const scenarios = {
     ok("emails: switching email keeps the details", /Maya Chen \(2028/.test(await p.locator(".rg-subj").innerText()));
     { const ax = await a11y(p); ok("emails page controls all have names", !ax.length, ax.join(" | ")); }
     if (process.env.SHOTS) await p.screenshot({ path: path.join(process.env.SHOTS, "recruit-emails.png"), fullPage: true });
+    // College eligibility: core classes against NCAA Division I and II and the NAIA standard
+    await p.getByRole("link", { name: "Eligibility", exact: true }).click(); await p.waitForTimeout(300);
+    await p.getByRole("button", { name: "Start with a typical plan" }).click(); await p.waitForTimeout(200);
+    const d1 = p.getByRole("region", { name: "NCAA Division I", exact: true });
+    ok("eligibility: a typical plan is on track for Division I", /On track if you pass/.test(await d1.locator(".el-verdict").innerText()) && /16 of 16/.test(await d1.innerText()));
+    await p.getByRole("button", { name: "Remove English 12" }).click(); await p.waitForTimeout(150);
+    ok("eligibility: a missing English class is named", /English: 1 more/.test(await d1.locator(".el-short").innerText()));
+    await p.getByLabel("Grade for English 9", { exact: true }).selectOption("D"); await p.getByLabel("Grade for Algebra I", { exact: true }).selectOption("D");
+    ok("eligibility: core GPA from graded classes", /core GPA 1\.00/.test(await d1.innerText()) && /Core GPA 1\.00 is below 2\.3/.test(await d1.innerText()));
+    await p.getByLabel("Overall high school GPA").fill("2.1"); await p.getByLabel("Top half of your class?").selectOption("y");
+    ok("eligibility: NAIA two of three", /Meets the freshman standard/.test(await p.getByRole("region", { name: "NAIA" }).innerText()));
+    await p.reload(); await p.waitForTimeout(500);
+    ok("eligibility: kept after a reload", (await p.locator(".el-row").count()) === 15 && (await p.getByLabel("Overall high school GPA").inputValue()) === "2.1");
+    { const ax = await a11y(p); ok("eligibility: controls all have names", !ax.length, ax.join(" | ")); }
+    await p.setViewportSize({ width: 390, height: 844 }); await p.waitForTimeout(200);
+    ok("eligibility: fits a phone", await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
+    if (process.env.SHOTS) await p.screenshot({ path: path.join(process.env.SHOTS, "recruit-eligibility.png"), fullPage: true });
+    await p.setViewportSize({ width: 1280, height: 900 });
     await p.getByRole("link", { name: "Reel Studio" }).click(); await p.waitForTimeout(300);
     await p.getByLabel("Add video files").setInputFiles([path.join(__dirname, "fixtures", "long.webm"), path.join(__dirname, "fixtures", "match.webm")]);
     await p.waitForTimeout(1200);
