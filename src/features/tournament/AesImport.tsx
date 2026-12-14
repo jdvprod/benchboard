@@ -13,7 +13,8 @@ import { due, keepSnap, lastSnap, mergeAes, siteName, Snap, sourceOf } from "../
 import { guessUs } from "../../tournament/paste";
 
 interface Ev { src: "aes" | "sw"; key: string; division?: string; team?: string; name: string; site?: string; start?: string; end?: string; divisions: { id: string; name: string }[] }
-const errOf = (e: any) => e?.message || "The schedule site didn't answer. Try again in a minute, or paste the schedule instead.";
+const errOf = (e: any) => e?.status === 404 ? "Schedule import isn't switched on for FloorCall yet. Paste the schedule instead for now."
+  : e?.message || "The schedule site didn't answer. Try again in a minute, or paste the schedule instead.";
 export const aesReady = () => cloudAvailable() && !!currentUser();
 const canCoach = () => { const t = team(); return !!t && !t.sample && isLinked(t.id) && !isViewer(t.id) && ["owner", "coach"].includes(roleOn(t.id) || ""); };
 
