@@ -8,12 +8,17 @@
  *   lessons.getfloorcall.com  (moved: forwards to the Lessons tab in the coaching app, athletes to Live)
  *   getfloorcall.com/motion/  FloorCall Motion (also answers at motion.getfloorcall.com once that address is added)
  * workers.dev and other test addresses work as before: /, /live/, /recruit/ side by side. */
+import { calFeed } from "../src/live/calendar.ts";
+import { CLOUD_CONFIG } from "../src/cloud/config.ts";
 const PAGE = /(\.html|\/)$/;
 export default {
   async fetch(req, env) {
     const url = new URL(req.url), host = url.hostname;
     const m = /^(app|live|recruit|beach|academy|lessons|motion|www)\.(.+)$/.exec(host);
     const test = /(^localhost$|^127\.|\.workers\.dev$)/.test(host);
+    // a team's schedule as a calendar feed families subscribe to (any address: live.…/cal/CODE.ics)
+    const cal = /^\/(?:live\/)?cal\/([^/]+)\.ics$/.exec(url.pathname);
+    if (cal) { const live = test ? `${url.origin}/live/` : `https://live.${m ? m[2] : host}/`; return calFeed(decodeURIComponent(cal[1]), CLOUD_CONFIG, live); }
     if (test) return env.ASSETS.fetch(req);
     const apex = m ? m[2] : host, kind = m ? m[1] : "home";
     const go = (sub, path) => Response.redirect(`https://${sub ? sub + "." : ""}${apex}${path}${url.search}`, 301);

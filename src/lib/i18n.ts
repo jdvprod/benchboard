@@ -75,6 +75,13 @@ export const ES: Record<string, string> = { "Live video": "Video en vivo", "You'
   "W": "G", "L": "P",
   "On the court": "En la cancha", "Rotation {n}": "Rotación {n}", "{team} serving": "{team} al saque", "Net": "Red",
   "Season in review": "La temporada", "{n} matches": "{n} partidos", "Longest win streak": "Mejor racha", "Won {n} straight": "{n} victorias seguidas", "Lost {n} straight": "{n} derrotas seguidas", "Biggest win": "Mejor victoria", "Best in a match": "Mejor marca en un partido",
+  "Put the schedule in your calendar": "Pon el calendario del equipo en tu teléfono",
+  "Subscribe once. Games, tournament matches and practices show up in your phone's calendar and update by themselves when a time or court changes.": "Suscríbete una vez. Los partidos, los partidos de torneo y los entrenamientos aparecen en el calendario de tu teléfono y se actualizan solos cuando cambia una hora o una cancha.",
+  "Subscribe (iPhone, iPad, Mac, Outlook)": "Suscribirse (iPhone, iPad, Mac, Outlook)",
+  "Add to Google Calendar": "Agregar a Google Calendar",
+  "Copied": "Copiado", "TBD": "Por definir",
+  "Copy the calendar link": "Copiar el enlace del calendario",
+  "Download once instead": "Mejor descargarlo una vez",
   "Your teams": "Tus equipos", "Add to calendar": "Agregar al calendario", "Remove {team}": "Quitar {team}",
   // tournament
   "Working: {x}": "Arbitrando: {x}", "Court {n}": "Cancha {n}", "Ref duty": "Arbitraje", "Upcoming": "Próximo", "Bracket": "Llave", "Pool": "Grupo", "{pool} standings": "Tabla del {pool}", "Live now": "En vivo ahora",

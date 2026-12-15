@@ -17,7 +17,8 @@ import { FamilyGuide, GuideCard } from "./Guide";
 import { Avatar, TeamLogo } from "../ui/Logo";
 import { NotifyCard } from "./Notify";
 import { tr } from "../lib/i18n";
-import { icsFile, CalItem } from "../lib/ics";
+import { icsFile } from "../lib/ics";
+import { feedPath, teamCalendar } from "./calendar";
 import { seasonSummary } from "../sports/volleyball/seasonSummary";
 
 type Tab = "home" | "schedule" | "stats" | "roster" | "news" | "plays";
@@ -44,7 +45,7 @@ export function TeamHub({ code, d, fresh, view }: { code: string; d: SeasonData;
     </header>
     <nav ref={tabs} className="lv-tabs" aria-label={tr("Team sections")}>{([["home", "Home"], ["schedule", "Schedule"], ["stats", "Stats"], ["roster", "Roster"], ["news", "News"], ["plays", "Plays"]] as [Tab, string][]).map(([k, l]) => <a key={k} href={href(k === "home" ? "" : k)} aria-current={tab === k ? "page" : undefined}>{tr(l)}</a>)}</nav>
     {tab === "home" && <Home d={d} games={games} team={team} code={code} fresh={fresh} P={P} />}
-    {tab === "schedule" && <Schedule d={d} games={games.filter(isResult)} code={code} all />}
+    {tab === "schedule" && <><Schedule d={d} games={games.filter(isResult)} code={code} all /><CalendarCard d={d} code={code} /></>}
     {tab === "stats" && <SeasonStats games={games} P={P} code={code} />}
     {tab === "roster" && <Roster d={d} games={games} code={code} />}
     {tab === "news" && <TeamNews code={code} team={team} full />}
@@ -97,19 +98,27 @@ function SeasonReview({ games, P, code }: { games: Game[]; P: Map<string, LPlaye
   </section>;
 }
 
-/** Every upcoming match and tournament game as a calendar file the phone opens in its calendar app. */
+/** Every upcoming match, tournament game and practice as a calendar file, for a one-time download. */
 function addToCalendar(d: SeasonData, code: string) {
-  const today = todayISO(), team = d.team?.name || "Team", page = location.href.split("#")[0] + "#/t/" + code;
-  const items: CalItem[] = (d.team?.schedule || []).filter((x) => x.date >= today).map((x) => ({ uid: "s-" + x.id, date: x.date, time: x.time, title: `${team} ${x.site === "away" ? "at" : "vs"} ${x.opp}`, where: x.event || undefined, note: page }));
-  for (const t of d.team?.tournaments || []) {
-    if ((t.end || t.start) < today) continue;
-    const ours = t.games.filter((g) => g.stage !== "work");
-    if (!ours.length) items.push({ uid: "t-" + t.id, date: t.start, title: `${team} · ${t.name}`, where: t.site, note: page });
-    for (const g of ours) items.push({ uid: "g-" + g.id, date: g.day || t.start, time: g.time, title: `${team} vs ${g.opp} · ${t.name}`, where: [t.site, g.court ? tr("Court {n}", { n: g.court }) : ""].filter(Boolean).join(" · ") || undefined, note: page, minutes: 60 });
-  }
-  for (const p of d.practices || []) if (p.date >= today) items.push({ uid: "p-" + p.id, date: p.date, time: p.start, title: `${team} ${tr("practice")}${p.title && !/^practice$/i.test(p.title) ? ": " + p.title : ""}`, note: page });
-  const blob = new Blob([icsFile(team, items)], { type: "text/calendar" }), a = document.createElement("a");
+  const team = d.team?.name || "Team", page = location.href.split("#")[0] + "#/t/" + code;
+  const blob = new Blob([icsFile(team, teamCalendar(d, page, todayISO(), tr))], { type: "text/calendar" }), a = document.createElement("a");
   a.href = URL.createObjectURL(blob); a.download = `${team} schedule.ics`.replace(/[^\w\- .]+/g, ""); document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+}
+
+/** Subscribe once and the phone's calendar keeps itself current: new games, practices, and time or court changes. */
+function CalendarCard({ d, code }: { d: SeasonData; code: string }) {
+  const feed = new URL(feedPath(code).slice(1), location.href.split("#")[0]).href, webcal = feed.replace(/^https?:/, "webcal:");
+  const copy = () => navigator.clipboard?.writeText(feed).then(() => { const b = document.getElementById("lv-cal-copy"); if (b) { b.textContent = tr("Copied"); setTimeout(() => (b.textContent = tr("Copy the calendar link")), 2000); } }).catch(() => {});
+  return <section className="lv-card lv-cal" aria-label={tr("Put the schedule in your calendar")}>
+    <h2>{tr("Put the schedule in your calendar")}</h2>
+    <p className="lv-note">{tr("Subscribe once. Games, tournament matches and practices show up in your phone's calendar and update by themselves when a time or court changes.")}</p>
+    <div className="lv-cal-btns">
+      <a className="btn primary" href={webcal}>{tr("Subscribe (iPhone, iPad, Mac, Outlook)")}</a>
+      <a className="btn" href={`https://calendar.google.com/calendar/r?cid=${encodeURIComponent(webcal)}`} target="_blank" rel="noopener">{tr("Add to Google Calendar")}</a>
+      <button id="lv-cal-copy" className="btn" onClick={copy}>{tr("Copy the calendar link")}</button>
+      <button className="btn ghost" onClick={() => addToCalendar(d, code)}>{tr("Download once instead")}</button>
+    </div>
+  </section>;
 }
 
 const addDays = (iso: string, n: number) => { const x = new Date(iso + "T12:00"); x.setDate(x.getDate() + n); return x.toISOString().slice(0, 10); };
@@ -124,7 +133,7 @@ function Schedule({ d, games, code, all }: { d: SeasonData; games: Game[]; code:
   const tns = all ? (d.team?.tournaments || []).filter((t) => (t.end || t.start) >= today).sort((a, b) => a.start.localeCompare(b.start)) : [];
   return <>
     {tns.map((t) => <TournamentCard key={t.id} t={t} team={d.team?.name || "Team"} games={seasonGames(d)} code={code} players={d.players} server={d.scheduleChanges} />)}
-    {upcoming.length > 0 && <section className="lv-card"><div className="lv-h"><h2>{tr("Coming up")}</h2>{!all ? <a href={`#/t/${code}/schedule`}>{tr("Full schedule ›")}</a> : <button className="btn sm" onClick={() => addToCalendar(d, code)}>{tr("Add to calendar")}</button>}</div>
+    {upcoming.length > 0 && <section className="lv-card"><div className="lv-h"><h2>{tr("Coming up")}</h2>{!all ? <a href={`#/t/${code}/schedule`}>{tr("Full schedule ›")}</a> : <a className="btn sm" href="#lv-cal" onClick={(e) => { e.preventDefault(); document.querySelector(".lv-cal")?.scrollIntoView({ behavior: "smooth" }); }}>{tr("Add to calendar")}</a>}</div>
       <RsvpFor R={R} players={d.players} />
       <ul className="lv-games">{upcoming.map((x) => <li key={x.id}><span className="lv-date">{fmtDay(x.date)}{x.time ? <small>{fmtTime(x.time)}</small> : null}</span>{x.practice ? <b className="lv-prac">{tr("Practice")}{x.opp && !/^practice$/i.test(x.opp) ? <span className="lv-ev"> · {x.opp}</span> : null}</b> : <b>{tr(x.site === "away" ? "at " : "vs ")}{x.opp}</b>}<span className="lv-ev">{x.event}</span><RsvpRow item={x.id} label={x.practice ? tr("Practice") : x.opp} R={R} />{x.practice && x.plan && x.plan.length > 0 && <PlanList start={x.time} plan={x.plan} />}<JobRow item={x.id} jobs={(x as any).jobs || []} J={J} /></li>)}</ul>
       <RsvpSignIn R={R} team={d.team?.name || tr("the team")} /></section>}

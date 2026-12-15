@@ -1161,7 +1161,15 @@ const scenarios = {
       await T.context().close(); }
     // families: calendar and their teams list
     await P.goto(teamUrl + "/schedule"); await P.waitForTimeout(800);
-    { const f = await download(P, () => P.getByRole("button", { name: "Add to calendar" }).click()); const ics = f.text();
+    { const card = P.getByRole("region", { name: "Put the schedule in your calendar" });
+      const sub = await card.getByRole("link", { name: /^Subscribe/ }).getAttribute("href"), g = await card.getByRole("link", { name: "Add to Google Calendar" }).getAttribute("href");
+      const code = teamUrl.split("#/t/")[1];
+      ok("calendar: subscribe link is a webcal feed for this team", new RegExp(`^webcal://localhost:\\d+/live/cal/${code}\\.ics$`).test(sub || ""), sub);
+      ok("calendar: Google Calendar link subscribes to the same feed", (g || "").startsWith("https://calendar.google.com/calendar/r?cid=") && decodeURIComponent(g.split("cid=")[1]) === sub, g);
+      await P.getByRole("link", { name: "Add to calendar" }).click(); await P.waitForTimeout(600);
+      ok("calendar: Add to calendar takes you to the calendar options", await card.evaluate((e) => { const r = e.getBoundingClientRect(); return r.top < innerHeight && r.bottom > 0; }));
+      { const ax = await a11y(P); ok("calendar: controls all have names", !ax.length, ax.join(" | ")); } }
+    { const f = await download(P, () => P.getByRole("button", { name: "Download once instead" }).click()); const ics = f.text();
       ok("Add to calendar gives the upcoming matches", f.name.endsWith(".ics") && (ics.match(/BEGIN:VEVENT/g) || []).length === 2 && ics.includes("SUMMARY:Clovis North vs Central") && ics.includes("SUMMARY:Clovis North at Clovis West") && new RegExp(`DTSTART:\\d{4}${mmdd(3)}T180000`).test(ics), ics.slice(0, 400)); }
     // availability: a parent says she can make the next match; the coach sees who answered
     ok("signed out, the schedule invites families to answer", (await P.locator(".lv-rsvp-in").count()) === 1 && (await P.locator(".lv-rsvp").count()) === 0);
@@ -1248,7 +1256,7 @@ const scenarios = {
     { const li = P.locator(".lv-games li", { hasText: "Practice" });
       ok("upcoming practices show on the Live schedule", (await li.count()) === 1 && (await li.locator(".lv-rsvp").count()) === 1, await P.locator(".lv-games").first().innerText().catch(() => ""));
       await li.getByRole("button", { name: "Can't go" }).click(); await P.waitForTimeout(500);
-      const ics = await download(P, () => P.getByRole("button", { name: "Add to calendar" }).click()); ok("practices are in the team calendar file", /SUMMARY:Clovis North practice/.test(ics.text())); }
+      const ics = await download(P, () => P.getByRole("button", { name: "Download once instead" }).click()); ok("practices are in the team calendar file", /SUMMARY:Clovis North practice/.test(ics.text())); }
     await A.reload(); await A.waitForTimeout(1500);
     await A.locator(".att .mu-avail summary").click().catch(() => {});
     ok("the coach sees who may miss practice on the plan", /Players who may miss it: #7 Maya/.test(await A.locator(".att .mu-avail").innerText().catch(() => "")), await A.locator(".att").innerText().catch(() => "none"));
