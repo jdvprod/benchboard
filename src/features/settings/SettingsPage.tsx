@@ -194,7 +194,7 @@ function SetupCheck() {
     if (getKey()) out.push({ label: "AI features", state: "ok", detail: "Using your own Anthropic key on this device." });
     else if (!user) out.push({ label: "AI features", state: "wait", detail: "Sign in first; then this checks the server AI." });
     else {
-      try { await fn("ai", { ping: true }); out.push({ label: "AI features", state: "ok", detail: "The ai Edge Function is deployed and has its Anthropic key." }); }
+      try { const r: any = await fn("ai", { ping: true }); out.push({ label: "AI features", state: "ok", detail: `The ai Edge Function is deployed${r?.provider ? ` and set to ${r.provider === "anthropic" ? "Claude" : r.provider === "openai" ? "OpenAI" : "your own AI server"}${r.model ? ` (${r.model})` : ""}` : ""}.` }); }
       catch (e: any) {
         out.push(e?.status === 404 ? { label: "AI features", state: "todo", detail: "The ai Edge Function isn't deployed. Supabase → Edge Functions → Deploy a new function → Via Editor, name it ai, paste supabase/functions/ai/index.ts." }
           : e?.status === 503 ? { label: "AI features", state: "todo", detail: "The ai function is deployed but has no key. Supabase → Edge Functions → Secrets: add ANTHROPIC_API_KEY." }

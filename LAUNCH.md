@@ -45,6 +45,12 @@ Then run `npm run launch-check`. Everything should say `ok` (the `site.url` line
    - Test: sign up with a Gmail address and a school address. Both should get the confirmation within a minute, from `no-reply@getfloorcall.com`, not in spam.
 4. **Edge Functions → Deploy a new function → Via Editor**:
    - `ai`: paste `supabase/functions/ai/index.ts` and turn **off** "Verify JWT" (the function checks the sign-in itself). Secret: `ANTHROPIC_API_KEY`.
+     - **Choosing the AI** (optional; Claude is the default). Set `AI_PROVIDER` in Edge Function Secrets:
+       - `anthropic`: `ANTHROPIC_API_KEY`.
+       - `openai`: `OPENAI_API_KEY` (uses `gpt-6.3-astra` unless `AI_MODEL` says otherwise).
+       - `local`: your own model behind any OpenAI-compatible server (Ollama, vLLM, LM Studio, llama.cpp). `AI_BASE_URL` = its public **https** address ending in `/v1`, `AI_MODEL` = the model's name, and `AI_API_KEY` if the server asks for one.
+       - Any provider: `AI_MODEL_FAST` and `AI_MODEL_BEST` pick other models for quick and hard jobs.
+       - Switch any time; the app doesn't change. Settings → Setup check shows which AI is answering.
    - `notify`: paste `supabase/functions/notify/index.ts`, and turn **off** "Verify JWT" for it. Secrets: `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` (make them in the app: Settings → Setup check → Make notification keys) and `VAPID_SUBJECT` (`mailto:` + your contact email).
 
    - **Updating a function later** (only when `supabase/functions/...` changes): Edge Functions → click the function → **Code** → select all, paste the new `index.ts` from the repo → **Deploy**. Secrets stay as they are. Or from a terminal with the Supabase CLI: `supabase functions deploy ai --no-verify-jwt` (and the same for `notify`).

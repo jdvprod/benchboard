@@ -19,10 +19,10 @@ export const AI_ERRORS: Record<string, string> = {
   server_off: "AI isn't switched on for this app yet. Add your own Anthropic key in Settings for now.",
   bad_key: "The API key didn't work. Check it in Settings.",
   rate_limited: "Too many requests right now. Wait a moment and try again.",
-  offline: "Couldn't reach Claude. Check your internet connection.",
+  offline: "Couldn't reach the AI. Check your internet connection.",
   cancelled: "Stopped.",
   invalid_json: "The answer came back in the wrong shape. Try again.",
-  upstream: "Claude couldn't finish that. Try again.",
+  upstream: "The AI couldn't finish that. Try again.",
 };
 
 /** A picture sent along with the prompt (JPEG, base64 without the data: prefix). At most 4, each under ~1.5 MB. */
