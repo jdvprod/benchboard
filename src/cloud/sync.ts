@@ -153,6 +153,17 @@ export function syncNow(): Promise<void> {
   return running;
 }
 
+/** Just the newest plays for one team: the Bench screen asks every few seconds while a coach watches, without the rest
+ *  of a full sync (roles, fees, announcements, uploads). Skipped while a full sync is running; it pulls too. */
+let pulling = false;
+export async function pullTeam(teamId: string): Promise<boolean> {
+  if (pulling || running || !cloudAvailable() || !currentUser() || !S.teams.includes(teamId)) return false;
+  pulling = true;
+  try { const changed = await pull(teamId); setStatus({ last: Date.now() }); return changed; }
+  catch { return false; }
+  finally { pulling = false; }
+}
+
 /* ---------- team actions ---------- */
 /** Upload a team that only lives on this device, so other coaches can join it. */
 export async function linkTeam(teamId: string) {

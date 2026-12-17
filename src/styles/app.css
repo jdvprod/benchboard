@@ -1810,3 +1810,4 @@ body.nav-mini .qs-open kbd{display:none}
 .bn-alerts li.urgent{border-left-color:#c62828;font-weight:700}
 .bn-empty{margin:0;color:var(--muted)}
 .bn-plays{margin:0;padding-left:20px;display:grid;gap:4px;font-size:15.5px}
+.bn-quiet{margin:0;padding:8px 12px;border-radius:10px;background:color-mix(in srgb,#d97706 14%,transparent);border:1px solid #d97706;text-align:center;font-size:15px}

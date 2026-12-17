@@ -166,7 +166,7 @@ const scenarios = {
     const hitting = () => B.getByRole("region", { name: "Hitting" });
     ok("bench screen: the iPad shows the keeper's match and score", /Rival Prep/.test(await B.locator(".bn-now").innerText()) && (await B.locator(".bn-pts").first().innerText()) === "3", await B.locator(".bn-now").innerText());
     ok("bench screen: live hitting from the keeper's taps", /Nia/.test(await hitting().innerText()) && /\b3\b/.test(await hitting().locator("tbody tr").first().innerText()), await hitting().innerText());
-    ok("bench screen: it says it's live and when it last updated", /Live/.test(await B.locator(".bn-live").innerText()) && /Updated/.test(await B.locator(".bn-meta").innerText()));
+    ok("bench screen: it says it's live, when the last play came in and when it last checked", /Live/.test(await B.locator(".bn-live").innerText()) && /Last play .* · checked/.test(await B.locator(".bn-meta").innerText()), await B.locator(".bn-meta").innerText());
     // the keeper keeps going; the iPad catches up by itself
     await A.locator(".pl", { hasText: "Nia" }).first().click(); await A.getByRole("button", { name: "Kill", exact: true }).click(); await skipIfAsked(A);
     await A.waitForTimeout(2000); await B.waitForTimeout(7000);

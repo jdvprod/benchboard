@@ -2,13 +2,14 @@
  *  changes a stat), big type, and each coach picks the cards they want on this device. Updates every few seconds:
  *  the stat keeper's taps reach the team in the cloud, or straight over Link phones when the gym has no internet. */
 import { useEffect, useState } from "react";
-import { currentMatch, get, matchesOf, playerName, replayOf, setPrefs, state, team, useVersion } from "../../data/store";
+import { currentMatch, eventsOf, get, matchesOf, playerName, replayOf, setPrefs, state, team, useVersion } from "../../data/store";
 import { aggregate, runOf, serverOf } from "../../sports/volleyball/engine";
 import { fmtAvg, fmtHit, fmtPct, hitting, passAvg, ratio, serveErrors, serveInPct, teamMetrics } from "../../sports/volleyball/metrics";
 import { benchAlerts, BENCH_CARDS, BENCH_DEFAULT } from "../../sports/volleyball/bench";
-import { isLinked, status, syncNow } from "../../cloud/sync";
+import { isLinked, pullTeam, status } from "../../cloud/sync";
 import { sideNames } from "../../app/Scoreboard";
 import { logText } from "../track/Tracker";
+import { linksNow } from "../../cloud/peer";
 
 const ago = (ms: number) => { const s = Math.round((Date.now() - ms) / 1000); return s < 5 ? "just now" : s < 60 ? `${s} s ago` : `${Math.round(s / 60)} min ago`; };
 
@@ -16,12 +17,12 @@ export function BenchPage() {
   useVersion();
   const t = team()!, cur = currentMatch();
   const [, tick] = useState(0);
-  const linked = isLinked(t.id);
+  const linked = isLinked(t.id), peers = linksNow().filter((l) => l.state === "open").length;
   // faster than the usual sync while a coach is watching the bench screen
   useEffect(() => {
-    const iv = setInterval(() => { if (linked && document.visibilityState === "visible") syncNow().catch(() => {}); tick((n) => n + 1); }, 3000);
+    const iv = setInterval(() => { if (linked && document.visibilityState === "visible") pullTeam(t.id).catch(() => {}); tick((n) => n + 1); }, 3000);
     return () => clearInterval(iv);
-  }, [linked]);
+  }, [linked, t.id]);
   const games = matchesOf().filter((m) => m.kind === "match");
   const [pick, setPick] = useState("");
   const m = (pick && get("matches", pick)) || (cur && cur.kind === "match" ? cur : null) || games.find((g) => g.status === "live") || games[0];
@@ -31,6 +32,9 @@ export function BenchPage() {
 
   if (!m) return <div className="page bench"><section className="card"><h2>Bench</h2><p>Nothing to follow yet. When someone starts tracking a match on the Track tab, its live stats show up here for every coach on the team.</p></section></div>;
   const R = replayOf(m)!, c = R.cur, names = sideNames(m, t.name), live = m.status === "live" && !R.matchOver;
+  const evs = eventsOf(m.id), lastTs = evs.length ? evs[evs.length - 1].ts : null;
+  // a live match with no new play for three minutes: maybe a long timeout, maybe the keeper's phone lost the internet
+  const quiet = live && linked && lastTs != null && Date.now() - lastTs > 180_000;
   const setOnly = prefs.scope === "set" && !!c;
   const A = aggregate(setOnly ? [c!] : R.sets), M = teamMetrics(A);
   const name = (id: string) => playerName(id);
@@ -51,15 +55,16 @@ export function BenchPage() {
       </div>
       <div className="bn-meta">
         <span className={"bn-live" + (live ? " on" : "")}>{live ? "Live" : m.status === "live" ? "Paused" : "Not live"}</span>
-        <span>{linked ? `Updated ${ago(status.last || Date.now())}` : "On this device only"}</span>
+        <span>{lastTs ? `Last play ${ago(Math.min(lastTs, Date.now()))}` : "No plays yet"}{linked ? ` · checked ${ago(status.last || Date.now())}` : peers ? ` · linked to ${peers} phone${peers > 1 ? "s" : ""}` : " · this device only"}</span>
         <div className="seg-mini" role="group" aria-label="Stats for">
           <button aria-pressed={setOnly} onClick={() => setB({ scope: "set" })}>This set</button>
           <button aria-pressed={!setOnly} onClick={() => setB({ scope: "match" })}>Match</button>
         </div>
         <button className="btn sm ghost" aria-expanded={edit} onClick={() => setEdit(!edit)}>Choose cards</button>
       </div>
+      {quiet && <p className="bn-quiet" role="status">No new plays for {Math.round((Date.now() - lastTs!) / 60000)} minutes. If the match is still going, check that the stat keeper's phone is online (or link phones from the Track tab).</p>}
       {edit && <fieldset className="bn-pick"><legend>Show on this device</legend>{BENCH_CARDS.map(([k, l]) => <label key={k}><input type="checkbox" checked={show(k)} onChange={() => toggle(k)} /> {l}</label>)}</fieldset>}
-      {!linked && <p className="bn-note">Only this device's stats show here. To follow another device's tracking, share the team with your coaches (Team → Coaches), or link phones from the Track tab when there's no internet.</p>}
+      {!linked && !peers && <p className="bn-note">Only this device's stats show here. To follow another device's tracking, share the team with your coaches (Team → Coaches), or link phones from the Track tab when there's no internet.</p>}
       {games.length > 1 && <label className="bn-match"><span>Match</span><select value={m.id} onChange={(e) => setPick(e.target.value)}>{games.map((g) => <option key={g.id} value={g.id}>{g.opp} · {g.date}{g.status === "live" ? " (live)" : ""}</option>)}</select></label>}
     </section>
 
