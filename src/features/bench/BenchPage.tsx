@@ -41,6 +41,10 @@ export function BenchPage() {
   const run = runOf(c), srv = c ? serverOf(c) : null;
   const alerts = benchAlerts(A, name, { R: live ? R : null, them: names.them, setOnly });
   const players = Object.entries(A.ps);
+  // between sets: the set that just ended, until the next one is a few rallies in
+  const done = R.sets.filter((x) => x.over), prev = done[done.length - 1];
+  const between = !!prev && !R.matchOver && (!c || c === prev || c.rallies.length < 3);
+  const recap = between ? (() => { const P = aggregate([prev]), PM = teamMetrics(P); return { P, PM, alerts: benchAlerts(P, name, { setOnly: true }).slice(0, 3) }; })() : null;
   const show = (k: string) => prefs.cards.includes(k);
   const toggle = (k: string) => setB({ cards: show(k) ? prefs.cards.filter((x) => x !== k) : BENCH_CARDS.map(([x]) => x).filter((x) => x === k || prefs.cards.includes(x)) });
 
@@ -48,10 +52,10 @@ export function BenchPage() {
     <section className="bn-now" aria-label="Score">
       <div className="bn-score"><span className="bn-team">{names.us}</span><b className="bn-pts">{c?.us ?? 0}</b><span className="bn-dash">–</span><b className="bn-pts them">{c?.them ?? 0}</b><span className="bn-team">{names.them}</span></div>
       <div className="bn-facts">
-        <span>{R.matchOver ? "Final" : `Set ${c?.n ?? 1}`} · sets {R.wonUs}–{R.wonThem}</span>
-        {c && live && <span>Rotation {c.rot}{srv ? ` · ${c.serve === "us" ? name(srv) + " serving" : names.them + " serving"}` : ""}</span>}
+        <span>{R.matchOver ? "Final" : c?.over ? `Set ${c.n} final` : `Set ${c?.n ?? 1}`} · sets {R.wonUs}–{R.wonThem}</span>
+        {c && live && !c.over && <span>Rotation {c.rot}{srv ? ` · ${c.serve === "us" ? name(srv) + " serving" : names.them + " serving"}` : ""}</span>}
         {c && <span>Timeouts left {Math.max(0, 2 - c.to.us)} · subs {c.subs}</span>}
-        {run.n >= 2 && <span className={run.side === "us" ? "bn-up" : "bn-down"}>{run.side === "us" ? names.us : names.them} on a {run.n}–0 run</span>}
+        {run.n >= 2 && !c?.over && <span className={run.side === "us" ? "bn-up" : "bn-down"}>{run.side === "us" ? names.us : names.them} on a {run.n}–0 run</span>}
       </div>
       <div className="bn-meta">
         <span className={"bn-live" + (live ? " on" : "")}>{live ? "Live" : m.status === "live" ? "Paused" : "Not live"}</span>
@@ -67,6 +71,17 @@ export function BenchPage() {
       {!linked && !peers && <p className="bn-note">Only this device's stats show here. To follow another device's tracking, share the team with your coaches (Team → Coaches), or link phones from the Track tab when there's no internet.</p>}
       {games.length > 1 && <label className="bn-match"><span>Match</span><select value={m.id} onChange={(e) => setPick(e.target.value)}>{games.map((g) => <option key={g.id} value={g.id}>{g.opp} · {g.date}{g.status === "live" ? " (live)" : ""}</option>)}</select></label>}
     </section>
+
+    {recap && <section className="card bn-recap" aria-label={`Set ${prev.n} recap`}>
+      <h2>Set {prev.n}: {prev.us > prev.them ? "won" : "lost"} {prev.us}–{prev.them}</h2>
+      <div className="bn-kpis">
+        <div><b>{fmtPct(recap.PM.sideOut)}</b><span>side-out</span></div>
+        <div><b>{fmtAvg(recap.PM.passAvg)}</b><span>pass avg</span></div>
+        <div><b>{fmtHit(recap.PM.hitting)}</b><span>hitting</span></div>
+        <div><b>{serveErrors(recap.P.T)}</b><span>missed serves</span></div>
+      </div>
+      {recap.alerts.length ? <><h3>Talk about</h3><ul>{recap.alerts.map((a) => <li key={a.key} className={"bn-" + a.tone}>{a.text}</li>)}</ul></> : <p className="bn-empty">No big problems in that set.</p>}
+    </section>}
 
     <div className="bn-grid">
       {show("alerts") && <section className="card bn-card bn-alerts" aria-label="Needs attention"><h2>Needs attention</h2>

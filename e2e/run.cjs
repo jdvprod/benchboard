@@ -179,6 +179,12 @@ const scenarios = {
     ok("bench screen: the iPad remembers its cards", (await B.getByRole("region", { name: "Their hitters" }).count()) === 1 && (await B.getByRole("region", { name: "Rotations" }).count()) === 0);
     await B.getByRole("button", { name: "Match", exact: true }).click(); await B.waitForTimeout(200);
     ok("bench screen: this set or the whole match", (await B.getByRole("button", { name: "Match", exact: true }).getAttribute("aria-pressed")) === "true");
+    // the keeper finishes the set: between sets, the iPad shows a recap to talk through
+    await A.locator("button.ctrl", { hasText: /^Tracking/ }).click(); await A.getByRole("button", { name: /^Score only/ }).click(); await A.getByRole("button", { name: "Done", exact: true }).click();
+    for (let i = 0; i < 21; i++) { await A.getByRole("button", { name: "Our point", exact: true }).click(); await A.waitForTimeout(40); }
+    await A.waitForTimeout(2500); await B.waitForTimeout(6000);
+    if (process.env.SHOTS) await B.screenshot({ path: path.join(process.env.SHOTS, "bench-recap.png") });
+    { const rc = B.getByRole("region", { name: "Set 1 recap" }); ok("bench screen: between sets, a recap of the set just played", (await rc.count()) === 1 && /Set 1: won 25–0/.test(await rc.innerText()) && /side-out/.test(await rc.innerText()), (await rc.count()) ? await rc.innerText() : await B.locator(".bn-now").innerText()); }
     { const ax = await a11y(B); ok("bench screen: controls all have names", !ax.length, ax.join(" | ")); }
     ok("bench screen: fits the iPad", await B.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
     await B.setViewportSize({ width: 390, height: 844 }); await B.waitForTimeout(300);
