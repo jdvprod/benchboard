@@ -62,7 +62,7 @@ export function AutoStat({ m, vid, onSeek }: { m: Match; vid: { current: HTMLVid
     if (!court || !vid.current) return;
     setErr(""); setRead(null); setWho(() => ({})); setDrop(() => new Set()); stop.current = false; setBusy({ f: 0, msg: "loading the detector" });
     try {
-      const r = await readFilm(vid.current, court.corners, windows(how), { scout: how === "whole", onProgress: (f, msg) => setBusy({ f, msg }), stop: () => stop.current });
+      const r = await readFilm(vid.current, court.corners, windows(how), { hits: get("matches", m.id)?.hits, scout: how === "whole", onProgress: (f, msg) => setBusy({ f, msg }), stop: () => stop.current });
       setRead(r);
       // no whistle to go by: the rallies the ball showed become the film's rallies (skip dead time, rally clips)
       if (how === "whole" && !rallies.length && r.rallies.length) patch("matches", m.id, { rallies: r.rallies.map((x) => ({ start: Math.max(0, +(x.start - 1).toFixed(1)), end: +(x.end + 1).toFixed(1) })) });

@@ -24,6 +24,7 @@ import { Movement } from "./Movement";
 import { SkillClips } from "./SkillClips";
 import { bestOf, crossedEnd, DECODE_LIMIT, findWhistles, Frame, frameFromAnalyser, loudMoments, Rally, rallyCheck, ralliesFrom, scanFile, scanStream, withHype } from "../../film/rallies";
 import { canStreamAudio } from "../../film/mp4audio";
+import { Hit, keepHits } from "../../film/contacts";
 import { ReelMaker } from "../../film/ReelMaker";
 import { aiAvailable, askJson } from "../../ai/client";
 import { addToSession, sessionsOf, SessionsPanel } from "./Sessions";
@@ -185,20 +186,23 @@ function FilmWork({ m }: { m: Match }) {
     // formats); last, play a hidden copy fast and listen
     const ac = new AbortController(); stopScan.current = () => ac.abort();
     if (blob && canStreamAudio()) {
-      try { const { whistles, duration, frames } = await scanStream(blob, (text, f) => setScan({ text, f }), ac.signal); saveRallies(whistles, duration, frames); return; }
+      try { const { whistles, duration, frames, hits } = await scanStream(blob, (text, f) => setScan({ text, f }), ac.signal); saveRallies(whistles, duration, frames, hits); return; }
       catch (e: any) { if (e?.name === "AbortError") { setScan(null); return; } /* not an MP4 with AAC sound: try the next way */ }
     }
     if (blob && blob.size <= DECODE_LIMIT) {
       try {
-        const { whistles, duration, frames } = await scanFile(blob, (text, f) => setScan({ text, f }), ac.signal);
-        saveRallies(whistles, duration, frames); return;
+        const { whistles, duration, frames, hits } = await scanFile(blob, (text, f) => setScan({ text, f }), ac.signal);
+        saveRallies(whistles, duration, frames, hits); return;
       } catch (e: any) { if (e?.name === "AbortError") { setScan(null); return; } /* fall through to listening */ }
     }
     listenScan();
   };
-  const saveRallies = (whistles: number[], duration: number, frames: Frame[]) => {
+  const saveRallies = (whistles: number[], duration: number, frames: Frame[], heard?: Hit[]) => {
     const rs = withHype(frames, ralliesFrom(whistles, duration)), moments = rs.length ? [] : loudMoments(frames, { duration });
-    patch("matches", m.id, { rallies: rs, moments }); setScan(null); stopScan.current = null;
+    // ball contacts heard in the sound: AI stats uses them to catch touches the camera lost (only rallies' are kept;
+    // with no whistles, the strongest few thousand across the film)
+    const hits = heard ? (rs.length ? keepHits(heard, rs) : keepHits(heard, [{ start: 0, end: duration }], 12).slice(0, 4000)) : undefined;
+    patch("matches", m.id, { rallies: rs, moments, ...(hits ? { hits } : {}) }); setScan(null); stopScan.current = null;
     toast(rs.length ? `Found ${plural(rs.length, "rally", "rallies")}, ranked by the crowd's reaction. Skipping dead time is on.`
       : moments.length ? `No referee whistles heard, but the crowd marked ${plural(moments.length, "big moment")}. They're in Rallies.` : "No referee whistles heard in this video. You can still stat and clip it.");
     if (!rs.length && moments.length) setTab("rallies");

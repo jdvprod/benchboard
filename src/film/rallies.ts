@@ -2,6 +2,8 @@
  * a quarter second or more (cheering is noisy, shoe squeaks are short). The first whistle is the serve, the next
  * one ends the rally. Pure: works on frames from a decoded file or from the live audio while the video plays. */
 
+import { Hit, HitListener, hitsOf } from "./contacts";
+
 export interface Frame { t: number; peak: number; band: number; level: number; loud?: number; hz?: number } // t seconds; peak = strongest band bin / all; band = band share; level = band power; loud = power outside the whistle band (crowd, bench)
 /** h: how big the moment was, 0–1, from the crowd's reaction and the rally's length (see hypeScores). */
 export interface Rally { start: number; end: number; h?: number }
@@ -150,7 +152,7 @@ export function monoOf(buf: { numberOfChannels: number; length: number; getChann
 export const DECODE_LIMIT = 700 * 1024 * 1024;
 
 /** Scan a video file: decode its audio at a low sample rate and find the whistles. */
-export async function scanFile(file: Blob, onProgress?: (text: string, f: number) => void, signal?: AbortSignal): Promise<{ whistles: number[]; duration: number; frames: Frame[] }> {
+export async function scanFile(file: Blob, onProgress?: (text: string, f: number) => void, signal?: AbortSignal): Promise<{ whistles: number[]; duration: number; frames: Frame[]; hits: Hit[] }> {
   onProgress?.("Reading the film…", 0.02);
   const data = await file.arrayBuffer();
   if (signal?.aborted) throw new DOMException("stopped", "AbortError");
@@ -161,18 +163,18 @@ export async function scanFile(file: Blob, onProgress?: (text: string, f: number
   if (signal?.aborted) throw new DOMException("stopped", "AbortError");
   onProgress?.("Listening for whistles…", 0.4);
   await new Promise((r) => setTimeout(r, 0));
-  const frames = framesOf(monoOf(buf), buf.sampleRate, (f) => onProgress?.("Listening for whistles…", 0.4 + f * 0.55));
-  return { whistles: findWhistles(frames), duration: buf.duration, frames };
+  const mono = monoOf(buf), frames = framesOf(mono, buf.sampleRate, (f) => onProgress?.("Listening for whistles and ball contacts…", 0.4 + f * 0.55));
+  return { whistles: findWhistles(frames), duration: buf.duration, frames, hits: hitsOf(mono, buf.sampleRate) };
 }
 
 /** Scan a long MP4/MOV film by streaming its sound (see mp4audio.ts): any length, small memory. */
-export async function scanStream(file: Blob, onProgress?: (text: string, f: number) => void, signal?: AbortSignal): Promise<{ whistles: number[]; duration: number; frames: Frame[] }> {
+export async function scanStream(file: Blob, onProgress?: (text: string, f: number) => void, signal?: AbortSignal): Promise<{ whistles: number[]; duration: number; frames: Frame[]; hits: Hit[] }> {
   const { streamAudio } = await import("./mp4audio");
-  let framer: Framer | null = null;
+  let framer: Framer | null = null, ears: HitListener | null = null;
   onProgress?.("Reading the film's sound…", 0.01);
-  const { duration } = await streamAudio(file, (mono, sr) => { (framer ||= new Framer(sr)).push(mono); }, (f) => onProgress?.("Listening for whistles…", 0.02 + f * 0.95), signal);
+  const { duration } = await streamAudio(file, (mono, sr) => { (framer ||= new Framer(sr)).push(mono); (ears ||= new HitListener(sr)).push(mono); }, (f) => onProgress?.("Listening for whistles and ball contacts…", 0.02 + f * 0.95), signal);
   const frames = framer ? (framer as Framer).frames : [];
-  return { whistles: findWhistles(frames), duration, frames };
+  return { whistles: findWhistles(frames), duration, frames, hits: ears ? (ears as HitListener).hits : [] };
 }
 
 /** Frame features from an AnalyserNode (dB per bin) while the video plays. */

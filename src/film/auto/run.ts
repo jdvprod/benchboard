@@ -29,7 +29,7 @@ export function splitByBall(frames: FrameSeen[], gap = 2.2): FrameSeen[][] {
   return out.map((c) => { const last = [...c].reverse().find((x) => x.balls.some((b) => b.s >= 0.3))?.t ?? c[c.length - 1].t; return c.filter((x) => x.t <= last + 1); }).filter((c) => c.length >= 8);
 }
 
-export async function readFilm(v: HTMLVideoElement, corners: [number, number][], windows: { start: number; end: number }[], opt: { fps?: number; scout?: boolean; onProgress?: (f: number, msg: string) => void; stop?: () => boolean } = {}): Promise<FilmRead> {
+export async function readFilm(v: HTMLVideoElement, corners: [number, number][], windows: { start: number; end: number }[], opt: { fps?: number; scout?: boolean; hits?: readonly number[]; onProgress?: (f: number, msg: string) => void; stop?: () => boolean } = {}): Promise<FilmRead> {
   const t0 = performance.now(), fps = opt.fps ?? 20;
   let test: undefined | ((t: number) => FrameSeen | null);
   if ((window as any).__FC_TEST_FILM) {
@@ -95,7 +95,7 @@ export async function readFilm(v: HTMLVideoElement, corners: [number, number][],
       done += 1 / fps;
       if (frames.length % 4 === 0) { opt.onProgress?.(scoutShare + (1 - scoutShare) * Math.min(1, done / total), `rally ${out.length + 1}`); await new Promise((r) => setTimeout(r, 0)); }
     }
-    for (const part of splitByBall(frames)) out.push(readRally(part, h));
+    for (const part of splitByBall(frames)) out.push(readRally(part, h, { hits: opt.hits }));
   }
   winners(out);
   return { rallies: out, w: W, h: H, sec: Math.round((performance.now() - t0) / 100) / 10, fps, corners };

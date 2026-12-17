@@ -190,6 +190,8 @@ export interface Match {
   moves?: Record<string, { d: number; sec: number; top: number; rallies: number; heat: number[] }>;
   /** Rallies found from the referee's whistle, seconds into the video. */
   rallies?: { start: number; end: number; h?: number }[];
+  /** ball contacts heard in the film's sound (film/contacts.ts), seconds; only those in rallies are kept */
+  hits?: number[];
   /** No whistles heard: the loudest crowd moments instead, as clips (src/film/rallies.ts loudMoments). */
   moments?: { start: number; end: number; h?: number }[];
   /** The film breakdown's write-up, when the coach asked the AI for one (src/film/breakdown.ts). */

@@ -15,7 +15,7 @@ import type { ActionCode } from "../../sports/volleyball/actions";
 export type Half = "near" | "far";
 export type Skill = "serve" | "receive" | "set" | "attack" | "block" | "dig" | "over";
 /** at: where the toucher stood, in court metres (x 0–9 left to right from the camera, y 0 near baseline → 18 far). */
-export interface Touch { t: number; x: number; y: number; track: number | null; half: Half | null; netDist: number | null; skill?: Skill; at?: [number, number] }
+export interface Touch { t: number; x: number; y: number; track: number | null; half: Half | null; netDist: number | null; skill?: Skill; at?: [number, number]; /** found by its sound while the camera lost the ball */ heard?: true }
 export interface RallyRead { start: number; end: number; touches: Touch[]; server: Half | null; winner: Half | null; winnerFrom: "next-serve" | "last-touch" | null }
 
 /** The body height in pixels (players' median box height): the yardstick for speeds in this video. */
