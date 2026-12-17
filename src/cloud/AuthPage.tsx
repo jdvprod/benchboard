@@ -5,7 +5,7 @@ import { LEGAL } from "../app/legal";
 import { FormEvent, ReactNode, useEffect, useRef, useState } from "react";
 import { setPrefs, state, team, toast } from "../data/store";
 import { placeUrl } from "./links";
-import { freeNow } from "../app/freeUntil";
+import { daysLeft, freeNow } from "../app/freeUntil";
 import { acceptTerms, CloudError, cloudAvailable, currentUser, resendConfirmation, sendDeviceCode, sendPasswordReset, signIn, verifyDeviceCode, signOut, signUp, updateMeta, updatePassword, userMeta } from "./client";
 import { isLinked, linkTeam, pendingCount, restoreTeams, status, syncNow } from "./sync";
 import { go } from "../app/router";
@@ -55,7 +55,7 @@ export function AuthShell({ children, wide }: { children: ReactNode; wide?: bool
           <li>Hitting, passing, side-out and rotation metrics</li>
           <li>Lineups, rotations and practice plans</li>
           <li>Assistants track together. Parents follow live.</li>
-          {freeNow() && <li><b style={{ color: "#9BD3F2" }}>Free full access through Dec 31, 2026</b></li>}
+          {freeNow() && <li><b style={{ color: "#9BD3F2" }}>Free full access through Dec 31, 2026{daysLeft() <= 14 ? ` (${daysLeft()} day${daysLeft() === 1 ? "" : "s"} left)` : ""}</b></li>}
         </ul>
         <ul className="soon">
           <li><a href={placeUrl("home")} style={{ color: "#9BD3F2" }}>See everything FloorCall does</a><span style={{ border: 0 }} /></li>
@@ -195,6 +195,7 @@ export function AuthPage({ initial = "signin", onSkip }: { initial?: Mode; onSki
     <div className="auth-foot">
       {mode === "signin" && <p>New to FloorCall? <button className="auth-link" onClick={() => setMode("signup")}>Create an account</button></p>}
       {mode === "signup" && <p>Already have an account? <button className="auth-link" onClick={() => setMode("signin")}>Sign in</button></p>}
+      {mode === "signup" && <p>Want to look around first? <a className="auth-link" href="#/sample">Explore a sample season</a></p>}
       {mode === "forgot" && <p><button className="auth-link" onClick={() => setMode("signin")}>Back to sign in</button></p>}
       {onSkip && offlineAllowed() && (mode === "signin" || mode === "signup") && <div className="auth-skip"><button className="auth-btn alt" onClick={onSkip}>Use without an account</button><span>Everything stays on this device. You can sign in later.</span></div>}
       <p className="auth-legal">By using FloorCall you agree to the <a href={LEGAL.terms} target="_blank" rel="noopener">Terms</a> and <a href={LEGAL.privacy} target="_blank" rel="noopener">Privacy Policy</a>.</p>

@@ -1612,8 +1612,8 @@ const scenarios = {
     await go(A, "track");
     ok("accounts: the coach app starts at Create your account", /Create your account/.test(await A.locator(".auth-title").innerText()));
     ok("accounts: there's no way in without an account", !(await A.getByRole("button", { name: "Use without an account" }).count()));
-    await go(A, "sample"); await A.waitForTimeout(800);
-    ok("accounts: the sample season can still be explored first", (await A.locator(".auth-title").count()) === 0, await A.locator("body").innerText().then((x) => x.slice(0, 120)));
+    await A.getByRole("link", { name: "Explore a sample season" }).click(); await A.waitForTimeout(800);
+    ok("accounts: the sample season can still be explored first, straight from sign-up", (await A.locator(".auth-title").count()) === 0, await A.locator("body").innerText().then((x) => x.slice(0, 120)));
     await A.context().clearCookies(); await A.evaluate(() => { localStorage.clear(); indexedDB.deleteDatabase("bench-stats"); }); await A.reload(); await A.waitForTimeout(600);
     await A.getByLabel("Email", { exact: true }).fill("strict@e2e.test"); await A.locator("#auth-pw").fill("secret123"); await A.locator(".auth-agree input").first().check();
     await A.getByRole("button", { name: "Create account" }).click(); await A.waitForTimeout(300);
