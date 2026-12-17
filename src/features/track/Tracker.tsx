@@ -682,6 +682,7 @@ function JobPanel({ m }: { m: Match }) {
       {([["all", "Everything", "stats and score"], ["score", "Score only", "who won each rally"], ["stats", "Stats only", "never changes the score"]] as const).map(([k, l, d]) =>
         <button key={k} aria-pressed={job === k} onClick={() => set({ job: k })}>{l}<small style={{ display: "block", fontWeight: 400 }}>{d}</small></button>)}
     </div>
+    <div className="helper-card"><b>Coaches following on an iPad?</b><span className="small muted">They open <a href="#/bench">Bench</a> on their own device: live stats from your tracking, updated every few seconds, with nothing they can change by accident.</span></div>
     <Crew m={m} />
     <StatPartner />
     <LinkPhones />

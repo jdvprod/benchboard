@@ -1,0 +1,105 @@
+/** Bench: the screen for coaches' iPads and phones while one person stats the match on Track. Read-only (nothing here
+ *  changes a stat), big type, and each coach picks the cards they want on this device. Updates every few seconds:
+ *  the stat keeper's taps reach the team in the cloud, or straight over Link phones when the gym has no internet. */
+import { useEffect, useState } from "react";
+import { currentMatch, get, matchesOf, playerName, replayOf, setPrefs, state, team, useVersion } from "../../data/store";
+import { aggregate, runOf, serverOf } from "../../sports/volleyball/engine";
+import { fmtAvg, fmtHit, fmtPct, hitting, passAvg, ratio, serveErrors, serveInPct, teamMetrics } from "../../sports/volleyball/metrics";
+import { benchAlerts, BENCH_CARDS, BENCH_DEFAULT } from "../../sports/volleyball/bench";
+import { isLinked, status, syncNow } from "../../cloud/sync";
+import { sideNames } from "../../app/Scoreboard";
+import { logText } from "../track/Tracker";
+
+const ago = (ms: number) => { const s = Math.round((Date.now() - ms) / 1000); return s < 5 ? "just now" : s < 60 ? `${s} s ago` : `${Math.round(s / 60)} min ago`; };
+
+export function BenchPage() {
+  useVersion();
+  const t = team()!, cur = currentMatch();
+  const [, tick] = useState(0);
+  const linked = isLinked(t.id);
+  // faster than the usual sync while a coach is watching the bench screen
+  useEffect(() => {
+    const iv = setInterval(() => { if (linked && document.visibilityState === "visible") syncNow().catch(() => {}); tick((n) => n + 1); }, 3000);
+    return () => clearInterval(iv);
+  }, [linked]);
+  const games = matchesOf().filter((m) => m.kind === "match");
+  const [pick, setPick] = useState("");
+  const m = (pick && get("matches", pick)) || (cur && cur.kind === "match" ? cur : null) || games.find((g) => g.status === "live") || games[0];
+  const prefs = state.prefs.bench || { cards: BENCH_DEFAULT, scope: "set" as const };
+  const setB = (p: Partial<typeof prefs>) => setPrefs({ bench: { ...prefs, ...p } });
+  const [edit, setEdit] = useState(false);
+
+  if (!m) return <div className="page bench"><section className="card"><h2>Bench</h2><p>Nothing to follow yet. When someone starts tracking a match on the Track tab, its live stats show up here for every coach on the team.</p></section></div>;
+  const R = replayOf(m)!, c = R.cur, names = sideNames(m, t.name), live = m.status === "live" && !R.matchOver;
+  const setOnly = prefs.scope === "set" && !!c;
+  const A = aggregate(setOnly ? [c!] : R.sets), M = teamMetrics(A);
+  const name = (id: string) => playerName(id);
+  const run = runOf(c), srv = c ? serverOf(c) : null;
+  const alerts = benchAlerts(A, name, { R: live ? R : null, them: names.them, setOnly });
+  const players = Object.entries(A.ps);
+  const show = (k: string) => prefs.cards.includes(k);
+  const toggle = (k: string) => setB({ cards: show(k) ? prefs.cards.filter((x) => x !== k) : BENCH_CARDS.map(([x]) => x).filter((x) => x === k || prefs.cards.includes(x)) });
+
+  return <div className="page bench">
+    <section className="bn-now" aria-label="Score">
+      <div className="bn-score"><span className="bn-team">{names.us}</span><b className="bn-pts">{c?.us ?? 0}</b><span className="bn-dash">–</span><b className="bn-pts them">{c?.them ?? 0}</b><span className="bn-team">{names.them}</span></div>
+      <div className="bn-facts">
+        <span>{R.matchOver ? "Final" : `Set ${c?.n ?? 1}`} · sets {R.wonUs}–{R.wonThem}</span>
+        {c && live && <span>Rotation {c.rot}{srv ? ` · ${c.serve === "us" ? name(srv) + " serving" : names.them + " serving"}` : ""}</span>}
+        {c && <span>Timeouts left {Math.max(0, 2 - c.to.us)} · subs {c.subs}</span>}
+        {run.n >= 2 && <span className={run.side === "us" ? "bn-up" : "bn-down"}>{run.side === "us" ? names.us : names.them} on a {run.n}–0 run</span>}
+      </div>
+      <div className="bn-meta">
+        <span className={"bn-live" + (live ? " on" : "")}>{live ? "Live" : m.status === "live" ? "Paused" : "Not live"}</span>
+        <span>{linked ? `Updated ${ago(status.last || Date.now())}` : "On this device only"}</span>
+        <div className="seg-mini" role="group" aria-label="Stats for">
+          <button aria-pressed={setOnly} onClick={() => setB({ scope: "set" })}>This set</button>
+          <button aria-pressed={!setOnly} onClick={() => setB({ scope: "match" })}>Match</button>
+        </div>
+        <button className="btn sm ghost" aria-expanded={edit} onClick={() => setEdit(!edit)}>Choose cards</button>
+      </div>
+      {edit && <fieldset className="bn-pick"><legend>Show on this device</legend>{BENCH_CARDS.map(([k, l]) => <label key={k}><input type="checkbox" checked={show(k)} onChange={() => toggle(k)} /> {l}</label>)}</fieldset>}
+      {!linked && <p className="bn-note">Only this device's stats show here. To follow another device's tracking, share the team with your coaches (Team → Coaches), or link phones from the Track tab when there's no internet.</p>}
+      {games.length > 1 && <label className="bn-match"><span>Match</span><select value={m.id} onChange={(e) => setPick(e.target.value)}>{games.map((g) => <option key={g.id} value={g.id}>{g.opp} · {g.date}{g.status === "live" ? " (live)" : ""}</option>)}</select></label>}
+    </section>
+
+    <div className="bn-grid">
+      {show("alerts") && <section className="card bn-card bn-alerts" aria-label="Needs attention"><h2>Needs attention</h2>
+        {alerts.length ? <ul>{alerts.map((a) => <li key={a.key} className={"bn-" + a.tone + (a.urgent ? " urgent" : "")}>{a.text}</li>)}</ul> : <p className="bn-empty">Nothing stands out yet.</p>}
+      </section>}
+
+      {show("hitting") && <section className="card bn-card" aria-label="Hitting"><h2>Hitting {M.hitting != null && <small>{fmtHit(M.hitting)} team</small>}</h2>
+        <table className="bn-t"><thead><tr><th scope="col">Player</th><th scope="col">K</th><th scope="col">E</th><th scope="col">TA</th><th scope="col">Hit</th></tr></thead>
+          <tbody>{players.filter(([, s]) => s.TA > 0).sort((a, b) => b[1].K - a[1].K || b[1].TA - a[1].TA).map(([id, s]) => <tr key={id}><th scope="row">{name(id)}</th><td>{s.K}</td><td>{s.AE}</td><td>{s.TA}</td><td className={(hitting(s) ?? 0) >= 0.3 ? "bn-up" : (hitting(s) ?? 0) < 0.1 ? "bn-down" : ""}>{fmtHit(hitting(s))}</td></tr>)}</tbody></table>
+        {!players.some(([, s]) => s.TA > 0) && <p className="bn-empty">No swings yet.</p>}
+      </section>}
+
+      {show("passing") && <section className="card bn-card" aria-label="Serve receive"><h2>Serve receive {M.passAvg != null && <small>{fmtAvg(M.passAvg)} avg · side-out {fmtPct(M.sideOut)}</small>}</h2>
+        <table className="bn-t"><thead><tr><th scope="col">Passer</th><th scope="col">Avg</th><th scope="col">Passes</th><th scope="col">3s</th><th scope="col">Aced</th></tr></thead>
+          <tbody>{players.filter(([, s]) => s.R > 0).sort((a, b) => b[1].R - a[1].R).map(([id, s]) => <tr key={id}><th scope="row">{name(id)}</th><td className={(passAvg(s) ?? 0) >= 2.2 ? "bn-up" : (passAvg(s) ?? 3) < 1.6 ? "bn-down" : ""}>{fmtAvg(passAvg(s), 1)}</td><td>{s.R}</td><td>{s.R3}</td><td>{s.P0}</td></tr>)}</tbody></table>
+        {!players.some(([, s]) => s.R > 0) && <p className="bn-empty">No passes yet.</p>}
+      </section>}
+
+      {show("serving") && <section className="card bn-card" aria-label="Serving"><h2>Serving {M.serveIn != null && <small>{fmtPct(M.serveIn)} in · point-scoring {fmtPct(M.pointScoring)}</small>}</h2>
+        <table className="bn-t"><thead><tr><th scope="col">Server</th><th scope="col">Aces</th><th scope="col">Errors</th><th scope="col">In</th><th scope="col">Points</th></tr></thead>
+          <tbody>{Object.entries(A.srv).sort((a, b) => b[1].n - a[1].n).map(([id, v]) => { const s = A.ps[id]; return <tr key={id}><th scope="row">{name(id)}</th><td>{s?.SA ?? 0}</td><td>{s ? serveErrors(s) : 0}</td><td>{fmtPct(s ? serveInPct(s, v.n) : null)}</td><td>{v.w}/{v.n}</td></tr>; })}</tbody></table>
+        {!Object.keys(A.srv).length && <p className="bn-empty">No serves yet.</p>}
+      </section>}
+
+      {show("rotations") && <section className="card bn-card" aria-label="Rotations"><h2>Rotations <small>side-out and point-scoring</small></h2>
+        <table className="bn-t"><thead><tr><th scope="col">Rot</th><th scope="col">Side-out</th><th scope="col">Serving</th><th scope="col">+/−</th></tr></thead>
+          <tbody>{[1, 2, 3, 4, 5, 6].map((r) => { const x = A.rot[r], so = ratio(x.rw, x.rn); return <tr key={r} className={c && live && c.rot === r ? "bn-here" : ""}><th scope="row">{r}{c && live && c.rot === r ? " ●" : ""}</th><td className={so != null && x.rn >= 3 ? (so >= 0.6 ? "bn-up" : so < 0.4 ? "bn-down" : "") : ""}>{x.rn ? `${x.rw}/${x.rn}` : "—"}</td><td>{x.sn ? `${x.sw}/${x.sn}` : "—"}</td><td>{x.w - x.l > 0 ? "+" : ""}{x.w - x.l}</td></tr>; })}</tbody></table>
+      </section>}
+
+      {show("them") && <section className="card bn-card" aria-label="Their hitters"><h2>Their hitters</h2>
+        {Object.keys(A.opp).length ? <table className="bn-t"><thead><tr><th scope="col">Player</th><th scope="col">K</th><th scope="col">E</th><th scope="col">Aces</th><th scope="col">Goes to</th></tr></thead>
+          <tbody>{Object.entries(A.opp).sort((a, b) => b[1].K - a[1].K).slice(0, 8).map(([o, x]) => { const z = Object.entries(x.z).sort((a, b) => b[1] - a[1])[0]; return <tr key={o}><th scope="row">{/^\d+$/.test(o) ? "#" + o : o}</th><td>{x.K}</td><td>{x.E}</td><td>{x.A}</td><td>{z ? `zone ${z[0]}` : "—"}</td></tr>; })}</tbody></table>
+          : <p className="bn-empty">Shows when the stat keeper adds their jersey numbers to kills and aces.</p>}
+      </section>}
+
+      {show("plays") && <section className="card bn-card" aria-label="Last plays"><h2>Last plays</h2>
+        <ol className="bn-plays">{R.log.filter((l) => l.kind === "stat" || l.kind === "sub" || l.kind === "to").slice(-10).reverse().map((l) => <li key={l.id}>{logText(l, m, t.name)}</li>)}</ol>
+      </section>}
+    </div>
+  </div>;
+}

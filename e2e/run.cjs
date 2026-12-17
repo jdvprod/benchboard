@@ -143,6 +143,50 @@ async function approveCoach(A, B) {
 }
 
 const scenarios = {
+  /** One stat keeper; another coach follows on an iPad's Bench screen: live, read-only, their own cards. */
+  async benchscreen(browser) {
+    const A = await newPage(browser);
+    await go(A, "track"); { const ca = A.getByRole("button", { name: "Create an account" }); if (await ca.count()) await ca.click(); }
+    await A.getByLabel("Email").fill("keeper@e2e.test"); await A.locator("#auth-pw").fill("secret123"); await A.locator("#auth-name").fill("Stat Keeper"); await A.locator(".auth-agree input").first().check(); await A.getByRole("button", { name: "Create account" }).click(); await A.waitForTimeout(500);
+    await A.getByLabel("Team name").fill("Bench High"); await A.getByRole("button", { name: "Create team" }).click(); await A.waitForTimeout(900);
+    await A.locator("input[type=file][accept^='.csv']").setInputFiles(path.join(__dirname, "roster.csv")); await A.waitForTimeout(1200);
+    await A.getByRole("button", { name: "Invite a coach" }).click(); await A.waitForTimeout(300);
+    const code = (await A.locator(".hint b").first().innerText()).trim();
+    await go(A, "track"); await A.getByPlaceholder("e.g. Buchanan").fill("Rival Prep"); await A.getByRole("button", { name: "Start · we serve first" }).click(); await A.waitForTimeout(400);
+    await A.locator("button.ctrl", { hasText: /^Tracking/ }).click(); await A.waitForTimeout(200);
+    ok("bench screen: Track points coaches to it", (await A.locator(".editor").getByRole("link", { name: "Bench" }).count()) === 1);
+    await A.getByRole("button", { name: "Done", exact: true }).click();
+    for (let i = 0; i < 3; i++) { await A.locator(".pl", { hasText: "Nia" }).first().click(); await A.getByRole("button", { name: "Kill", exact: true }).click(); await skipIfAsked(A); }
+    await A.waitForTimeout(2500);
+    const B = await newPage(browser, { tablet: true });
+    await go(B, "join/" + code); await B.getByLabel("Email").fill("ipad@e2e.test"); await B.locator("#auth-pw").fill("secret123"); await B.locator("#auth-name").fill("Assistant Coach"); await B.locator(".auth-agree input").first().check(); await B.getByRole("button", { name: "Create account" }).click(); await B.waitForTimeout(500);
+    await B.getByRole("button", { name: "Join team" }).click(); await B.waitForTimeout(1500);
+    await approveCoach(A, B);
+    await go(B, "bench"); await B.waitForTimeout(3500);
+    const hitting = () => B.getByRole("region", { name: "Hitting" });
+    ok("bench screen: the iPad shows the keeper's match and score", /Rival Prep/.test(await B.locator(".bn-now").innerText()) && (await B.locator(".bn-pts").first().innerText()) === "3", await B.locator(".bn-now").innerText());
+    ok("bench screen: live hitting from the keeper's taps", /Nia/.test(await hitting().innerText()) && /\b3\b/.test(await hitting().locator("tbody tr").first().innerText()), await hitting().innerText());
+    ok("bench screen: it says it's live and when it last updated", /Live/.test(await B.locator(".bn-live").innerText()) && /Updated/.test(await B.locator(".bn-meta").innerText()));
+    // the keeper keeps going; the iPad catches up by itself
+    await A.locator(".pl", { hasText: "Nia" }).first().click(); await A.getByRole("button", { name: "Kill", exact: true }).click(); await skipIfAsked(A);
+    await A.waitForTimeout(2000); await B.waitForTimeout(7000);
+    ok("bench screen: a new kill shows up without touching the iPad", (await B.locator(".bn-pts").first().innerText()) === "4" && /\b4\b/.test(await hitting().locator("tbody tr").first().innerText()), await hitting().innerText());
+    ok("bench screen: nothing on it can change a stat", (await B.locator(".bench .pl, .bench .actsheet, .bench button.ctrl").count()) === 0);
+    // each coach picks their own cards
+    await B.getByRole("button", { name: "Choose cards" }).click(); await B.locator(".bn-pick").getByLabel("Their hitters").check(); await B.locator(".bn-pick").getByLabel("Rotations").uncheck();
+    ok("bench screen: cards on and off", (await B.getByRole("region", { name: "Their hitters" }).count()) === 1 && (await B.getByRole("region", { name: "Rotations" }).count()) === 0);
+    await B.reload(); await B.waitForTimeout(1500);
+    ok("bench screen: the iPad remembers its cards", (await B.getByRole("region", { name: "Their hitters" }).count()) === 1 && (await B.getByRole("region", { name: "Rotations" }).count()) === 0);
+    await B.getByRole("button", { name: "Match", exact: true }).click(); await B.waitForTimeout(200);
+    ok("bench screen: this set or the whole match", (await B.getByRole("button", { name: "Match", exact: true }).getAttribute("aria-pressed")) === "true");
+    { const ax = await a11y(B); ok("bench screen: controls all have names", !ax.length, ax.join(" | ")); }
+    ok("bench screen: fits the iPad", await B.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
+    await B.setViewportSize({ width: 390, height: 844 }); await B.waitForTimeout(300);
+    ok("bench screen: fits a phone too", await B.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
+    if (process.env.SHOTS) { await B.setViewportSize({ width: 1180, height: 820 }); await B.waitForTimeout(300); await B.screenshot({ path: path.join(process.env.SHOTS, "bench-ipad.png") }); }
+    for (const [n, pg] of [["keeper", A], ["iPad", B]]) ok(`bench screen: no page errors (${n})`, !pg.errors.length, pg.errors.slice(0, 3).join(" | "));
+    for (const pg of [A, B]) await pg.context().close();
+  },
   async home(browser) {
     const p = await newPage(browser, { cloud: false, phone: true });
     await p.goto(U); await p.getByRole("button", { name: "Use without an account" }).click();

@@ -45,6 +45,7 @@ const CourtPage = lazy(() => import("../features/court/CourtPage").then((m) => (
 const SettingsPage = lazy(() => import("../features/settings/SettingsPage").then((m) => ({ default: m.SettingsPage })));
 const PlayerPage = lazy(() => import("../features/player/PlayerPage").then((m) => ({ default: m.PlayerPage })));
 const LivePage = lazy(() => import("../features/live/LivePage").then((m) => ({ default: m.LivePage })));
+const BenchPage = lazy(() => import("../features/bench/BenchPage").then((m) => ({ default: m.BenchPage })));
 const AdminPage = lazy(() => import("../features/admin/AdminPage").then((m) => ({ default: m.AdminPage })));
 const TryoutsPage = lazy(() => import("../features/tryouts/TryoutsPage").then((m) => ({ default: m.TryoutsPage })));
 const JoinTryout = lazy(() => import("../features/tryouts/TryoutsPage").then((m) => ({ default: m.JoinTryout })));
@@ -61,7 +62,7 @@ const NAV_GROUPS: { h: string; items: [string, string][]; more?: boolean }[] = [
   { h: "", items: [["home", "Home"], ["track", "Track"], ["stats", "Stats"], ["calendar", "Calendar"]] },
   { h: "Plan", items: [["lineup", "Lineup"], ["matchup", "Matchup"], ["practice", "Practice"], ["court", "Court"], ["notes", "Notes"]] },
   { h: "Team and video", items: [["team", "Team"], ["film", "Film"], ["motion", "Motion"]] },
-  { h: "More", more: true, items: [["live", "Live"], ["beach", "Beach"], ["lessons", "Lessons"]] },
+  { h: "More", more: true, items: [["bench", "Bench"], ["live", "Live"], ["beach", "Beach"], ["lessons", "Lessons"]] },
 ];
 const NAV: [string, string][] = NAV_GROUPS.flatMap((g) => g.items);
 const PHONE_TABS = ["home", "track", "stats", "practice"];
@@ -144,6 +145,7 @@ export function App() {
     case "admin": body = <AdminPage />; break;
     case "player": body = <PlayerPage id={route.id!} />; break;
     case "live": body = <LivePage />; break;
+    case "bench": body = <BenchPage />; break;
     case "track": body = <TrackPage />; break;
     // opening the app mid-match (no page in the link) goes straight back to the match
     default: body = <div className="page"><Home /></div>;

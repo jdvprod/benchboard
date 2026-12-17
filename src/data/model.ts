@@ -246,7 +246,9 @@ export interface Prefs { theme: "light" | "dark"; size: "normal" | "large"; team
   /** the sidebar's More group (Live, Beach, Lessons, other sites) is open */
   navMore?: boolean;
   /** hide the AI buttons (reports, suggestions) on this device */
-  noAi?: boolean }
+  noAi?: boolean;
+  /** the Bench screen on this device: which cards, and this set or the whole match */
+  bench?: { cards: string[]; scope: "set" | "match" } }
 
 export const STORES = ["teams", "seasons", "players", "matches", "logs", "opponents", "drills", "plans", "boards", "kv"] as const;
 export type StoreName = (typeof STORES)[number];
