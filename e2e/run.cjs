@@ -143,6 +143,23 @@ async function approveCoach(A, B) {
 }
 
 const scenarios = {
+  /** Ask the film out loud: a stand-in microphone says a phrase; the search runs. No microphone, no button. */
+  async saysearch(browser) {
+    const p0 = await newPage(browser, { cloud: false });
+    await p0.addInitScript(() => { try { Object.defineProperty(window, "webkitSpeechRecognition", { value: undefined, configurable: true, writable: true }); Object.defineProperty(window, "SpeechRecognition", { value: undefined, configurable: true, writable: true }); } catch {} });
+    await go(p0, "sample/season"); await p0.waitForTimeout(1000); await go(p0, "film"); await p0.waitForTimeout(400);
+    ok("say it: no button where the browser can't listen", (await p0.getByRole("button", { name: "Ask out loud" }).count()) === 0);
+    await p0.context().close();
+    const p = await newPage(browser, { cloud: false, phone: true });
+    await p.addInitScript(() => { window.SpeechRecognition = undefined; window.webkitSpeechRecognition = class { start() { setTimeout(() => { this.onresult?.({ results: [[{ transcript: "kills out of system" }]] }); this.onend?.(); }, 150); } stop() { this.onend?.(); } }; });
+    await go(p, "sample/season"); await p.waitForTimeout(1000); await go(p, "film"); await p.waitForTimeout(400);
+    await p.getByRole("button", { name: "Ask out loud" }).click(); await p.waitForTimeout(800);
+    { const u = await p.locator(".fr-season .fr-understood").innerText().catch(() => ""); ok("say it: what it heard goes in the box and searches", (await p.getByLabel("Search all your film").inputValue()) === "kills out of system" && /Out of system/.test(u), JSON.stringify([await p.getByLabel("Search all your film").inputValue(), u, await p.locator(".fr-say").innerText().catch(() => "")])); }
+    ok("say it: fits a phone", await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
+    { const ax = await a11y(p); ok("say it: controls all have names", !ax.length, ax.join(" | ")); }
+    ok("say it: no page errors", !p.errors.length, p.errors.slice(0, 3).join(" | "));
+    await p.context().close();
+  },
   /** Optional attack details while tracking: one tap for the set and the block, or skip. */
   async atkask(browser) {
     const p = await newPage(browser, { cloud: false });

@@ -1,7 +1,7 @@
 /** Film Room home → Search all your film: one question across every match ("Maya's kills vs Buchanan",
  * "aces in the last 3 matches"), with the clips back to back and a highlight video for one player. */
 import { aiOn } from "../../ai/on";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { LogEntry } from "../../sports/volleyball/engine";
 import { eventsOf, matchesOf, opponentsOf, player, replayOf, teamPlayers, todayISO } from "../../data/store";
 import { Card, fmtDate, plural } from "../../ui/kit";
@@ -91,6 +91,7 @@ export function SeasonFind() {
     <p className="small muted">One question across every match{withVideo ? `, with ${plural(withVideo, "match", "matches")} of video` : ""}. Name plays, players, opponents and when.</p>
     <form className="fr-ask" onSubmit={(e) => { e.preventDefault(); if (text.trim()) run(text.trim()); }}>
       <input className="input" value={text} onChange={(e) => setText(e.target.value)} placeholder="“Maya's kills vs Buchanan”" aria-label="Search all your film" />
+      <SayIt onHeard={(said) => { setText(said); run(said); }} />
       <button className="btn primary" disabled={busy || !text.trim()}>{busy ? "Thinking…" : "Search"}</button>
     </form>
     <div className="fr-examples">{examples.map((x) => <button key={x} className="fr-ex" onClick={() => run(x)}>{x}</button>)}</div>
@@ -155,4 +156,24 @@ export function SeasonBest() {
     {away > 0 && <p className="small muted">{plural(away, "rally", "rallies")} need{away === 1 ? "s" : ""} the game video picked again (videos stay on the device they were chosen on).</p>}
     {play && <ClipPlayer key={n} clips={playable} resolve={resolve} allowSave title="Best of the season" fileName={(c) => `Best of the season${c ? " " + c.label : ""}`.replace(/[^\w\- .#]+/g, "")} />}
   </Card>;
+}
+
+/** Ask out loud (Safari on iPhone and iPad, Chrome): one phrase, then it searches. Hidden where the browser can't listen. */
+function SayIt({ onHeard }: { onHeard: (said: string) => void }) {
+  const SR: any = typeof window !== "undefined" ? (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition : null;
+  const [on, setOn] = useState(false), [msg, setMsg] = useState(""), rec = useRef<any>(null);
+  useEffect(() => () => { try { rec.current?.stop(); } catch { /* ignore */ } }, []);
+  if (!SR) return null;
+  const go = () => {
+    if (on) { rec.current?.stop(); return; }
+    const r = new SR(); r.lang = "en-US"; r.continuous = false; r.interimResults = false; rec.current = r;
+    r.onresult = (e: any) => { const said = String(e.results?.[0]?.[0]?.transcript || "").trim(); if (said) { setMsg(""); onHeard(said); } };
+    r.onerror = (e: any) => setMsg(e?.error === "not-allowed" ? "Microphone access is off for FloorCall. Allow it in the browser's site settings." : e?.error === "no-speech" ? "Didn't hear anything. Tap and try again." : "Voice stopped.");
+    r.onend = () => setOn(false);
+    try { r.start(); setOn(true); setMsg(""); } catch { setMsg("Couldn't start the microphone."); }
+  };
+  return <>
+    <button type="button" className={"btn" + (on ? " primary" : "")} aria-pressed={on} onClick={go} aria-label={on ? "Stop listening" : "Ask out loud"}>{on ? "Listening…" : "🎤"}</button>
+    {msg && <span className="small muted fr-say" role="status">{msg}</span>}
+  </>;
 }
