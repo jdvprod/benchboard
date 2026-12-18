@@ -37,14 +37,34 @@ export function scoutNumbers(roster: Record<string, unknown> | undefined, films:
   return [...s].sort((a, b) => (+a || 999) - (+b || 999));
 }
 
+export type ScoutPass = NonNullable<ScoutEv["pass"]>;
+export const SCOUT_PASS: { v: ScoutPass; label: string; key: string; long: string }[] = [
+  { v: "good", label: "Good pass", key: "g", long: "off a good pass" },
+  { v: "bad", label: "Bad pass", key: "p", long: "off a bad pass" },
+  { v: "tr", label: "Transition", key: "r", long: "in transition" },
+];
+/** Each hitter's attacks by the ball before the swing (only attacks the scout marked). */
+export function scoutByPass(films: OppFilm[]): Map<string, Record<ScoutPass, { K: number; E: number; TA: number }>> {
+  const out = new Map<string, Record<ScoutPass, { K: number; E: number; TA: number }>>();
+  for (const f of films) for (const e of f.evs) {
+    if (!e.pass || !(e.t === "K" || e.t === "TA" || e.t === "AE")) continue;
+    const n = e.n || "?", m = out.get(n) || { good: { K: 0, E: 0, TA: 0 }, bad: { K: 0, E: 0, TA: 0 }, tr: { K: 0, E: 0, TA: 0 } };
+    const l = m[e.pass]; l.TA++; if (e.t === "K") l.K++; if (e.t === "AE") l.E++; out.set(n, m);
+  }
+  return out;
+}
+
 /** Attacks: kills, attacks kept in play and hitting errors. Hitting % = (K − E) / attempts. */
 export const attacks = (x: ScoutLine) => x.K + x.TA + x.AE;
 export const scoutHitting = (x: ScoutLine) => (attacks(x) ? (x.K - x.AE) / attacks(x) : null);
 
 /** Clip search over scouting film in plain words: "every attack by #12", "their blocks", "#7 kills", "aces from 3".
  * Returns which play codes and jersey numbers to show (null codes = any play; empty nums = any player). Pure. */
-export function parseScoutQuery(text: string): { codes: ScoutEv["t"][] | null; nums: string[]; label: string } {
+export function parseScoutQuery(text: string): { codes: ScoutEv["t"][] | null; nums: string[]; label: string; pass?: ScoutPass } {
   let s = " " + text.toLowerCase().replace(/[’']s\b/g, "").replace(/[^a-z0-9# ]+/g, " ").replace(/\s+/g, " ") + " ";
+  let pass: ScoutPass | undefined;
+  const P: [RegExp, ScoutPass][] = [[/\b(?:off|after|on|from) (?:an? |the )?(?:good|perfect|great|medium|ok|okay|2|3) pass(?:es)?\b|\bin system\b/, "good"], [/\b(?:off|after|on|from) (?:an? |the )?(?:bad|poor|rough|1) pass(?:es)?\b|\bout of system\b/, "bad"], [/\bin transition\b|\btransition\b|\b(?:off|after) (?:an? |the )?digs?\b/, "tr"]];
+  for (const [re, v] of P) if (re.test(s)) { pass = v; s = s.replace(re, " "); break; }
   const nums: string[] = [];
   s = s.replace(/(?:#|\bnumber |\bno |\bby |\bfrom |\bplayer )(\d{1,2})\b/g, (_, n) => { nums.push(n); return " "; });
   s = s.replace(/\b(\d{1,2})\b/g, (_, n) => { nums.push(n); return " "; });
@@ -62,7 +82,13 @@ export function parseScoutQuery(text: string): { codes: ScoutEv["t"][] | null; n
   ];
   const codes = new Set<ScoutEv["t"]>(), words: string[] = [];
   for (const [re, c, w] of W) if (re.test(s)) { c.forEach((x) => codes.add(x)); words.push(w); s = s.replace(new RegExp(re.source, "g"), " "); }
+  if (pass) {
+    // only attacks have a ball before them
+    const atk = [...codes].filter((c) => c === "K" || c === "TA" || c === "AE");
+    codes.clear(); (atk.length ? atk : (["K", "TA", "AE"] as ScoutEv["t"][])).forEach((c) => codes.add(c));
+    if (!atk.length) words.splice(0, words.length, "attacks");
+  }
   const who = nums.length ? nums.map((n) => "#" + n).join(" and ") + "'s " : "";
-  const label = codes.size ? (who + words.join(" and ")).replace(/^./, (c) => c.toUpperCase()) : nums.length ? `Every play by ${nums.map((n) => "#" + n).join(" and ")}` : "Every play";
-  return { codes: codes.size ? [...codes] : null, nums: [...new Set(nums)], label };
+  const label = (codes.size ? (who + words.join(" and ")).replace(/^./, (c) => c.toUpperCase()) : nums.length ? `Every play by ${nums.map((n) => "#" + n).join(" and ")}` : "Every play") + (pass ? " " + SCOUT_PASS.find((x) => x.v === pass)!.long : "");
+  return { codes: codes.size ? [...codes] : null, nums: [...new Set(nums)], label, ...(pass ? { pass } : {}) };
 }

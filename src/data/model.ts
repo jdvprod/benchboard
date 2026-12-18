@@ -206,7 +206,7 @@ export interface EventLog { id: string; matchId: string; device: string; events:
 export interface PlanItem { id: string; text: string; done?: boolean }
 export type OppRoster = Record<string, { name?: string; pos?: string }>;
 /** One of the opponent's games, statted from video with a few buttons (their players, by jersey number). */
-export interface ScoutEv { id: string; vt: number; n: string; t: "K" | "TA" | "AE" | "SA" | "SE" | "B" | "D" | "E" }
+export interface ScoutEv { id: string; vt: number; n: string; t: "K" | "TA" | "AE" | "SA" | "SE" | "B" | "D" | "E"; /** attacks: the ball before the swing, when the scout marked it */ pass?: "good" | "bad" | "tr" }
 export interface OppFilm { id: string; date: string; vs: string; video: string; evs: ScoutEv[]; at: number }
 export interface Opponent { logo?: string; logoTried?: number; id: string; teamId: string; name: string; notes: string; scout: string; scoutAt: number | null; plan?: PlanItem[]; roster?: OppRoster; films?: OppFilm[];
   /** scouting reports from DataVolley files of their matches (import/dvwScout.ts), newest first */

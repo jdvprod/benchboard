@@ -2025,6 +2025,14 @@ const scenarios = {
     ok("an attack kept in play counts toward attacks and hitting %", /#12\s+2\s+3\s+\.667/.test((await p.locator(".sf-table tbody tr").first().innerText()).replace(/\s+/g, " ")), await p.locator(".sf-table tbody tr").first().innerText());
     await p.getByLabel("Ask for clips from their film").fill("every attack by #12"); await p.getByRole("button", { name: "Show clips" }).click(); await p.waitForTimeout(400);
     ok("ask for clips: every attack by #12", (await p.locator(".card", { hasText: "#12's attacks · 3 clips" }).count()) === 1);
+    // the ball before the swing: a chip (or G / P / R) marks the next attack, then clears
+    await p.getByRole("group", { name: "Ball before the swing (optional)" }).getByRole("button", { name: "Bad pass" }).click();
+    await p.locator(".sf-chips button", { hasText: /^12$/ }).click(); await p.locator(".sf-acts button", { hasText: "Kill" }).click(); await p.waitForTimeout(150);
+    ok("scout pass: the mark clears after the attack", (await p.getByRole("group", { name: "Ball before the swing (optional)" }).locator("button[aria-pressed=true]").count()) === 0);
+    await p.locator("body").click({ position: { x: 5, y: 5 } }); await p.keyboard.press("g"); await p.keyboard.type("12"); await p.keyboard.press("e"); await p.waitForTimeout(200);
+    { const r = (await p.locator(".sf-table tbody tr").first().innerText()).replace(/\s+/g, " "); ok("scout pass: hitting off a good and a bad pass", /−1\.000 \(1\) 1\.000 \(1\)/.test(r) && (await p.locator(".sf-table th", { hasText: "Bad pass" }).count()) === 1, r); }
+    await p.getByLabel("Ask for clips from their film").fill("every attack by #12 off a bad pass"); await p.getByRole("button", { name: "Show clips" }).click(); await p.waitForTimeout(400);
+    ok("scout pass: clips of #12's attacks off a bad pass", (await p.locator(".card", { hasText: "#12's attacks off a bad pass · 1 clip" }).count()) === 1);
     if (process.env.SHOTS) await p.screenshot({ path: path.join(process.env.SHOTS, "scout.png"), fullPage: true });
     await p.getByRole("button", { name: "Open in Matchup" }).click(); await p.waitForTimeout(400);
     ok("the Matchup page shows what their film says", (await p.locator(".card", { hasText: "From their film" }).count()) === 1);
