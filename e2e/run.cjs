@@ -414,6 +414,17 @@ const scenarios = {
       for (let i = 0; i < g; i++) { const btns = groups.nth(i).locator("button[aria-pressed]:visible"); const k = Math.min(await btns.count(), 8);
         for (let b = 0; b < k; b++) { const label = (await btns.nth(b).innerText().catch(() => "")).trim().slice(0, 18); await time(`${r} › ${label}`, () => btns.nth(b).click({ timeout: 3000 }).catch(() => {})); } }
     }
+    // the season film search with its breakdowns (by pass, set type and block) over every match
+    await p.goto(U + "#/film"); await p.locator(".page").first().waitFor(); await p.waitForTimeout(300);
+    { // the first search of a visit sets up the results view once; after that every search is held to the limit
+      await p.getByLabel("Search all your film").fill("every kill"); const a = Date.now(); await p.getByRole("button", { name: "Search", exact: true }).click(); await p.locator(".fr-season .fr-understood").waitFor(); const first = Date.now() - a;
+      ok(`speed: the first film search of a visit (${first} ms)`, first < 800); }
+    for (const q of ["swings off a medium pass", "kills out of system", "pipes against a double block", "Maya's swings off a bad pass"]) {
+      await p.getByLabel("Search all your film").fill(q);
+      const ms = await time("film search: " + q, async () => { await p.getByRole("button", { name: "Search", exact: true }).click(); await p.locator(".fr-season .fr-understood").waitFor(); });
+      if (process.env.SHOW) console.log("  film search", q, ms + "ms");
+    }
+    await time("stats self-scout", async () => { await p.goto(U + "#/stats"); await p.getByRole("button", { name: "Self-scout", exact: true }).click(); await p.locator(".card", { hasText: "Self-scout" }).first().waitFor(); });
     ok(`speed: every screen and tab opens in under ${LIMIT} ms with a long season`, !slow.length, slow.join(" | "));
     ok("speed: no page errors", !p.errors.length, p.errors.slice(0, 3).join(" | "));
   },

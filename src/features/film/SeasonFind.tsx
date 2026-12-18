@@ -1,7 +1,7 @@
 /** Film Room home → Search all your film: one question across every match ("Maya's kills vs Buchanan",
  * "aces in the last 3 matches"), with the clips back to back and a highlight video for one player. */
 import { aiOn } from "../../ai/on";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { LogEntry } from "../../sports/volleyball/engine";
 import { eventsOf, matchesOf, opponentsOf, player, replayOf, teamPlayers, todayISO } from "../../data/store";
 import { Card, fmtDate, plural } from "../../ui/kit";
@@ -12,12 +12,17 @@ import { Clip, clipsFrom, clock, filmTiming, videoTime } from "../../film/clips"
 import { aiQueryPrompt, AT_SPLITS, attackLine, BL_SPLITS, cleanAiQuery, ClipQuery, CTX_SPLITS, isAttackQuery, parseQuery, QueryPlayer } from "../../film/query";
 import { inScope, parseScope, Scope, scoutHitters, searchSeason, seasonBest } from "../../film/library";
 import { setUi, ui } from "../../app/ui";
-import { useEffect } from "react";
 import { aiAvailable, askJson } from "../../ai/client";
 import { describe, label, resolve } from "./words";
 
 export function SeasonFind() {
   const all = matchesOf().filter((m) => m.kind === "match");
+  // replay every match a few at a time while the browser is idle, so the first search is as quick as the rest
+  useEffect(() => {
+    let i = 0, stop = false; const idle: (f: () => void) => void = (window as any).requestIdleCallback ? (f) => (window as any).requestIdleCallback(f, { timeout: 500 }) : (f) => setTimeout(f, 30);
+    const step = () => { if (stop) return; const end = Math.min(all.length, i + 6); for (; i < end; i++) replayOf(all[i]); if (i < all.length) idle(step); };
+    idle(step); return () => { stop = true; };
+  }, [all.length]);
   const roster: QueryPlayer[] = teamPlayers().map((p) => ({ id: p.id, first: p.first, last: p.last, num: String(p.num) }));
   const opps = [...new Set([...opponentsOf().map((o) => o.name), ...all.map((m) => m.opp)])];
   const [text, setText] = useState(""), [busy, setBusy] = useState(false), [miss, setMiss] = useState("");
@@ -63,12 +68,16 @@ export function SeasonFind() {
   const line = hit && isAttackQuery(hit.q) ? attackLine(groups.flatMap((g) => g.rows)) : null;
   const splits = useMemo(() => {
     if (!hit || !isAttackQuery(hit.q)) return null;
-    const base: ClipQuery = { ...hit.q, codes: ["K", "KT", "AE", "AB", "TA"], ctx: undefined };
-    const rows = CTX_SPLITS.map(([lbl, ctx]) => ({ lbl, ctx, a: attackLine(searchSeason(libMs, { ...base, ctx }, hit.scope).flatMap((g) => g.rows)) })).filter((r) => r.a);
-    const line = (q: ClipQuery) => attackLine(searchSeason(libMs, q, hit.scope).flatMap((g) => g.rows));
-    const ats = AT_SPLITS.map(([v, lbl]) => ({ v, lbl, a: line({ ...base, ctx: hit.q.ctx, bl: hit.q.bl, sh: hit.q.sh, at: [v] }) })).filter((r) => r.a);
-    const bls = BL_SPLITS.map(([v, lbl]) => ({ v, lbl, a: line({ ...base, ctx: hit.q.ctx, at: hit.q.at, sh: hit.q.sh, bl: [v] }) })).filter((r) => r.a);
-    return rows.length > 1 || ats.length || bls.length ? { base, rows: rows.length > 1 ? rows : [], ats, bls } : null;
+    // one search for every swing that fits the rest of the question, then bucket by pass, set type and block
+    const base: ClipQuery = { ...hit.q, codes: ["K", "KT", "AE", "AB", "TA"], ctx: undefined, at: undefined, bl: undefined, sh: undefined };
+    const rows = searchSeason(libMs, base, hit.scope).flatMap((g) => g.rows) as any[];
+    const keep = (l: any, skip: "ctx" | "at" | "bl") => (skip === "ctx" || !hit.q.ctx || hit.q.ctx.includes(l.cx)) && (skip === "at" || !hit.q.at || hit.q.at.includes(l.at)) && (skip === "bl" || !hit.q.bl || hit.q.bl.includes(l.bl)) && (!hit.q.sh || l.sh === hit.q.sh);
+    const by = (skip: "ctx" | "at" | "bl", key: (l: any) => any) => { const m = new Map<any, any[]>(); for (const l of rows) if (keep(l, skip)) { const k = key(l); if (k == null) continue; m.set(k, [...(m.get(k) || []), l]); } return m; };
+    const cx = by("ctx", (l) => l.cx), at = by("at", (l) => l.at), bl = by("bl", (l) => l.bl);
+    const ctxRows = CTX_SPLITS.map(([lbl, ctx]) => ({ lbl, ctx, a: attackLine(ctx.flatMap((c) => cx.get(c) || [])) })).filter((r) => r.a);
+    const ats = AT_SPLITS.map(([v, lbl]) => ({ v, lbl, a: attackLine(at.get(v) || []) })).filter((r) => r.a);
+    const bls = BL_SPLITS.map(([v, lbl]) => ({ v, lbl, a: attackLine(bl.get(v) || []) })).filter((r) => r.a);
+    return ctxRows.length > 1 || ats.length || bls.length ? { base, rows: ctxRows.length > 1 ? ctxRows : [], ats, bls } : null;
   }, [hit, libMs]);
   const drillTag = (p: Partial<ClipQuery>, lbl: string) => { if (!hit) return; setPlay(false); setOpen(null); setHit({ ...hit, q: { ...hit.q, codes: ["K", "KT", "AE", "AB", "TA"], ...p }, chips: [...hit.chips.filter((c) => c !== lbl), lbl], title: `${hit.title} · ${lbl}` }); };
   const hit3 = (v: number) => (v < 0 ? "−" : "") + Math.abs(v).toFixed(3).replace(/^0/, "");
