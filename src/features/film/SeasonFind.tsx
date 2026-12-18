@@ -9,7 +9,7 @@ import { ClipPlayer } from "../../ui/ClipPlayer";
 import { ReelMaker } from "../../film/ReelMaker";
 import { go } from "../../app/router";
 import { Clip, clipsFrom, clock, filmTiming, videoTime } from "../../film/clips";
-import { aiQueryPrompt, attackLine, cleanAiQuery, ClipQuery, CTX_SPLITS, isAttackQuery, parseQuery, QueryPlayer } from "../../film/query";
+import { aiQueryPrompt, AT_SPLITS, attackLine, BL_SPLITS, cleanAiQuery, ClipQuery, CTX_SPLITS, isAttackQuery, parseQuery, QueryPlayer } from "../../film/query";
 import { inScope, parseScope, Scope, scoutHitters, searchSeason, seasonBest } from "../../film/library";
 import { setUi, ui } from "../../app/ui";
 import { useEffect } from "react";
@@ -65,8 +65,12 @@ export function SeasonFind() {
     if (!hit || !isAttackQuery(hit.q)) return null;
     const base: ClipQuery = { ...hit.q, codes: ["K", "KT", "AE", "AB", "TA"], ctx: undefined };
     const rows = CTX_SPLITS.map(([lbl, ctx]) => ({ lbl, ctx, a: attackLine(searchSeason(libMs, { ...base, ctx }, hit.scope).flatMap((g) => g.rows)) })).filter((r) => r.a);
-    return rows.length > 1 ? { base, rows } : null;
+    const line = (q: ClipQuery) => attackLine(searchSeason(libMs, q, hit.scope).flatMap((g) => g.rows));
+    const ats = AT_SPLITS.map(([v, lbl]) => ({ v, lbl, a: line({ ...base, ctx: hit.q.ctx, bl: hit.q.bl, sh: hit.q.sh, at: [v] }) })).filter((r) => r.a);
+    const bls = BL_SPLITS.map(([v, lbl]) => ({ v, lbl, a: line({ ...base, ctx: hit.q.ctx, at: hit.q.at, sh: hit.q.sh, bl: [v] }) })).filter((r) => r.a);
+    return rows.length > 1 || ats.length || bls.length ? { base, rows: rows.length > 1 ? rows : [], ats, bls } : null;
   }, [hit, libMs]);
+  const drillTag = (p: Partial<ClipQuery>, lbl: string) => { if (!hit) return; setPlay(false); setOpen(null); setHit({ ...hit, q: { ...hit.q, codes: ["K", "KT", "AE", "AB", "TA"], ...p }, chips: [...hit.chips.filter((c) => c !== lbl), lbl], title: `${hit.title} · ${lbl}` }); };
   const hit3 = (v: number) => (v < 0 ? "−" : "") + Math.abs(v).toFixed(3).replace(/^0/, "");
   const drill = (ctx: string[], lbl: string) => { if (!hit) return; const q = { ...hit.q, codes: ["K", "KT", "AE", "AB", "TA"], ctx }; setPlay(false); setOpen(null); setHit({ ...hit, q, chips: [...hit.chips.filter((c) => !/pass|system|transition|free ball|Attacks|Kills|errors/i.test(c)), "Attacks", lbl], title: `${hit.title.replace(/\s+(off|after|on|in|out of)\b.*$/i, "")} · ${lbl}` }); };
   const clips = groups.flatMap((g) => g.clips), playable = clips.filter((c) => resolve(c));
@@ -93,12 +97,14 @@ export function SeasonFind() {
       {(needFile > 0 || noVideo > 0) && total > 0 && <p className="small muted">{[needFile ? `${plural(needFile, "clip")} need${needFile === 1 ? "s" : ""} the game video picked again (videos stay on the device they were chosen on)` : "", noVideo ? `${plural(noVideo, "play")} from matches with no video` : ""].filter(Boolean).join(". ")}.</p>}
       {play && <ClipPlayer key={hit.title} clips={playable} resolve={resolve} allowSave title={hit.title} fileName={(c) => `${hit.title}${c ? " " + c.label + " vs " + c.opp : ""}`.replace(/[^\w\- .#]+/g, "")} />}
       {reelFor && <ReelMaker id={reelFor} pool={playable} onClose={() => setReelFor(null)} />}
-      {splits && <div className="fr-splits" role="group" aria-label="By the pass before the swing">
+      {splits && splits.rows.length > 0 && <div className="fr-splits" role="group" aria-label="By the pass before the swing">
         <b className="small">By the ball before the swing</b>
         <table><thead><tr><th>Off</th><th className="num">K</th><th className="num">E</th><th className="num">Swings</th><th className="num">Hit</th><th /></tr></thead>
           <tbody>{splits.rows.map((r) => { const cur = !!hit.q.ctx && hit.q.ctx.length === r.ctx.length && r.ctx.every((c) => hit.q.ctx!.includes(c)); return <tr key={r.lbl} className={cur ? "on" : ""}><td>{r.lbl}</td><td className="num">{r.a!.K}</td><td className="num">{r.a!.E}</td><td className="num">{r.a!.TA}</td><td className="num"><b>{hit3(r.a!.hit)}</b></td>
             <td>{!cur && <button className="btn sm" onClick={() => drill(r.ctx, r.lbl)} aria-label={`Show swings ${r.lbl.toLowerCase()}`}>Show these</button>}</td></tr>; })}</tbody></table>
       </div>}
+      {splits && splits.ats.length > 0 && <SplitTable label="By set type (tagged swings)" rows={splits.ats.map((r) => ({ key: r.v, lbl: r.lbl, a: r.a!, on: !!hit.q.at && hit.q.at.length === 1 && hit.q.at[0] === r.v, go: () => drillTag({ at: [r.v] }, r.lbl) }))} hit3={hit3} />}
+      {splits && splits.bls.length > 0 && <SplitTable label="Against the block (tagged swings)" rows={splits.bls.map((r) => ({ key: String(r.v), lbl: r.lbl, a: r.a!, on: !!hit.q.bl && hit.q.bl.length === 1 && hit.q.bl[0] === r.v, go: () => drillTag({ bl: [r.v] }, r.lbl) }))} hit3={hit3} />}
       {scout && scout.hitters.length > 0 && <div className="fr-scout">
         <b className="small">Their players against us ({plural(scout.n, "match", "matches")} vs {scout.opp})</b>
         <table><thead><tr><th>Player</th><th className="num">Kills</th><th className="num">Aces</th><th>Kills land</th><th /></tr></thead>
@@ -114,6 +120,13 @@ export function SeasonFind() {
       </li>; })}</ul>
     </div>}
   </Card>;
+}
+
+function SplitTable({ label, rows, hit3 }: { label: string; rows: { key: string; lbl: string; a: { K: number; E: number; TA: number; hit: number }; on: boolean; go: () => void }[]; hit3: (v: number) => string }) {
+  return <div className="fr-splits" role="group" aria-label={label}><b className="small">{label}</b>
+    <table><thead><tr><th /><th className="num">K</th><th className="num">E</th><th className="num">Swings</th><th className="num">Hit</th><th /></tr></thead>
+      <tbody>{rows.map((r) => <tr key={r.key} className={r.on ? "on" : ""}><td>{r.lbl}</td><td className="num">{r.a.K}</td><td className="num">{r.a.E}</td><td className="num">{r.a.TA}</td><td className="num"><b>{hit3(r.a.hit)}</b></td>
+        <td>{!r.on && <button className="btn sm" onClick={r.go} aria-label={`Show ${r.lbl.toLowerCase()} swings`}>Show these</button>}</td></tr>)}</tbody></table></div>;
 }
 
 /** Film Room home → Best of the season: the biggest rallies from every match with film, back to back. */

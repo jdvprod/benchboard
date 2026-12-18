@@ -18,7 +18,14 @@ export interface StatEvent extends BaseEvent {
   x?: number; y?: number; // where the ball landed, court meters (see zoneOf)
   s?: "a" | "b"; // scrimmage side of the player
   ns?: boolean; // stats only: counts for the player but never changes the score (a second coach's device)
+  /** attack details, usually added while reviewing film: the set, blockers up, and the shot */
+  at?: AttackType; bl?: 0 | 1 | 2 | 3; sh?: Shot;
 }
+export type AttackType = "go" | "high" | "back" | "pipe" | "slide" | "quick" | "dump";
+export type Shot = "hard" | "off";
+export const ATTACK_TYPES: [AttackType, string][] = [["go", "Go (fast outside)"], ["high", "High ball"], ["back", "Back set (right side)"], ["pipe", "Pipe"], ["slide", "Slide"], ["quick", "Quick (1 ball)"], ["dump", "Setter dump"]];
+export const SHOTS: [Shot, string][] = [["hard", "Hard swing"], ["off", "Off-speed (tip, roll)"]];
+export const BLOCKS: [0 | 1 | 2 | 3, string][] = [[0, "No block"], [1, "1 blocker"], [2, "2 blockers"], [3, "3 blockers"]];
 export interface NewSetEvent extends BaseEvent { t: "NS"; serve: Side; lu?: string[]; lib?: string | null; lib2?: string | null; libSrv?: string | null }
 export interface LineupEvent extends BaseEvent { t: "LU"; lu: string[]; lib?: string | null; lib2?: string | null; libSrv?: string | null }
 /** Libero change between rallies: who is the libero on the court (lib) and the second libero waiting (lib2). */
@@ -110,7 +117,7 @@ export interface CtxLine { K: number; E: number; TA: number }
 export interface OppPlayerLine { K: number; A: number; E: number; P: number; z: Record<string, number> }
 
 export type LogEntry =
-  | { id: string; set: number; kind: "stat"; t: ActionCode; p?: string; op?: string; w: Side | null; us: number; them: number; /** rotation, who served and attack context when the play happened; where the ball went (zone, and the spot in meters) */ rot?: number; sv?: Side; cx?: AttackContext; z?: Zone | null; x?: number; y?: number }
+  | { id: string; set: number; kind: "stat"; t: ActionCode; p?: string; op?: string; w: Side | null; us: number; them: number; /** rotation, who served and attack context when the play happened; where the ball went (zone, and the spot in meters) */ rot?: number; sv?: Side; cx?: AttackContext; z?: Zone | null; x?: number; y?: number; at?: AttackType; bl?: 0 | 1 | 2 | 3; sh?: Shot }
   | { id: string; set: number; kind: "set"; serve: Side }
   | { id: string; set: number; kind: "rot"; v: number }
   | { id: string; set: number; kind: "srv"; v: Side }
@@ -274,7 +281,7 @@ export function replay(events: MatchEvent[], info: MatchInfo = {}): Replay {
       else if (wn === "them" && cur.serve === "us") { cur.serve = "them"; cur.rotB = (cur.rotB % 6) + 1; }
       startRally();
     }
-    log.push({ id: e.id, set: cur.n, kind: "stat", t: raw, p: ev.p, op: ev.op, w: wn, us: cur.us, them: cur.them, ...(ev.imp ? {} : { rot: rotNow, sv: svNow, cx: cxNow }), ...(ev.x != null ? { z: zoneOf(ev.x, ev.y), x: ev.x, y: ev.y } : {}) });
+    log.push({ id: e.id, set: cur.n, kind: "stat", t: raw, p: ev.p, op: ev.op, w: wn, us: cur.us, them: cur.them, ...(ev.imp ? {} : { rot: rotNow, sv: svNow, cx: cxNow }), ...(ev.x != null ? { z: zoneOf(ev.x, ev.y), x: ev.x, y: ev.y } : {}), ...(ev.at ? { at: ev.at } : {}), ...(ev.bl != null ? { bl: ev.bl } : {}), ...(ev.sh ? { sh: ev.sh } : {}) });
   }
 
   let wonUs = 0, wonThem = 0;

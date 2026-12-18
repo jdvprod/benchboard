@@ -32,6 +32,7 @@ import { itemFrom } from "../../film/session";
 import { describe, label, resolve } from "./words";
 import { SeasonBest, SeasonFind } from "./SeasonFind";
 import { Breakdown } from "./Breakdown";
+import { AttackTags } from "./AttackTags";
 import { ScoutStart, ScoutWork } from "./ScoutFilm";
 import { DvScoutStart } from "./DvScout";
 
@@ -102,7 +103,7 @@ function FilmHome() {
 }
 
 /* ---------- the workspace ---------- */
-type Tab = "stat" | "auto" | "find" | "breakdown" | "rallies" | "sessions";
+type Tab = "stat" | "auto" | "find" | "tag" | "breakdown" | "rallies" | "sessions";
 function FilmWork({ m }: { m: Match }) {
   const R = replayOf(m)!, evs = eventsOf(m.id), T = filmTiming(m, R, evs);
   const vid = useRef<HTMLVideoElement>(null);
@@ -290,7 +291,7 @@ function FilmWork({ m }: { m: Match }) {
       </section>
       <section className="fr-side">
         <div className="fr-tabs" role="tablist">
-          {(statting ? [["stat", "Stat"], ["auto", "AI film"], ["find", "Find clips"], ["breakdown", "Breakdown"], ["rallies", "Rallies"], ["sessions", "Film sessions"]] : [["find", "Find clips"], ["auto", "AI film"], ["breakdown", "Breakdown"], ["rallies", "Rallies"], ["sessions", "Film sessions"]]).map(([k, l]) => <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? "on" : ""} onClick={() => setTab(k as Tab)}>{l}</button>)}
+          {(statting ? [["stat", "Stat"], ["auto", "AI film"], ["find", "Find clips"], ["tag", "Tag attacks"], ["breakdown", "Breakdown"], ["rallies", "Rallies"], ["sessions", "Film sessions"]] : [["find", "Find clips"], ["auto", "AI film"], ["tag", "Tag attacks"], ["breakdown", "Breakdown"], ["rallies", "Rallies"], ["sessions", "Film sessions"]]).map(([k, l]) => <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? "on" : ""} onClick={() => setTab(k as Tab)}>{l}</button>)}
         </div>
         {tab === "stat" && statting && <div className="stack">
           <FilmNumbers R={R} />
@@ -299,6 +300,7 @@ function FilmWork({ m }: { m: Match }) {
         {tab === "auto" && (src ? <><AutoStat m={m} vid={vid} onSeek={(t) => seek(t)} />{(m.touches?.length || 0) > 0 && <SkillClips m={m} T={T} log={R.log} onAdded={(sid) => { setOpenSession(sid); setTab("sessions"); }} />}<Movement m={m} /></> : <p className="empty">Add the video to read it.</p>)}
         {tab === "find" && src && <SkillClips m={m} T={T} log={R.log} onAdded={(sid) => { setOpenSession(sid); setTab("sessions"); }} onRead={() => setTab("auto")} />}
         {tab === "find" && <FindClips m={m} R={R} T={T} onSeek={(t) => { seek(t); vid.current?.play().catch(() => {}); }} onAdded={(sid) => { setOpenSession(sid); setTab("sessions"); }} />}
+        {tab === "tag" && <AttackTags m={m} R={R} T={T} onSeek={(t) => { seek(t); vid.current?.play().catch(() => {}); }} />}
         {tab === "breakdown" && <Breakdown m={m} R={R} T={T} onSeek={(t) => { seek(t); vid.current?.play().catch(() => {}); }} onAdded={(sid) => { setOpenSession(sid); setTab("sessions"); }} />}
         {tab === "sessions" && <SessionsPanel m={m} src={src} open={openSession} setOpen={setOpenSession} nowAt={() => vid.current?.currentTime || 0} lead={m.film ? 5 : 8} />}
         {tab === "rallies" && <RallyList m={m} R={R} T={T} rallies={rallies} now={now} onSeek={(t) => { seek(t); vid.current?.play().catch(() => {}); }} onAdded={(sid) => { setOpenSession(sid); setTab("sessions"); }} />}

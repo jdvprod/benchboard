@@ -20,8 +20,11 @@ export function describe(q: ClipQuery, roster: QueryPlayer[]): string[] {
   if (q.rots.length) out.push("Rotation " + q.rots.join(", "));
   if (q.won) out.push(q.won === "us" ? "Points we won" : "Points they won");
   if (q.serving) out.push(q.serving === "us" ? "On our serve" : "In serve receive");
-  if (q.ctx) out.push("Context " + q.ctx.join(", "));
+  if (q.ctx) out.push(q.ctx.map((c) => ({ P3: "Off perfect passes", P2: "Off 2 passes", P1: "Off bad (1) passes", DIG: "In transition", FREE: "Off free balls", OTH: "Scramble" } as Record<string, string>)[c] || c).join(", "));
   if (q.clutch) out.push("At 20+");
   if (q.tags) out.push("Film tags");
+  if (q.at) out.push(q.at.map((a) => ({ go: "Go balls", high: "High balls", back: "Back sets", pipe: "Pipes", slide: "Slides", quick: "Quicks", dump: "Setter dumps" } as Record<string, string>)[a] || a).join(", "));
+  if (q.bl) out.push(q.bl.map((b) => (b === 0 ? "No block" : `${b} blocker${b === 1 ? "" : "s"}`)).join(", "));
+  if (q.sh) out.push(q.sh === "off" ? "Off-speed" : "Hard swings");
   return out.length ? out : ["Everything"];
 }

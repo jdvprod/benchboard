@@ -1835,3 +1835,5 @@ body.nav-mini .qs-open kbd{display:none}
 .dv-split{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:13.5px;margin:4px 0}.dv-split b{flex-basis:100%;font-size:13px}
 .dv-p{display:grid;gap:4px;margin:0;font-size:14.5px}
 .dv-two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:12px}
+.at-tag .at-now{display:grid;gap:2px;padding:10px;border-radius:10px;background:color-mix(in srgb,var(--ink) 4%,transparent);margin:8px 0}
+.at-row{margin:8px 0}.at-row .sf-chips button{padding:0 12px;font:600 14px var(--body)}

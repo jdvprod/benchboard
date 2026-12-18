@@ -196,6 +196,25 @@ const scenarios = {
     await p.setViewportSize({ width: 390, height: 844 }); await p.waitForTimeout(200);
     ok("film splits: fits a phone", await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
     if (process.env.SHOTS) await box.screenshot({ path: path.join(process.env.SHOTS, "film-splits.png") });
+    // tag attacks in one match, then search the season by set type and block
+    await p.setViewportSize({ width: 1280, height: 900 });
+    const mid = await p.evaluate(() => new Promise((r) => { const q = indexedDB.open("bench-stats"); q.onsuccess = () => { const a = q.result.transaction("matches").objectStore("matches").getAll(); a.onsuccess = () => r(a.result.filter((m) => m.kind === "match").sort((x, y) => (x.date < y.date ? 1 : -1))[0].id); }; }));
+    await go(p, "film/" + mid); await p.waitForTimeout(600);
+    await p.getByRole("tab", { name: "Tag attacks" }).click(); await p.waitForTimeout(300);
+    const tg = p.locator(".at-tag");
+    const before = await tg.innerText();
+    ok("tag attacks: lists this match's swings", /0 of \d+ attacks tagged/.test(before) && /1 of \d+/.test(before), before.slice(0, 300));
+    const who1 = await tg.locator(".at-now b").innerText();
+    await tg.getByRole("group", { name: "Set" }).getByRole("button", { name: "Pipe" }).click(); await tg.getByRole("group", { name: "Blockers up" }).getByRole("button", { name: "2 blockers" }).click();
+    await tg.getByRole("button", { name: "Save and next" }).click(); await p.waitForTimeout(400);
+    ok("tag attacks: saved, and the next swing comes up", /1 of \d+ attacks tagged/.test(await tg.innerText()) && (await tg.locator(".at-now b").innerText()) !== who1, await tg.innerText());
+    await p.locator("body").click({ position: { x: 5, y: 5 } }); await p.keyboard.press("p"); await p.keyboard.press("2"); await p.keyboard.press("o"); await p.keyboard.press("Enter"); await p.waitForTimeout(400);
+    ok("tag attacks: keys tag and move on", /2 of \d+ attacks tagged/.test(await tg.innerText()));
+    await go(p, "film"); await p.waitForTimeout(400);
+    await p.getByLabel("Search all your film").fill("pipes against a double block"); await p.getByRole("button", { name: "Search", exact: true }).click(); await p.waitForTimeout(500);
+    { const u = await box.locator(".fr-understood").innerText(), t = await box.innerText(); ok("tag attacks: the season search finds the tagged pipes", /Pipes/.test(u) && /Against 2 blockers/.test(u) && /2 plays in 1 match/.test(t) && / on 2 swings/.test(t), JSON.stringify(u + " ### " + t.slice(0, 700))); }
+    await p.getByLabel("Search all your film").fill("tips"); await p.getByRole("button", { name: "Search", exact: true }).click(); await p.waitForTimeout(400);
+    ok("tag attacks: off-speed shots", / on 1 swing\b/.test(await box.locator(".fr-line").innerText().catch(() => "")), await box.innerText());
     ok("film splits: no page errors", !p.errors.length, p.errors.slice(0, 3).join(" | ")); void first;
     await p.context().close();
   },

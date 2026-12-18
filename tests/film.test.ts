@@ -272,3 +272,23 @@ test("film search: hitting line from the plays found", () => {
   assert.deepEqual(attackLine([r("K"), r("KT"), r("AE"), r("AB"), r("TA"), r("SA")]), { K: 2, E: 2, TA: 5, hit: 0 });
   assert.equal(attackLine([r("SA")]), null);
 });
+
+test("film search: attack details (set, block, shot) in words and as a filter", () => {
+  const roster = [{ id: "m", first: "Maya", last: "Lopez", num: "7" }];
+  const p = parseQuery("Maya's pipes off a medium pass against a double block", roster);
+  assert.deepEqual([p.q.at, p.q.bl, p.q.ctx, p.q.players], [["pipe"], [2], ["P2"], ["m"]]);
+  assert.equal(parseQuery("tips", roster).q.sh, "off"); assert.deepEqual(parseQuery("setter dumps", roster).q.at, ["dump"]);
+  assert.deepEqual(parseQuery("kills to the short", roster).q.zones, [2, 3, 4], "'short' still means front row");
+  assert.deepEqual(parseQuery("hard swings against no block", roster).q.bl, [0]);
+  const l = (o: any) => ({ kind: "stat", t: "K", id: "x", set: 1, us: 1, them: 0, w: "us", p: "m", cx: "P2", ...o }) as any;
+  assert.equal(matchQuery(p.q, l({ at: "pipe", bl: 2 })), true);
+  assert.equal(matchQuery(p.q, l({ at: "pipe", bl: 1 })), false);
+  assert.equal(matchQuery(p.q, l({})), false, "untagged swings don't match a tag search");
+});
+
+import { parseScope } from "../src/film/library";
+test("film search: 'against a double block' is the block, 'against Central' is the team", () => {
+  for (const s of ["pipes against a double block", "kills vs a single block", "swings against no block", "kills against 2 blockers", "kills against a triple block in set 2"]) assert.deepEqual(parseScope(s, ["Central"], "2026-12-18").scope.opps, [], s);
+  assert.deepEqual(parseScope("pipes against a double block vs Central", ["Central"], "2026-12-18").scope.opps, ["Central"]);
+  assert.deepEqual(parseScope("kills against Ridgeview", [], "2026-12-18").scope.opps, ["Ridgeview"]);
+});

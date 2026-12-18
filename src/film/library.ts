@@ -28,7 +28,9 @@ export function parseScope(text: string, opps: string[], today: string): { scope
     if (re.test(s)) { scope.opps.push(o); scope.chips.push("vs " + o); s = s.replace(new RegExp(re.source, "ig"), " "); }
   }
   // "vs Someone" we have no match against still narrows the search (to nothing, which is the honest answer)
-  s = s.replace(/\b(?:vs\.?|versus|against)\s+([a-z0-9][a-z0-9 .'&-]{1,40}?)(?=\s+(?:in|on|at|from|last|past|this|during|when|while|off|to)\b|\s*$)/i, (_, name) => { const o = name.trim(); scope.opps.push(o); scope.chips.push("vs " + o); return " "; });
+  // …but "against a double block", "vs no block", "against 2 blockers" are about the block, not a team
+  const BLOCK = /^(?:(?:a|the|an)\s+)?(?:single|double|triple|solo|one|two|three|no|\d)(?:[ -](?:man|person))?\s+(?:block|blocks|blocker|blockers)\b/i;
+  s = s.replace(/\b(?:vs\.?|versus|against)\s+([a-z0-9][a-z0-9 .'&-]{1,40}?)(?=\s+(?:in|on|at|from|last|past|this|during|when|while|off|to)\b|\s*$)/gi, (all, name) => { const o = name.trim(); if (BLOCK.test(o)) return all; scope.opps.push(o); scope.chips.push("vs " + o); return " "; });
   s = s.replace(/\b(?:this|all|whole|entire) season\b|\ball (?:our |my )?(?:film|matches|games)\b/i, " ");
   return { scope, rest: s.replace(/\s+/g, " ").trim() };
 }

@@ -19,6 +19,9 @@ export interface ClipQuery {
   note?: string; // tag text to look for
   pointsOnly?: boolean; // only plays that ended a rally
   ids?: string[]; // exactly these plays (a run of points, or plays the AI picked)
+  at?: string[]; // attack details: set type (go high back pipe slide quick dump)
+  bl?: number[]; // blockers up (0-3)
+  sh?: "hard" | "off"; // hard swing or off-speed
 }
 export interface QueryPlayer { id: string; first: string; last: string; num: string }
 export interface Parsed { q: ClipQuery; chips: string[]; empty: boolean }
@@ -74,7 +77,7 @@ export function parseQuery(text: string, roster: QueryPlayer[] = []): Parsed {
   take(new RegExp(`\\b(?:to |in |into |at )?(?:area|zone|position|spot) ${N}\\b`), (m) => { const z = num(m[1]); if (z >= 1 && z <= 6) { q.zones.push(z); chips.push("To area " + z); } });
   take(/\b(?:to |into )?(?:the )?(?:deep )?(left|right) back( corner)?\b/, (m) => { const z = m[1] === "left" ? 5 : 1; q.zones.push(z); chips.push("To area " + z); });
   take(/\b(?:to |into )?(?:the )?middle back\b|\bdeep middle\b/, () => { q.zones.push(6); chips.push("To area 6"); });
-  take(/\btips?\b|\bdumps?\b|\bshort\b/, () => { q.zones.push(2, 3, 4); chips.push("Front row (short)"); });
+  take(/\bshort\b/, () => { q.zones.push(2, 3, 4); chips.push("Front row (short)"); });
   // set and rotation
   take(new RegExp(`\\b${N} (?:set|game)\\b`), (m) => { const n = num(m[1]); if (n >= 1 && n <= 5) { q.sets.push(n); chips.push("Set " + n); } });
   take(new RegExp(`\\b(?:set|game) ${N}\\b`), (m) => { const n = num(m[1]); if (n >= 1 && n <= 5) { q.sets.push(n); chips.push("Set " + n); } });
@@ -92,6 +95,19 @@ export function parseQuery(text: string, roster: QueryPlayer[] = []): Parsed {
   take(new RegExp(`\\b${OFF}(?:bad|poor|rough|shanky|1|one)(?: pass(?:es)?)?\\b`), () => { q.ctx = ["P1"]; chips.push("Off bad (1) passes"); });
   take(new RegExp(`\\b${OFF}digs?\\b|\\bin transition\\b|\\btransition\\b`), () => { q.ctx = ["DIG"]; chips.push("In transition (off digs)"); });
   take(new RegExp(`\\b${OFF}free ?balls?\\b`), () => { q.ctx = ["FREE"]; chips.push("Off free balls"); });
+  // attack details (tagged in film review): the set, the block, the shot
+  const AT: [RegExp, string, string][] = [
+    [/\bpipes?\b|\bbic\b/, "pipe", "Pipes"], [/\bslides?\b/, "slide", "Slides"], [/\bquicks?\b|\b1 balls?\b|\bone balls?\b|\bfirst tempo\b/, "quick", "Quicks"],
+    [/\bback ?sets?\b|\bright side sets?\b|\bopposite sets?\b/, "back", "Back sets"], [/\bhigh balls?\b|\bhigh sets?\b|\b4 balls?\b|\bbail ?outs?\b/, "high", "High balls"],
+    [/\bgo balls?\b|\bgo sets?\b|\bfast sets?\b|\bgos\b/, "go", "Go balls"], [/\b(?:setter )?dumps?\b|\bsetter attacks?\b/, "dump", "Setter dumps"],
+  ];
+  for (const [re, v, lbl] of AT) take(re, () => { (q.at ||= []).push(v); chips.push(lbl); });
+  take(/\b(?:against|vs|into|through|with) (?:a |the )?(?:triple|three|3)(?: man| person)? blocks?\b|\b(?:triple|three|3) blockers\b/, () => { (q.bl ||= []).push(3); chips.push("Against 3 blockers"); });
+  take(/\b(?:against|vs|into|through|with) (?:a |the )?(?:double|two|2)(?: man| person)? blocks?\b|\b(?:double|two|2) blockers\b|\bdouble blocks?\b/, () => { (q.bl ||= []).push(2); chips.push("Against 2 blockers"); });
+  take(/\b(?:against|vs|into|with) (?:a |the )?(?:single|one|1|solo)(?: man| person)? blocks?\b|\b(?:one|1) blocker\b/, () => { (q.bl ||= []).push(1); chips.push("Against 1 blocker"); });
+  take(/\b(?:against |with |vs )?no blocks?\b|\bno blockers?\b|\bopen nets?\b|\bunblocked\b/, () => { (q.bl ||= []).push(0); chips.push("No block"); });
+  take(/\btips?\b|\btipped\b|\brolls?\b|\broll shots?\b|\boff[- ]?speed\b|\bdinks?\b/, () => { q.sh = "off"; chips.push("Off-speed"); });
+  take(/\bhard swings?\b|\bhard hits?\b|\bswung hard\b|\bterminal swings?\b/, () => { q.sh = "hard"; chips.push("Hard swings"); });
   take(/\bclutch\b|\blate in (?:the )?sets?\b|\bafter 20\b|\b20\+|\bat 20\b|\bbig points?\b|\bcrunch time\b/, () => { q.clutch = true; chips.push("At 20+"); });
   take(/\bpoints? (?:we )?(?:lost|they won|against us)\b|\blost points?\b|\btheir points?\b/, () => { q.won = "them"; chips.push("Points they won"); });
   take(/\bpoints? (?:we )?won\b|\bwon points?\b|\bour points?\b|\bthat (?:won|scored)\b|\bscoring plays?\b/, () => { q.won = "us"; chips.push("Points we won"); });
@@ -127,10 +143,10 @@ export function parseQuery(text: string, roster: QueryPlayer[] = []): Parsed {
     if (theirsOnly) { q.opp.push(n); chips.push("Their #" + n); continue; }
     const p = roster.find((r) => r.num === n); if (p && !q.players.includes(p.id)) { q.players.push(p.id); chips.push(`#${p.num} ${p.first}`); }
   }
-  if (q.ctx && !q.codes) q.codes = ["K", "KT", "AE", "AB", "TA"]; // "off perfect passes" means attacks
+  if ((q.ctx || q.at || q.bl || q.sh) && !q.codes) q.codes = ["K", "KT", "AE", "AB", "TA"]; // "off perfect passes", "pipes", "tips" mean attacks
   // "errors off bad passes": only attacks have a pass before them, so it means hitting errors
-  if (q.ctx && q.codes && q.codes.some((c) => !ATT.includes(c))) { const atk = q.codes.filter((c) => ATT.includes(c)); q.codes = atk.length ? atk : q.codes.some((c) => OUR_ERR.includes(c)) ? ["AE", "AB"] : ATT; }
-  const empty = !q.codes && !q.players.length && !q.opp.length && !q.zones.length && !q.sets.length && !q.rots.length && !q.won && !q.serving && !q.ctx && !q.clutch && !q.tags && !q.pointsOnly;
+  if ((q.ctx || q.at || q.bl || q.sh) && q.codes && q.codes.some((c) => !ATT.includes(c))) { const atk = q.codes.filter((c) => ATT.includes(c)); q.codes = atk.length ? atk : q.codes.some((c) => OUR_ERR.includes(c)) ? ["AE", "AB"] : ATT; }
+  const empty = !q.codes && !q.players.length && !q.opp.length && !q.zones.length && !q.sets.length && !q.rots.length && !q.won && !q.serving && !q.ctx && !q.clutch && !q.tags && !q.pointsOnly && !q.at && !q.bl && !q.sh;
   return { q, chips: [...new Set(chips)], empty };
 }
 
@@ -141,6 +157,9 @@ export function attackLine(rows: LogEntry[]): { K: number; E: number; TA: number
   return TA ? { K, E, TA, hit: (K - E) / TA } : null;
 }
 export const isAttackQuery = (q: ClipQuery) => !!q.codes && q.codes.length > 0 && q.codes.every((c) => ATT.includes(c));
+/** Attack details, for breakdowns: the set and the block (only plays tagged with them). */
+export const AT_SPLITS: [string, string][] = [["go", "Go (fast outside)"], ["high", "High ball"], ["back", "Back set"], ["pipe", "Pipe"], ["slide", "Slide"], ["quick", "Quick"], ["dump", "Setter dump"]];
+export const BL_SPLITS: [number, string][] = [[0, "No block"], [1, "1 blocker"], [2, "2 blockers"], [3, "3 blockers"]];
 /** The ball before the swing, for the "by the pass" breakdown. */
 export const CTX_SPLITS: [string, string[]][] = [["Off a perfect (3) pass", ["P3"]], ["Off a 2 pass", ["P2"]], ["Off a bad (1) pass", ["P1"]], ["In transition (off a dig)", ["DIG"]], ["Off a free ball", ["FREE"]], ["Scramble / other", ["OTH"]]];
 
@@ -165,6 +184,9 @@ export function matchQuery(q: ClipQuery, l: LogEntry): boolean {
   if (q.won && l.w !== q.won) return false;
   if (q.serving && l.sv !== q.serving) return false;
   if (q.ctx && !(l.cx && q.ctx.includes(l.cx))) return false;
+  if (q.at && !(l.at && q.at.includes(l.at))) return false;
+  if (q.bl && !(l.bl != null && q.bl.includes(l.bl))) return false;
+  if (q.sh && l.sh !== q.sh) return false;
   if (q.clutch) { const lim = l.set >= 5 ? 15 : 20, before = l.w === "us" ? [l.us - 1, l.them] : l.w === "them" ? [l.us, l.them - 1] : [l.us, l.them]; if (Math.max(before[0], before[1]) < lim) return false; }
   return true;
 }
@@ -174,7 +196,8 @@ export function aiQueryPrompt(text: string, roster: QueryPlayer[]): string {
   return `A volleyball coach is searching match film. Turn the request into JSON with these optional keys:
 codes: array of play codes from K (kill), KT (kill off the block), AE (attack error), AB (attack blocked), TA (attack attempt), SA (ace), SI (serve in), SEN/SEO (serve error), P3/P2/P1/P0 (pass grades), D (dig), DE (dig error), AST (assist), SATT (set), BHE (setting error), BS (solo block), BA (block assist), BT (block touch, ball stayed in play), BE (block error), FBR (free ball), OK (their kill), OA (their ace), OE (their error);
 players: array of player ids from the roster; opp: array of their jersey numbers; zones: array of court areas 1-6 the ball went to; sets: array of set numbers; rots: array of our rotations 1-6;
-won: "us" or "them" (who won the rally); serving: "us" or "them"; ctx: attack context array from P3, P2, P1, DIG, FREE, OTH; clutch: true for late in sets (20+); tags: true for film notes.
+won: "us" or "them" (who won the rally); serving: "us" or "them"; ctx: attack context array from P3, P2, P1, DIG, FREE, OTH; clutch: true for late in sets (20+); tags: true for film notes;
+at: attack set types from go, high, back, pipe, slide, quick, dump; bl: blockers up, array of 0-3; sh: "hard" or "off" (tips and rolls).
 Roster: ${roster.map((p) => `${p.id}=#${p.num} ${p.first} ${p.last}`).join("; ")}
 Request: ${JSON.stringify(text)}
 Answer with only the JSON object.`;
@@ -192,5 +215,8 @@ export function cleanAiQuery(x: any, roster: QueryPlayer[]): ClipQuery {
     zones: ints(x?.zones, 1, 6), sets: ints(x?.sets, 1, 5), rots: ints(x?.rots, 1, 6), won: side(x?.won), serving: side(x?.serving),
     ctx: arr(x?.ctx).filter((c: any) => ["P3", "P2", "P1", "DIG", "FREE", "OTH"].includes(c)).length ? arr(x?.ctx).filter((c: any) => ["P3", "P2", "P1", "DIG", "FREE", "OTH"].includes(c)) : undefined,
     clutch: x?.clutch === true || undefined, tags: x?.tags === true || undefined,
+    ...(arr(x?.at).filter((a: any) => AT_SPLITS.some(([k]) => k === a)).length ? { at: arr(x?.at).filter((a: any) => AT_SPLITS.some(([k]) => k === a)) } : {}),
+    ...(ints(x?.bl, 0, 3).length ? { bl: ints(x?.bl, 0, 3) } : {}),
+    ...(x?.sh === "hard" || x?.sh === "off" ? { sh: x.sh } : {}),
   };
 }
