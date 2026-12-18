@@ -2,10 +2,12 @@
  *  changes a stat), big type, and each coach picks the cards they want on this device. Updates every few seconds:
  *  the stat keeper's taps reach the team in the cloud, or straight over Link phones when the gym has no internet. */
 import { useEffect, useState } from "react";
-import { currentMatch, eventsOf, get, matchesOf, playerName, replayOf, setPrefs, state, team, useVersion } from "../../data/store";
+import { currentMatch, eventsOf, get, matchesOf, opponentsOf, oppKey, playerName, replayOf, setPrefs, state, team, useVersion } from "../../data/store";
 import { aggregate, runOf, serverOf } from "../../sports/volleyball/engine";
 import { fmtAvg, fmtHit, fmtPct, hitting, passAvg, ratio, serveErrors, serveInPct, teamMetrics } from "../../sports/volleyball/metrics";
 import { benchAlerts, BENCH_CARDS, BENCH_DEFAULT, lastTime } from "../../sports/volleyball/bench";
+import { scoutKeys } from "../../import/dvwScout";
+import { scoutLine, scoutTotals } from "../../film/scout";
 import { isLinked, pullTeam, status } from "../../cloud/sync";
 import { sideNames } from "../../app/Scoreboard";
 import { logText } from "../track/Tracker";
@@ -51,6 +53,9 @@ export function BenchPage() {
     .filter((g) => g.id !== m.id && g.status === "done" && key(g.opp) === key(m.opp) && g.date <= m.date)
     .sort((a, b) => b.date.localeCompare(a.date))
     .flatMap((g) => { const r = replayOf(g); return r && r.sets.length ? [{ date: g.date, us: r.wonUs, them: r.wonThem, A: aggregate(r.sets) }] : []; })) : null;
+  const opp = opponentsOf().find((o) => oppKey(o.name) === oppKey(m.opp));
+  const dvKeys = opp?.dv?.[0] ? scoutKeys(opp.dv[0]).slice(0, 3) : [];
+  const filmTop = opp ? scoutTotals((opp.films || []).filter((f) => f.evs.length)).filter((x) => x.K + x.SA + x.B > 0).slice(0, 3) : [];
   const longDate = (d: string) => new Date(d + "T12:00:00").toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
   const toggle = (k: string) => setB({ cards: show(k) ? prefs.cards.filter((x) => x !== k) : BENCH_CARDS.map(([x]) => x).filter((x) => x === k || prefs.cards.includes(x)) });
 
@@ -101,6 +106,8 @@ export function BenchPage() {
           {last.weakRot && <p className="bn-last">Our toughest rotation then: {last.weakRot.r} (sided out {last.weakRot.rw} of {last.weakRot.rn}).</p>}
           {!last.hitters.length && !last.weakRot && <p className="bn-empty">No hitter or rotation detail from that match.</p>}
         </> : <p className="bn-empty">First time playing them this season.</p>}
+        {filmTop.length > 0 && <><h3 className="bn-sub">From their film</h3><ul className="bn-list">{filmTop.map((x) => <li key={x.n}><b>#{x.n}</b>: {scoutLine(x)}</li>)}</ul></>}
+        {dvKeys.length > 0 && <><h3 className="bn-sub">From their DataVolley file</h3><ul className="bn-list">{dvKeys.map((k) => <li key={k}>{k}</li>)}</ul></>}
       </section>}
 
       {show("hitting") && <section className="card bn-card" aria-label="Hitting"><h2>Hitting {M.hitting != null && <small>{fmtHit(M.hitting)} team</small>}</h2>

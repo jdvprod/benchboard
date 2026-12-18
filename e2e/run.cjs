@@ -170,6 +170,10 @@ const scenarios = {
       ok("dv scout: the printable scouting sheet has the DataVolley report, with no empty head-to-head", /From their DataVolley file: vs North/.test(html) && /#5 Lia Diaz/.test(html) && /Outside, high/.test(html) && !/Our rotations vs them/.test(html), html.slice(0, 300)); }
     await p.reload(); await p.waitForTimeout(600);
     ok("dv scout: kept after a reload", (await p.getByRole("region", { name: "Scouting report: Central" }).count()) === 1);
+    // playing them: the Bench screen brings the scouting keys to the match
+    await go(p, "track"); await p.getByPlaceholder("e.g. Buchanan").fill("Central"); await p.getByRole("button", { name: "Start · we serve first" }).click(); await p.waitForTimeout(400);
+    await go(p, "bench"); await p.waitForTimeout(500);
+    { const c = p.getByRole("region", { name: "Last time vs them" }); const t = await c.innerText(); ok("dv scout: Bench shows their DataVolley keys during the match", /From their DataVolley file/.test(t) && /#5 Lia is their go-to/.test(t), t); }
     ok("dv scout: no page errors", !p.errors.length, p.errors.slice(0, 3).join(" | "));
     await p.context().close();
   },
@@ -484,6 +488,11 @@ const scenarios = {
     const last1 = await p.locator(".log.pe li .sc").last().innerText();
     await p.locator(".log.pe li button.log-edit").first().click(); await p.getByRole("button", { name: "Delete", exact: true }).click(); await p.waitForTimeout(150);
     ok("fix plays: deleting a kill drops the set score", (await p.locator(".log.pe li .sc").last().innerText()) === "24–0", last1);
+    await p.locator(".log.pe li button.log-edit").first().click(); await p.getByLabel("Set type").selectOption("slide"); await p.waitForTimeout(150);
+    await p.locator(".log.pe li button.log-edit").first().click(); await p.getByLabel("Blockers up").selectOption("1"); await p.waitForTimeout(150);
+    await p.locator(".log.pe li button.log-edit").first().click();
+    ok("fix plays: an attack's set type and blockers can be set", (await p.getByLabel("Set type").inputValue()) === "slide" && (await p.getByLabel("Blockers up").inputValue()) === "1" && (await p.locator(".log.pe li .sc").last().innerText()) === "24–0");
+    await p.locator(".log.pe li button.log-edit").first().click();
     await p.getByRole("button", { name: "Film", exact: true }).click(); ok("film lists plays", (await p.locator(".log.film li").count()) > 10);
     const xl = await download(p, () => p.getByRole("button", { name: "Download spreadsheet" }).click()); ok("spreadsheet downloads", xl.size > 3000, xl.name);
     const mr = await download(p, () => p.getByRole("button", { name: "Match report" }).click()); ok("match report has the box score", mr.text().includes("Box score") && mr.text().includes("Rival Prep"));

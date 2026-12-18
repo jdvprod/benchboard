@@ -3,7 +3,7 @@ import { useState } from "react";
 import { activePlayers, appendEvents, deleteEvent, eventsOf, insertBefore, playerName, replaceEvent, team, toast } from "../../data/store";
 import { Match } from "../../data/model";
 import { ACTIONS, ActionCode, GROUPS } from "../../sports/volleyball/actions";
-import { Replay, LogEntry, MatchEvent } from "../../sports/volleyball/engine";
+import { ATTACK_TYPES, BLOCKS, Replay, LogEntry, MatchEvent, SHOTS } from "../../sports/volleyball/engine";
 import { Card } from "../../ui/kit";
 import { logText } from "../track/Tracker";
 
@@ -38,6 +38,14 @@ export function PlayEditor({ m, R }: { m: Match; R: Replay }) {
               {GROUPS.map(([g, ks]) => <optgroup key={g} label={g}>{ks.map((k) => <option key={k} value={k}>{(ACTIONS[k] as any).long}</option>)}</optgroup>)}
               <optgroup label="Points"><option value="UP">Point (us)</option></optgroup>
             </select>
+            {["K", "KT", "AE", "AB", "TA"].includes(l.t) && <div className="row pe-atk">
+              <select className="input" style={{ width: "auto" }} value={l.at || ""} onChange={(ev) => fix(l, { at: ev.target.value || undefined }, "Set type saved")} aria-label="Set type">
+                <option value="">Set type…</option>{ATTACK_TYPES.map(([k, lbl]) => <option key={k} value={k}>{lbl}</option>)}</select>
+              <select className="input" style={{ width: "auto" }} value={l.bl ?? ""} onChange={(ev) => fix(l, { bl: ev.target.value === "" ? undefined : +ev.target.value }, "Blockers saved")} aria-label="Blockers up">
+                <option value="">Blockers…</option>{BLOCKS.map(([k, lbl]) => <option key={k} value={k}>{lbl}</option>)}</select>
+              <select className="input" style={{ width: "auto" }} value={l.sh || ""} onChange={(ev) => fix(l, { sh: ev.target.value || undefined }, "Shot saved")} aria-label="Shot">
+                <option value="">Shot…</option>{SHOTS.map(([k, lbl]) => <option key={k} value={k}>{lbl}</option>)}</select>
+            </div>}
           </>}
           {mode === "add" && <div className="row">
             <select className="input" style={{ width: "auto" }} value={addCode} onChange={(ev) => setAddCode(ev.target.value as ActionCode)} aria-label="Missed play">

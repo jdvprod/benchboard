@@ -1837,3 +1837,4 @@ body.nav-mini .qs-open kbd{display:none}
 .dv-two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:12px}
 .at-tag .at-now{display:grid;gap:2px;padding:10px;border-radius:10px;background:color-mix(in srgb,var(--ink) 4%,transparent);margin:8px 0}
 .at-row{margin:8px 0}.at-row .sf-chips button{padding:0 12px;font:600 14px var(--body)}
+.bn-sub{margin:10px 0 4px;font-size:14px;color:var(--muted)}
