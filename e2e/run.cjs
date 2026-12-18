@@ -171,6 +171,7 @@ const scenarios = {
     await A.locator(".pl", { hasText: "Nia" }).first().click(); await A.getByRole("button", { name: "Kill", exact: true }).click(); await skipIfAsked(A);
     await A.waitForTimeout(2000); await B.waitForTimeout(7000);
     ok("bench screen: a new kill shows up without touching the iPad", (await B.locator(".bn-pts").first().innerText()) === "4" && /\b4\b/.test(await hitting().locator("tbody tr").first().innerText()), await hitting().innerText());
+    ok("bench screen: last time vs them (first meeting says so)", /First time playing them this season/.test(await B.getByRole("region", { name: "Last time vs them" }).innerText()));
     ok("bench screen: nothing on it can change a stat", (await B.locator(".bench .pl, .bench .actsheet, .bench button.ctrl").count()) === 0);
     // each coach picks their own cards
     await B.getByRole("button", { name: "Choose cards" }).click(); await B.locator(".bn-pick").getByLabel("Their hitters").check(); await B.locator(".bn-pick").getByLabel("Rotations").uncheck();

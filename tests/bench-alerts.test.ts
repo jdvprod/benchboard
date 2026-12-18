@@ -27,3 +27,14 @@ test("bench alerts: quiet until there's enough to say", () => {
   assert.equal(benchAlerts(agg({ T: stat({ SE: 3 }) }), nm, { setOnly: true })[0].text, "3 missed serves this set. That's 3 free points.");
   assert.deepEqual(benchAlerts(agg({ T: stat({ SE: 3 }) }), nm), [], "over a match it takes six");
 });
+
+import { lastTime } from "../src/sports/volleyball/bench";
+test("last time vs them: result, their top hitters and zones, our toughest rotation", () => {
+  const A = agg({ opp: { "12": { K: 9, A: 0, E: 2, P: 0, z: { "1": 5, "6": 1 } }, "4": { K: 3, A: 1, E: 0, P: 0, z: { "4": 1 } }, "7": { K: 0, A: 2, E: 0, P: 0, z: {} } } });
+  A.rot[2] = { w: 3, l: 5, rw: 2, rn: 6, sw: 0, sn: 0 }; A.rot[5] = { w: 4, l: 2, rw: 4, rn: 5, sw: 0, sn: 0 }; A.rot[3] = { w: 0, l: 3, rw: 0, rn: 3, sw: 0, sn: 0 };
+  const L = lastTime([{ date: "2026-10-04", us: 1, them: 2, A }, { date: "2026-09-01", us: 2, them: 0, A: agg() }])!;
+  assert.deepEqual(L.hitters, [{ who: "#12", K: 9, zone: "1" }, { who: "#4", K: 3, zone: undefined }]);
+  assert.deepEqual(L.weakRot, { r: 2, rw: 2, rn: 6 }, "rotation 3 had too few receives to judge");
+  assert.equal(L.us, 1); assert.equal(L.them, 2); assert.equal(L.meetings, 2);
+  assert.equal(lastTime([]), null);
+});

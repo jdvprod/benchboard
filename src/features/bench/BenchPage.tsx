@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 import { currentMatch, eventsOf, get, matchesOf, playerName, replayOf, setPrefs, state, team, useVersion } from "../../data/store";
 import { aggregate, runOf, serverOf } from "../../sports/volleyball/engine";
 import { fmtAvg, fmtHit, fmtPct, hitting, passAvg, ratio, serveErrors, serveInPct, teamMetrics } from "../../sports/volleyball/metrics";
-import { benchAlerts, BENCH_CARDS, BENCH_DEFAULT } from "../../sports/volleyball/bench";
+import { benchAlerts, BENCH_CARDS, BENCH_DEFAULT, lastTime } from "../../sports/volleyball/bench";
 import { isLinked, pullTeam, status } from "../../cloud/sync";
 import { sideNames } from "../../app/Scoreboard";
 import { logText } from "../track/Tracker";
@@ -46,6 +46,12 @@ export function BenchPage() {
   const between = !!prev && !R.matchOver && (!c || c === prev || c.rallies.length < 3);
   const recap = between ? (() => { const P = aggregate([prev]), PM = teamMetrics(P); return { P, PM, alerts: benchAlerts(P, name, { setOnly: true }).slice(0, 3) }; })() : null;
   const show = (k: string) => prefs.cards.includes(k);
+  const key = (x: string) => x.trim().toLowerCase();
+  const last = show("history") ? lastTime(games
+    .filter((g) => g.id !== m.id && g.status === "done" && key(g.opp) === key(m.opp) && g.date <= m.date)
+    .sort((a, b) => b.date.localeCompare(a.date))
+    .flatMap((g) => { const r = replayOf(g); return r && r.sets.length ? [{ date: g.date, us: r.wonUs, them: r.wonThem, A: aggregate(r.sets) }] : []; })) : null;
+  const longDate = (d: string) => new Date(d + "T12:00:00").toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
   const toggle = (k: string) => setB({ cards: show(k) ? prefs.cards.filter((x) => x !== k) : BENCH_CARDS.map(([x]) => x).filter((x) => x === k || prefs.cards.includes(x)) });
 
   return <div className="page bench">
@@ -86,6 +92,15 @@ export function BenchPage() {
     <div className="bn-grid">
       {show("alerts") && <section className="card bn-card bn-alerts" aria-label="Needs attention"><h2>Needs attention</h2>
         {alerts.length ? <ul>{alerts.map((a) => <li key={a.key} className={"bn-" + a.tone + (a.urgent ? " urgent" : "")}>{a.text}</li>)}</ul> : <p className="bn-empty">Nothing stands out yet.</p>}
+      </section>}
+
+      {show("history") && <section className="card bn-card" aria-label="Last time vs them"><h2>Last time vs {m.opp}</h2>
+        {last ? <>
+          <p className="bn-last"><b>{last.us > last.them ? "Won" : last.us < last.them ? "Lost" : "Split"} {last.us}–{last.them}</b> on {longDate(last.date)}{last.meetings > 1 ? ` · played them ${last.meetings} times` : ""}</p>
+          {last.hitters.length > 0 && <ul className="bn-list">{last.hitters.map((h) => <li key={h.who}><b>{h.who}</b>: {h.K} kill{h.K === 1 ? "" : "s"}{h.zone ? `, mostly to zone ${h.zone}` : ""}</li>)}</ul>}
+          {last.weakRot && <p className="bn-last">Our toughest rotation then: {last.weakRot.r} (sided out {last.weakRot.rw} of {last.weakRot.rn}).</p>}
+          {!last.hitters.length && !last.weakRot && <p className="bn-empty">No hitter or rotation detail from that match.</p>}
+        </> : <p className="bn-empty">First time playing them this season.</p>}
       </section>}
 
       {show("hitting") && <section className="card bn-card" aria-label="Hitting"><h2>Hitting {M.hitting != null && <small>{fmtHit(M.hitting)} team</small>}</h2>

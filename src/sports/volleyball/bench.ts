@@ -44,8 +44,21 @@ export function benchAlerts(A: Agg, name: (id: string) => string, opt: { R?: Rep
   return out.sort((a, b) => (b.urgent ? 1 : 0) - (a.urgent ? 1 : 0) || order[a.tone] - order[b.tone]);
 }
 
+/** The last time we played this opponent: the result, their top hitters and where they hit, and our weakest rotation.
+ *  `past`: earlier finished matches against them, newest first: sets won each way and the aggregate of their sets. */
+export interface LastTime { date: string; us: number; them: number; hitters: { who: string; K: number; zone?: string }[]; weakRot?: { r: number; rw: number; rn: number }; meetings: number }
+export function lastTime(past: { date: string; us: number; them: number; A: Agg }[]): LastTime | null {
+  const p = past[0]; if (!p) return null;
+  const A = p.A;
+  const hitters = Object.entries(A.opp).filter(([, o]) => o.K > 0).sort((a, b) => b[1].K - a[1].K).slice(0, 3)
+    .map(([o, x]) => { const z = Object.entries(x.z).sort((a, b) => b[1] - a[1])[0]; return { who: /^\d+$/.test(o) ? "#" + o : o, K: x.K, zone: z && z[1] >= 2 ? z[0] : undefined }; });
+  let weakRot: LastTime["weakRot"];
+  for (let r = 1; r <= 6; r++) { const x = A.rot[r]; if (x && x.rn >= 4 && (!weakRot || x.rw / x.rn < weakRot.rw / weakRot.rn)) weakRot = { r, rw: x.rw, rn: x.rn }; }
+  return { date: p.date, us: p.us, them: p.them, hitters, weakRot, meetings: past.length };
+}
+
 export const BENCH_CARDS: [string, string][] = [
-  ["alerts", "Needs attention"], ["hitting", "Hitting"], ["passing", "Serve receive"], ["serving", "Serving"],
+  ["alerts", "Needs attention"], ["history", "Last time vs them"], ["hitting", "Hitting"], ["passing", "Serve receive"], ["serving", "Serving"],
   ["rotations", "Rotations"], ["them", "Their hitters"], ["plays", "Last plays"],
 ];
-export const BENCH_DEFAULT = ["alerts", "hitting", "passing", "rotations"];
+export const BENCH_DEFAULT = ["alerts", "history", "hitting", "passing", "rotations"];
