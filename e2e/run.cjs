@@ -184,6 +184,7 @@ const scenarios = {
     await rep.getByRole("button", { name: "More on #5" }).click(); await p.waitForTimeout(200);
     { const x = await rep.getByRole("region", { name: "More on #5" }).innerText(); ok("dv scout: one hitter by set call and against the block", /Pipe: 1\.000/.test(x) && /3\+ blockers/.test(x) && /Outside, high/.test(x), x); }
     ok("dv scout: their setter in and out of system", /Not a good pass:.*Outside, high/.test(t));
+    ok("dv scout: court charts of where their attacks and serves go", (await rep.getByRole("img", { name: "Where #5's attacks land on our side" }).count()) === 1 && (await rep.getByRole("img", { name: "Where their serves land on our side" }).count()) === 1 && /Where #5's attacks go \(10\)/.test(await rep.innerText()));
     { const ax = await a11y(p); ok("dv scout: controls all have names", !ax.length, ax.join(" | ")); }
     await p.setViewportSize({ width: 390, height: 844 }); await p.waitForTimeout(200);
     ok("dv scout: fits a phone", await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));

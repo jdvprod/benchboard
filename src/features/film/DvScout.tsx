@@ -7,6 +7,9 @@ import type { Opponent } from "../../data/model";
 import { Card, fmtDate } from "../../ui/kit";
 import { parseDvw, Dvw } from "../../import/dvw";
 import { comboName, hitOf, Line, Pass, PASS_LABEL, ScoutReport, scoutKeys, scoutReport } from "../../import/dvwScout";
+import { zoneSpot } from "../../import/dvw";
+import { CourtSvg } from "../../ui/court";
+import { zoneOf } from "../../sports/volleyball/engine";
 
 const hit = (l?: Line) => { const v = l ? hitOf(l) : null; return v == null ? "–" : (v < 0 ? "−" : "") + Math.abs(v).toFixed(3).replace(/^0/, ""); };
 const top = (o: Record<string | number, number>) => Object.entries(o).sort((a, b) => b[1] - a[1])[0];
@@ -48,6 +51,13 @@ export function DvScoutStart() {
   </Card>;
 }
 
+/** DataVolley's 1–9 landing zones on our side of the net, as app zones and spots for a heat map. */
+function courtOf(to: Record<number, number>) {
+  const byZone: Record<string, number> = {}, spots: [number, number][] = []; let total = 0;
+  for (const [z, n] of Object.entries(to)) { const p = zoneSpot(+z, "us"); if (!p) continue; const k = String(zoneOf(p[0], p[1])); byZone[k] = (byZone[k] || 0) + n; total += n; for (let i = 0; i < n; i++) spots.push([p[0] + ((i * 37) % 10) / 10 - 0.45, p[1] + ((i * 53) % 10) / 10 - 0.45]); }
+  return { half: "us" as const, byZone, total, heat: true, spots };
+}
+
 /** The report itself (Film Room and the opponent's Matchup page). */
 export function DvReport({ r }: { r: ScoutReport }) {
   const [open, setOpen] = useState<string | null>(null);
@@ -73,6 +83,14 @@ export function DvReport({ r }: { r: ScoutReport }) {
           {r.hasBlockers && Object.keys(h.byBlock).length > 0 && <div className="dv-split"><b>Against the block</b>{Object.entries(h.byBlock).sort().map(([b, l]) => <span key={b}>{b === "0" ? "No block" : `${b} blocker${b === "1" ? "" : "s"}`}: {hit(l)} ({l.TA})</span>)}</div>}
           <div className="dv-split"><b>Where the ball goes</b>{Object.entries(h.to).sort((a, b) => b[1] - a[1]).slice(0, 4).map(([zz, n]) => <span key={zz}>zone {zz}: {n}</span>)}</div>
         </div>; })()}
+    {(() => { const h = hitters.find((x) => x.num === open), atk: Record<number, number> = {}, srv: Record<number, number> = {};
+      for (const x of h ? [h] : r.hitters) for (const [z, n] of Object.entries(x.to)) atk[+z] = (atk[+z] || 0) + n;
+      for (const s2 of r.servers) for (const [z, n] of Object.entries(s2.to)) srv[+z] = (srv[+z] || 0) + n;
+      const a = courtOf(atk), sv = courtOf(srv);
+      return (a.total > 0 || sv.total > 0) && <div className="dv-courts">
+        {a.total > 0 && <figure><CourtSvg half="us" counts={a} label={`Where ${h ? "#" + h.num + "'s" : "their"} attacks land on our side`} className="courtsvg dv-court" /><figcaption>Where {h ? `#${h.num}'s` : "their"} attacks go ({a.total})</figcaption></figure>}
+        {sv.total > 0 && <figure><CourtSvg half="us" counts={sv} label="Where their serves land on our side" className="courtsvg dv-court" /><figcaption>Where their serves go ({sv.total})</figcaption></figure>}
+      </div>; })()}
     {(Object.keys(r.setter.in).length > 0 || Object.keys(r.setter.out).length > 0) && <><h4>Their setter off serve receive</h4>
       <p className="dv-p">{Object.keys(r.setter.in).length > 0 && <span><b>Good pass:</b> {share(r.setter.in)}</span>}{Object.keys(r.setter.out).length > 0 && <span><b>Not a good pass:</b> {share(r.setter.out)}</span>}</p></>}
     <div className="dv-two">
