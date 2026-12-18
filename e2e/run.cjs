@@ -348,7 +348,7 @@ const scenarios = {
     ok("speed: the long season has 80+ matches", n >= 80, String(n));
     const LIMIT = +(process.env.SPEED_MS || 1500), slow = [];
     const time = async (what, act) => { const a = Date.now(); await act(); await p.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))); const ms = Date.now() - a; if (ms > LIMIT) slow.push(`${what} ${ms}ms`); return ms; };
-    for (const r of ["home", "stats", "calendar", "matchup", "practice", "team", "film", "live", "lineup", "notes"]) {
+    for (const r of ["home", "stats", "calendar", "matchup", "practice", "team", "film", "live", "bench", "lineup", "notes"]) {
       await time(r, async () => { await p.goto(U + "#/" + r); await p.locator(".page, .content").first().waitFor(); });
       const groups = p.locator("main [role=group]:visible"); const g = Math.min(await groups.count(), 2);
       for (let i = 0; i < g; i++) { const btns = groups.nth(i).locator("button[aria-pressed]:visible"); const k = Math.min(await btns.count(), 8);
@@ -364,7 +364,7 @@ const scenarios = {
       ok(`${tag}: sample team opens on Home`, (await p.locator(".hm-head").count()) > 0);
       if (opts.dark) { await go(p, "settings"); await p.getByRole("group", { name: "Theme" }).getByRole("button", { name: "Dark" }).click(); await p.waitForTimeout(150); }
       await go(p, "track"); ok(`${tag}: sample team loads on Track`, (await p.locator(".board").count()) > 0);
-      for (const r of ["track", "lineup", "matchup", "practice", "stats", "court", "team", "film", "tryouts", "settings", "labs", "live", "account"]) {
+      for (const r of ["track", "lineup", "matchup", "practice", "stats", "court", "team", "film", "tryouts", "settings", "labs", "live", "bench", "account"]) {
         await go(p, r);
         ok(`${tag}: ${r} renders`, (await p.locator(".page, .content, .auth, main").count()) > 0);
         { const cx = await contrast(p); ok(`${tag}: ${r} text has enough contrast`, !cx.length, cx.slice(0, 3).join(" | ")); }
