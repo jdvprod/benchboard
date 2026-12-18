@@ -166,6 +166,8 @@ const scenarios = {
     await p.setViewportSize({ width: 1280, height: 900 });
     await go(p, "matchup"); await p.waitForTimeout(300); await p.locator(".pagehead select").selectOption({ label: "Central" }); await p.waitForTimeout(400);
     ok("dv scout: the opponent's Matchup page has the report", (await p.getByRole("region", { name: "Scouting report: Central" }).count()) === 1);
+    { const [dl] = await Promise.all([p.waitForEvent("download"), p.getByRole("button", { name: "Scouting sheet" }).click()]); const html = require("fs").readFileSync(await dl.path(), "utf8");
+      ok("dv scout: the printable scouting sheet has the DataVolley report, with no empty head-to-head", /From their DataVolley file: vs North/.test(html) && /#5 Lia Diaz/.test(html) && /Outside, high/.test(html) && !/Our rotations vs them/.test(html), html.slice(0, 300)); }
     await p.reload(); await p.waitForTimeout(600);
     ok("dv scout: kept after a reload", (await p.getByRole("region", { name: "Scouting report: Central" }).count()) === 1);
     ok("dv scout: no page errors", !p.errors.length, p.errors.slice(0, 3).join(" | "));
@@ -2058,6 +2060,8 @@ const scenarios = {
     if (process.env.SHOTS) await p.screenshot({ path: path.join(process.env.SHOTS, "scout.png"), fullPage: true });
     await p.getByRole("button", { name: "Open in Matchup" }).click(); await p.waitForTimeout(400);
     ok("the Matchup page shows what their film says", (await p.locator(".card", { hasText: "From their film" }).count()) === 1);
+    { const [dl] = await Promise.all([p.waitForEvent("download"), p.getByRole("button", { name: "Scouting sheet" }).click()]); const html = require("fs").readFileSync(await dl.path(), "utf8");
+      ok("scouting sheet: what you tapped from their film, with good and bad pass", /From their film \(1 game scouted\)/.test(html) && /#12/.test(html) && /Bad pass/.test(html), html.slice(0, 300)); }
     ok("no errors in tracking modes or scouting", !p.errors.length, p.errors.slice(0, 3).join("; "));
     await p.context().close();
   },

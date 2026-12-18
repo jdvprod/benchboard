@@ -4,6 +4,8 @@ import { aiOn } from "../../ai/on";
 import { madeWith } from "../../lib/brandMark";
 import { ScoutSummary } from "../film/ScoutFilm";
 import { DvReport } from "../film/DvScout";
+import { attacks, scoutByPass, scoutHitting, scoutTotals } from "../../film/scout";
+import { comboName, hitOf, scoutKeys } from "../../import/dvwScout";
 import { TheirRotations } from "../stats/StatsPage";
 import { icsToLines, parseSchedule } from "./parseSchedule";
 import { AvailabilityLine, JobsEditor, useAvailability, useSignups } from "./Availability";
@@ -124,7 +126,7 @@ function Matchup({ h, next }: { h: H2H; next?: ScheduleItem }) {
       </div>}
       <div className="row mu-actions">
         <button className="btn primary" onClick={startNow}>Start match vs {o.name}</button>
-        {games.length > 0 && <button className="btn" onClick={() => { download(`${t.name} vs ${o.name} scouting sheet.html`.replace(/[^\w\- .]+/g, ""), scoutingSheet(h), "text/html"); toast("Scouting sheet saved. Open it to print or share with your staff."); }}>Scouting sheet</button>}
+        {(games.length > 0 || (o.films || []).some((f) => f.evs.length) || !!o.dv?.length) && <button className="btn" onClick={() => { download(`${t.name} vs ${o.name} scouting sheet.html`.replace(/[^\w\- .]+/g, ""), scoutingSheet(h), "text/html"); toast("Scouting sheet saved. Open it to print or share with your staff."); }}>Scouting sheet</button>}
         <button className="btn" onClick={() => { setUi({ courtTab: "tendency" }); go("court", o.id); }}>Tendency court</button>
         {games.some((g) => g.m.video) && <button className="btn" onClick={() => { setUi({ filmAsk: `every point vs ${o.name}` }); go("film"); }}>Film vs {o.name}</button>}
       </div>
@@ -297,15 +299,35 @@ h1{margin:0;font-size:26px}h2{font-size:12px;letter-spacing:.06em;color:var(--mu
 .rec{display:flex;gap:18px}.rec b{display:block;font-size:22px}.rec span{color:var(--mut);font-size:12px}table{border-collapse:collapse;width:100%}td,th{border-bottom:1px solid var(--line);padding:5px 6px;text-align:left}th{font-size:11.5px;color:var(--mut)}
 .cols{display:grid;grid-template-columns:1fr 1fr;gap:18px}ul{margin:0;padding-left:18px}li{margin:3px 0}@media(max-width:640px){.cols{grid-template-columns:1fr}}@media print{main{padding:0}}</style></head><body><main>
 <div class="top"><div><h1>${esc(t.name)} vs ${esc(o.name)}</h1><div style="color:var(--mut)">Scouting sheet · ${new Date().toLocaleDateString()}</div></div>
-<div class="rec"><div><b>${won}–${lost}</b><span>Matches</span></div><div><b>${games.reduce((n, g) => n + g.R.wonUs, 0)}–${games.reduce((n, g) => n + g.R.wonThem, 0)}</b><span>Sets</span></div><div><b>${fmtHit(M.hitting)}</b><span>Our hitting vs them (${fmtHit(S.hitting)} season)</span></div></div></div>
-<h2>Keys to the match</h2><ul>${plan}</ul>
-<div class="cols"><div><h2>Their threats</h2><table><thead><tr><th>#</th><th>Kills</th><th>Aces</th><th>Errors</th><th>Kills land</th></tr></thead><tbody>${threats || "<tr><td colspan=5>No numbers tracked.</td></tr>"}</tbody></table></div>
+${games.length ? `<div class="rec"><div><b>${won}–${lost}</b><span>Matches</span></div><div><b>${games.reduce((n, g) => n + g.R.wonUs, 0)}–${games.reduce((n, g) => n + g.R.wonThem, 0)}</b><span>Sets</span></div><div><b>${fmtHit(M.hitting)}</b><span>Our hitting vs them (${fmtHit(S.hitting)} season)</span></div></div>` : ""}</div>
+${plan ? `<h2>Keys to the match</h2><ul>${plan}</ul>` : ""}
+${games.length ? `<div class="cols"><div><h2>Their threats</h2><table><thead><tr><th>#</th><th>Kills</th><th>Aces</th><th>Errors</th><th>Kills land</th></tr></thead><tbody>${threats || "<tr><td colspan=5>No numbers tracked.</td></tr>"}</tbody></table></div>
 <div><h2>Our rotations vs them</h2><table><thead><tr>${[1, 2, 3, 4, 5, 6].map((r) => `<th>R${r}</th>`).join("")}</tr></thead><tbody><tr>${rots}</tr></tbody></table>
 <h2>Side-out by our pass</h2><table><tbody><tr><td>3 pass ${fmtPct(M.soByPass.P3)}</td><td>2 pass ${fmtPct(M.soByPass.P2)}</td><td>1 pass ${fmtPct(M.soByPass.P1)}</td></tr></tbody></table></div></div>
-<div class="cols"><div><h2>Their attack</h2><ul>${recs("theirAttack")}</ul></div><div><h2>Their serve</h2><ul>${recs("theirServe")}</ul></div></div>
+<div class="cols"><div><h2>Their attack</h2><ul>${recs("theirAttack")}</ul></div><div><h2>Their serve</h2><ul>${recs("theirServe")}</ul></div></div>` : ""}
 ${o.notes ? `<h2>Notes</h2><p>${esc(o.notes)}</p>` : ""}
-<h2>Past results</h2><table><tbody>${games.map(({ m, R }) => `<tr><td>${esc(m.date)}</td><td>${R.wonUs}–${R.wonThem}</td><td>${R.sets.map((s) => s.us + "-" + s.them).join(", ")}</td></tr>`).join("")}</tbody></table>
+${filmPart(o, esc)}${dvPart(o, esc)}
+${games.length ? `<h2>Past results</h2>` : ""}<table><tbody>${games.map(({ m, R }) => `<tr><td>${esc(m.date)}</td><td>${R.wonUs}–${R.wonThem}</td><td>${R.sets.map((s) => s.us + "-" + s.them).join(", ")}</td></tr>`).join("")}</tbody></table>
 <p style="color:var(--mut);margin-top:18px;font-size:12px">${madeWith()}</p></main></body></html>`;
+}
+
+/** Scouting sheet: what you tapped from their film. */
+function filmPart(o: Opponent, esc: (x: unknown) => string): string {
+  const films = (o.films || []).filter((f) => f.evs.length); if (!films.length) return "";
+  const lines = scoutTotals(films).slice(0, 8), bp = scoutByPass(films);
+  const hp = (l?: { K: number; E: number; TA: number }) => (l && l.TA ? `${fmtHit((l.K - l.E) / l.TA)} (${l.TA})` : "–");
+  return `<h2>From their film (${films.length} game${films.length > 1 ? "s" : ""} scouted)</h2><table><thead><tr><th>#</th><th>Kills</th><th>Attacks</th><th>Hit %</th>${bp.size ? "<th>Good pass</th><th>Bad pass</th>" : ""}<th>Aces</th><th>Blocks</th><th>Errors</th></tr></thead><tbody>${lines.map((x) => `<tr><td>#${esc(x.n)} ${esc(o.roster?.[x.n]?.name || "")}</td><td>${x.K}</td><td>${attacks(x)}</td><td>${fmtHit(scoutHitting(x))}</td>${bp.size ? `<td>${hp(bp.get(x.n)?.good)}</td><td>${hp(bp.get(x.n)?.bad)}</td>` : ""}<td>${x.SA}</td><td>${x.B}</td><td>${x.AE + x.SE + x.E}</td></tr>`).join("")}</tbody></table>`;
+}
+/** Scouting sheet: the newest DataVolley report on them. */
+function dvPart(o: Opponent, esc: (x: unknown) => string): string {
+  const r = o.dv?.[0]; if (!r) return "";
+  const hit = (l: { K: number; E: number; TA: number }) => (l.TA ? `${fmtHit(hitOf(l))} (${l.TA})` : "–");
+  const share = (m: Record<string, number>) => { const n = Object.values(m).reduce((a, b) => a + b, 0); return Object.entries(m).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([k, v]) => `${esc(comboName(k))} ${Math.round((v / n) * 100)}%`).join(", ") || "–"; };
+  const keys = scoutKeys(r).map((k) => `<li>${esc(k)}</li>`).join("");
+  return `<h2>From their DataVolley file: vs ${esc(r.vs)}${r.date ? ", " + esc(r.date) : ""}</h2>${keys ? `<ul>${keys}</ul>` : ""}
+<table><thead><tr><th>Hitter</th><th>K-E-TA</th><th>Hit %</th><th>Good pass</th><th>Bad pass</th><th>Transition</th><th>Hits to</th></tr></thead><tbody>${r.hitters.filter((h) => h.all.TA >= 3).slice(0, 8).map((h) => { const z = Object.entries(h.to).sort((a, b) => b[1] - a[1])[0]; return `<tr><td>#${esc(h.num)} ${esc(h.name)}</td><td>${h.all.K}-${h.all.E}-${h.all.TA}</td><td>${fmtHit(hitOf(h.all))}</td><td>${hit(h.byPass.good)}</td><td>${hit(h.byPass.bad)}</td><td>${hit(h.byPass.none)}</td><td>${z ? "Zone " + z[0] : "–"}</td></tr>`; }).join("")}</tbody></table>
+<div class="cols"><div><h2>Their setter</h2><ul><li>Good pass: ${share(r.setter.in)}</li><li>Not a good pass: ${share(r.setter.out)}</li></ul></div>
+<div><h2>Their passers</h2><table><tbody>${r.passers.filter((p) => p.n >= 3).map((p) => `<tr><td>#${esc(p.num)} ${esc(p.name)}</td><td>${(p.pts / p.n).toFixed(1)} on ${p.n}</td></tr>`).join("")}</tbody></table></div></div>`;
 }
 
 /* ---------- in-match panel on the Track screen ---------- */
