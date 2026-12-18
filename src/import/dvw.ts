@@ -13,7 +13,7 @@
 import type { MatchEvent } from "../sports/volleyball/engine";
 
 export interface DvPlayer { num: string; last: string; first: string; role: string }
-export interface DvPlay { team: "home" | "vis"; num: string; skill: string; type: string; ev: string; start: number | null; end: number | null; set: number; vt: number | null; clock: string; homeSetter: number | null; visSetter: number | null; line: number }
+export interface DvPlay { team: "home" | "vis"; num: string; skill: string; type: string; ev: string; /** attack combination or setter call ("X5", "XP", "K1"), when scouted */ combo?: string; /** blockers up on an attack (0–4), when scouted */ blockers?: number; start: number | null; end: number | null; set: number; vt: number | null; clock: string; homeSetter: number | null; visSetter: number | null; line: number }
 export type DvLine = { kind: "play"; p: DvPlay } | { kind: "point"; team: "home" | "vis"; home: number; vis: number; set: number; vt: number | null; clock: string }
   | { kind: "setter"; team: "home" | "vis"; zone: number; set: number } | { kind: "endset"; set: number } | { kind: "sub"; team: "home" | "vis"; out: string; in: string; set: number };
 export interface Dvw { date: string | null; teams: { home: string; vis: string }; players: { home: DvPlayer[]; vis: DvPlayer[] }; sets: { home: number; vis: number }[]; lines: DvLine[]; video: string | null; warnings: string[] }
@@ -49,8 +49,8 @@ export function parseDvw(text: string): Dvw {
     if ((m = code.match(/^[*a]z(\d)/))) { lines.push({ kind: "setter", team, zone: +m[1], set }); return; }
     if ((m = code.match(/^[*a]c(\d+):(\d+)/))) { lines.push({ kind: "sub", team, out: num2(m[1]), in: num2(m[2]), set }); return; }
     if ((m = code.match(/^[*a](\d\d)([SREABDF])([HMQTUNO~]?)([#=+!/-]?)/))) {
-      const zs = code.slice(9, 10), ze = code.slice(10, 11);
-      lines.push({ kind: "play", p: { team, num: num2(m[1]), skill: m[2], type: m[3] || "", ev: m[4] || "", start: /\d/.test(zs) ? +zs : null, end: /\d/.test(ze) ? +ze : null, set, vt, clock, homeSetter: +(f[10] || 0) || null, visSetter: +(f[11] || 0) || null, line: i } });
+      const zs = code.slice(9, 10), ze = code.slice(10, 11), combo = code.slice(6, 8), bl = code.slice(13, 14);
+      lines.push({ kind: "play", p: { team, num: num2(m[1]), skill: m[2], type: m[3] || "", ev: m[4] || "", ...(/^[A-Z0-9]{2}$/.test(combo) ? { combo } : {}), ...(m[2] === "A" && /^[0-4]$/.test(bl) ? { blockers: +bl } : {}), start: /\d/.test(zs) ? +zs : null, end: /\d/.test(ze) ? +ze : null, set, vt, clock, homeSetter: +(f[10] || 0) || null, visSetter: +(f[11] || 0) || null, line: i } });
       return;
     }
     if (/^[*a]\d\d[A-Z]/.test(code) && !SKILLS.has(code[3])) warnings.push(`Line ${i + 1}: skipped "${code}".`);

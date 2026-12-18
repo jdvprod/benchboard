@@ -143,6 +143,34 @@ async function approveCoach(A, B) {
 }
 
 const scenarios = {
+  /** An opponent's DataVolley file becomes a scouting report in Film Room, and shows on their Matchup page. */
+  async dvscout(browser) {
+    const p = await newPage(browser, { cloud: false });
+    await go(p, "track"); await p.getByRole("button", { name: "Use without an account" }).click(); await p.getByLabel("Team name").fill("Clovis North"); await p.getByRole("button", { name: "Create team" }).click(); await p.waitForTimeout(400);
+    await go(p, "film"); await p.waitForTimeout(500);
+    await p.getByLabel("DataVolley file of their match").setInputFiles(path.join(__dirname, "fixtures", "central.dvw")); await p.waitForTimeout(400);
+    const pick = p.getByRole("group", { name: "Which team are you scouting?" });
+    ok("dv scout: shows both teams in the file", /North vs Central/.test(await pick.innerText()));
+    await pick.getByRole("button", { name: "Scout Central" }).click(); await p.waitForTimeout(400);
+    const rep = p.getByRole("region", { name: "Scouting report: Central" });
+    const t = await rep.innerText();
+    ok("dv scout: the report names their go-to hitter and what to do", /#5 Lia is their go-to: 3 kills on 10 swings/.test(t) && /serve tough at their passers/.test(t), t.slice(0, 400));
+    ok("dv scout: hitters by good and bad pass", /\.600 \(5\)/.test(t) && /−\.600 \(5\)/.test(t), t.slice(0, 600));
+    await rep.getByRole("button", { name: "More on #5" }).click(); await p.waitForTimeout(200);
+    { const x = await rep.getByRole("region", { name: "More on #5" }).innerText(); ok("dv scout: one hitter by set call and against the block", /Pipe: 1\.000/.test(x) && /3\+ blockers/.test(x) && /Outside, high/.test(x), x); }
+    ok("dv scout: their setter in and out of system", /Not a good pass:.*Outside, high/.test(t));
+    { const ax = await a11y(p); ok("dv scout: controls all have names", !ax.length, ax.join(" | ")); }
+    await p.setViewportSize({ width: 390, height: 844 }); await p.waitForTimeout(200);
+    ok("dv scout: fits a phone", await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
+    if (process.env.SHOTS) await rep.screenshot({ path: path.join(process.env.SHOTS, "dv-scout.png") });
+    await p.setViewportSize({ width: 1280, height: 900 });
+    await go(p, "matchup"); await p.waitForTimeout(300); await p.locator(".pagehead select").selectOption({ label: "Central" }); await p.waitForTimeout(400);
+    ok("dv scout: the opponent's Matchup page has the report", (await p.getByRole("region", { name: "Scouting report: Central" }).count()) === 1);
+    await p.reload(); await p.waitForTimeout(600);
+    ok("dv scout: kept after a reload", (await p.getByRole("region", { name: "Scouting report: Central" }).count()) === 1);
+    ok("dv scout: no page errors", !p.errors.length, p.errors.slice(0, 3).join(" | "));
+    await p.context().close();
+  },
   /** Film search by the ball before the swing, on the full sample season: the numbers, the breakdown, drilling in. */
   async filmsplits(browser) {
     const p = await newPage(browser);

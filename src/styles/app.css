@@ -1823,3 +1823,14 @@ body.nav-mini .qs-open kbd{display:none}
 .bn-last{margin:0 0 8px;font-size:16px}.bn-list{margin:0 0 8px;padding-left:20px;display:grid;gap:4px;font-size:16px}
 @media (max-width:560px){.fr-splits td,.fr-splits th{padding:6px 4px;font-size:13px}.fr-splits td:first-child{max-width:118px}.fr-splits .btn.sm{padding:4px 8px;font-size:12.5px;white-space:nowrap}}
 .fr-splits{max-width:100%;overflow-x:auto}
+/* ---------- scouting from a DataVolley file ---------- */
+.dv-pick{display:grid;gap:6px;padding:10px;border:1px solid var(--line);border-radius:10px}
+.dv-recent{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:6px}
+.dv-report{display:grid;gap:8px}.dv-report h3{margin:6px 0 0;font-size:17px}.dv-report h3 small{font:500 13px var(--body);color:var(--muted)}.dv-report h4{margin:8px 0 0;font-size:15px}
+.dv-keys{margin:0;padding:0;list-style:none;display:grid;gap:6px}.dv-keys li{padding:8px 10px;border-left:4px solid var(--us,#2b6cb0);border-radius:8px;background:color-mix(in srgb,var(--ink) 4%,transparent);font-size:15px}
+.dv-scroll{max-width:100%;overflow-x:auto}
+.dv-t{width:100%;border-collapse:collapse;font-size:14px;font-variant-numeric:tabular-nums}.dv-t th,.dv-t td{padding:6px 6px;border-top:1px solid var(--line);text-align:left;white-space:nowrap}.dv-t .num{text-align:right}.dv-t thead th{font-size:12.5px;color:var(--muted)}
+.dv-more{padding:10px;border-radius:10px;background:color-mix(in srgb,var(--ink) 4%,transparent);display:grid;gap:2px}
+.dv-split{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:13.5px;margin:4px 0}.dv-split b{flex-basis:100%;font-size:13px}
+.dv-p{display:grid;gap:4px;margin:0;font-size:14.5px}
+.dv-two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:12px}

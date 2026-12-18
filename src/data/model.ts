@@ -208,7 +208,9 @@ export type OppRoster = Record<string, { name?: string; pos?: string }>;
 /** One of the opponent's games, statted from video with a few buttons (their players, by jersey number). */
 export interface ScoutEv { id: string; vt: number; n: string; t: "K" | "TA" | "AE" | "SA" | "SE" | "B" | "D" | "E" }
 export interface OppFilm { id: string; date: string; vs: string; video: string; evs: ScoutEv[]; at: number }
-export interface Opponent { logo?: string; logoTried?: number; id: string; teamId: string; name: string; notes: string; scout: string; scoutAt: number | null; plan?: PlanItem[]; roster?: OppRoster; films?: OppFilm[] }
+export interface Opponent { logo?: string; logoTried?: number; id: string; teamId: string; name: string; notes: string; scout: string; scoutAt: number | null; plan?: PlanItem[]; roster?: OppRoster; films?: OppFilm[];
+  /** scouting reports from DataVolley files of their matches (import/dvwScout.ts), newest first */
+  dv?: (import("../import/dvwScout").ScoutReport & { id: string; at: number; file: string })[] }
 export interface ScheduleItem { id: string; date: string; time: string; opp: string; site: "home" | "away" | "neutral" | ""; event: string; /** address or gym; home matches default to the team's gym */ place?: string; /** volunteer jobs families can sign up for on FloorCall Live */ jobs?: Job[] }
 export interface Job { id: string; name: string; need: number }
 export interface TeamEvent { id: string; date: string; time: string; title: string; place: string; note: string }
