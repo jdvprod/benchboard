@@ -9,7 +9,7 @@ import { ClipPlayer } from "../../ui/ClipPlayer";
 import { ReelMaker } from "../../film/ReelMaker";
 import { go } from "../../app/router";
 import { Clip, clipsFrom, clock, filmTiming, videoTime } from "../../film/clips";
-import { aiQueryPrompt, cleanAiQuery, ClipQuery, parseQuery, QueryPlayer } from "../../film/query";
+import { aiQueryPrompt, attackLine, cleanAiQuery, ClipQuery, CTX_SPLITS, isAttackQuery, parseQuery, QueryPlayer } from "../../film/query";
 import { inScope, parseScope, Scope, scoutHitters, searchSeason, seasonBest } from "../../film/library";
 import { setUi, ui } from "../../app/ui";
 import { useEffect } from "react";
@@ -58,6 +58,17 @@ export function SeasonFind() {
     });
   }, [hit]);
   const total = groups.reduce((a, g) => a + g.rows.length, 0);
+  // attacks: lead with the numbers, then how the same swings went by the ball before them
+  const libMs = useMemo(() => all.map((m) => { const R = replayOf(m); return R ? { m, R, id: m.id, date: m.date, opp: m.opp, log: R.log } : null; }).filter(Boolean) as any[], [hit]);
+  const line = hit && isAttackQuery(hit.q) ? attackLine(groups.flatMap((g) => g.rows)) : null;
+  const splits = useMemo(() => {
+    if (!hit || !isAttackQuery(hit.q)) return null;
+    const base: ClipQuery = { ...hit.q, codes: ["K", "KT", "AE", "AB", "TA"], ctx: undefined };
+    const rows = CTX_SPLITS.map(([lbl, ctx]) => ({ lbl, ctx, a: attackLine(searchSeason(libMs, { ...base, ctx }, hit.scope).flatMap((g) => g.rows)) })).filter((r) => r.a);
+    return rows.length > 1 ? { base, rows } : null;
+  }, [hit, libMs]);
+  const hit3 = (v: number) => (v < 0 ? "−" : "") + Math.abs(v).toFixed(3).replace(/^0/, "");
+  const drill = (ctx: string[], lbl: string) => { if (!hit) return; const q = { ...hit.q, codes: ["K", "KT", "AE", "AB", "TA"], ctx }; setPlay(false); setOpen(null); setHit({ ...hit, q, chips: [...hit.chips.filter((c) => !/pass|system|transition|free ball|Attacks|Kills|errors/i.test(c)), "Attacks", lbl], title: `${hit.title.replace(/\s+(off|after|on|in|out of)\b.*$/i, "")} · ${lbl}` }); };
   const clips = groups.flatMap((g) => g.clips), playable = clips.filter((c) => resolve(c));
   const needFile = clips.length - playable.length, noVideo = groups.filter((g) => !g.m.video).reduce((a, g) => a + g.rows.length, 0);
   const onePlayer = hit && hit.q.players.length === 1 ? hit.q.players[0] : null;
@@ -73,6 +84,7 @@ export function SeasonFind() {
     {miss && <p className="small muted">{miss}</p>}
     {hit && <div className="stack" style={{ marginTop: 10 }}>
       <div className="fr-understood"><span className="small muted">{hit.by === "ai" ? "Read as" : "Looking for"}</span>{hit.chips.map((c) => <span key={c} className="fr-chip">{c}</span>)}</div>
+      {line && <p className="fr-line" aria-label="Hitting for these swings"><b>{hit3(line.hit)}</b> hitting · {line.K} kill{line.K === 1 ? "" : "s"}, {line.E} error{line.E === 1 ? "" : "s"} on {line.TA} swing{line.TA === 1 ? "" : "s"}</p>}
       <b>{total ? `${plural(total, "play")} in ${plural(groups.length, "match", "matches")}` : hit.scope.opps.length && !inScope(all, hit.scope).length ? `No matches against ${hit.scope.opps.join(" or ")} yet` : "No plays match"}</b>
       {total > 0 && <div className="row">
         {playable.length > 0 && <button className={"btn" + (play ? "" : " primary")} onClick={() => setPlay(!play)}>{play ? "Hide clips" : `Watch ${plural(playable.length, "clip")} back to back`}</button>}
@@ -81,6 +93,12 @@ export function SeasonFind() {
       {(needFile > 0 || noVideo > 0) && total > 0 && <p className="small muted">{[needFile ? `${plural(needFile, "clip")} need${needFile === 1 ? "s" : ""} the game video picked again (videos stay on the device they were chosen on)` : "", noVideo ? `${plural(noVideo, "play")} from matches with no video` : ""].filter(Boolean).join(". ")}.</p>}
       {play && <ClipPlayer key={hit.title} clips={playable} resolve={resolve} allowSave title={hit.title} fileName={(c) => `${hit.title}${c ? " " + c.label + " vs " + c.opp : ""}`.replace(/[^\w\- .#]+/g, "")} />}
       {reelFor && <ReelMaker id={reelFor} pool={playable} onClose={() => setReelFor(null)} />}
+      {splits && <div className="fr-splits" role="group" aria-label="By the pass before the swing">
+        <b className="small">By the ball before the swing</b>
+        <table><thead><tr><th>Off</th><th className="num">K</th><th className="num">E</th><th className="num">Swings</th><th className="num">Hit</th><th /></tr></thead>
+          <tbody>{splits.rows.map((r) => { const cur = !!hit.q.ctx && hit.q.ctx.length === r.ctx.length && r.ctx.every((c) => hit.q.ctx!.includes(c)); return <tr key={r.lbl} className={cur ? "on" : ""}><td>{r.lbl}</td><td className="num">{r.a!.K}</td><td className="num">{r.a!.E}</td><td className="num">{r.a!.TA}</td><td className="num"><b>{hit3(r.a!.hit)}</b></td>
+            <td>{!cur && <button className="btn sm" onClick={() => drill(r.ctx, r.lbl)} aria-label={`Show swings ${r.lbl.toLowerCase()}`}>Show these</button>}</td></tr>; })}</tbody></table>
+      </div>}
       {scout && scout.hitters.length > 0 && <div className="fr-scout">
         <b className="small">Their players against us ({plural(scout.n, "match", "matches")} vs {scout.opp})</b>
         <table><thead><tr><th>Player</th><th className="num">Kills</th><th className="num">Aces</th><th>Kills land</th><th /></tr></thead>

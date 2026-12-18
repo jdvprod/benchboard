@@ -143,6 +143,34 @@ async function approveCoach(A, B) {
 }
 
 const scenarios = {
+  /** Film search by the ball before the swing, on the full sample season: the numbers, the breakdown, drilling in. */
+  async filmsplits(browser) {
+    const p = await newPage(browser);
+    await go(p, "sample/season"); await p.waitForTimeout(1200); await go(p, "film"); await p.waitForTimeout(600);
+    await p.getByLabel("Search all your film").fill("swings off a medium pass"); await p.getByRole("button", { name: "Search", exact: true }).click(); await p.waitForTimeout(500);
+    const box = p.locator(".fr-season");
+    { const u = await box.locator(".fr-understood").innerText(); ok("film splits: 'off a medium pass' reads as attacks off a 2", /Off 2 passes/.test(u) && /Attacks/.test(u), u); }
+    const line = await box.locator(".fr-line").innerText().catch(() => "");
+    ok("film splits: the numbers come first (hitting, kills, errors, swings)", /^[−.\d]+ hitting · \d+ kills?, \d+ errors? on \d+ swings?$/.test(line.trim()), line);
+    const tbl = box.getByRole("group", { name: "By the pass before the swing" });
+    const rows = await tbl.locator("tbody tr").allInnerTexts();
+    ok("film splits: a breakdown by the ball before the swing", rows.length >= 3 && rows.some((r) => /perfect/.test(r)) && rows.some((r) => /bad \(1\)/.test(r)), rows.join(" | "));
+    ok("film splits: the row you asked about is marked", /Off a 2 pass/.test(await tbl.locator("tr.on").innerText()));
+    // the 2-pass row's swings equal the line's swings
+    { const two = (await tbl.locator("tr.on td").allInnerTexts()); ok("film splits: the numbers agree", line.includes(`on ${two[3]} swing`), `${two.join(",")} vs ${line}`); }
+    await tbl.getByRole("button", { name: "Show swings off a bad (1) pass" }).click(); await p.waitForTimeout(400);
+    { const u = await box.locator(".fr-understood").innerText(); ok("film splits: one tap shows every swing off a bad pass", /Off a bad \(1\) pass/.test(u) && /bad \(1\)/.test(await tbl.locator("tr.on").innerText()), u); }
+    // one player
+    const first = await p.evaluate(() => { const t = [...document.querySelectorAll(".fr-rows li, .fr-group-t")].map((x) => x.textContent || ""); return t.length; });
+    await p.getByLabel("Search all your film").fill("hitting out of system"); await p.getByRole("button", { name: "Search", exact: true }).click(); await p.waitForTimeout(400);
+    ok("film splits: out of system", /Out of system/.test(await box.locator(".fr-understood").innerText()) && (await box.locator(".fr-line").count()) === 1);
+    { const ax = await a11y(p); ok("film splits: controls all have names", !ax.length, ax.join(" | ")); }
+    await p.setViewportSize({ width: 390, height: 844 }); await p.waitForTimeout(200);
+    ok("film splits: fits a phone", await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
+    if (process.env.SHOTS) await box.screenshot({ path: path.join(process.env.SHOTS, "film-splits.png") });
+    ok("film splits: no page errors", !p.errors.length, p.errors.slice(0, 3).join(" | ")); void first;
+    await p.context().close();
+  },
   /** One stat keeper; another coach follows on an iPad's Bench screen: live, read-only, their own cards. */
   async benchscreen(browser) {
     const A = await newPage(browser);

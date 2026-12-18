@@ -83,11 +83,15 @@ export function parseQuery(text: string, roster: QueryPlayer[] = []): Parsed {
   // situation
   take(/\b(?:when |while |on |in )?(?:we were |we re |we are )?(?:receiving|in receive|on receive|in serve receive|siding out|side ?outs?|sideout)\b/, () => { q.serving = "them"; chips.push("In serve receive"); });
   take(/\b(?:when |while |on |in )(?:we were |we are )?(?:serving|our serve|serve)\b|\bin transition\b(?= points?)|\bpoint scoring\b/, () => { q.serving = "us"; chips.push("On our serve"); });
-  take(/\boff (?:a |the )?(?:perfect|great|3|three) pass(?:es)?\b|\bin system\b/, () => { q.ctx = ["P3"]; chips.push("Off perfect passes"); });
-  take(/\boff (?:a |the )?(?:good|2|two) pass(?:es)?\b/, () => { q.ctx = ["P2"]; chips.push("Off 2 passes"); });
-  take(/\boff (?:a |the )?(?:bad|poor|1|one) pass(?:es)?\b|\bout of system\b/, () => { q.ctx = ["P1", "OTH"]; chips.push("Out of system"); });
-  take(/\boff (?:a |the )?digs?\b|\bin transition\b|\btransition\b/, () => { q.ctx = ["DIG"]; chips.push("In transition (off digs)"); });
-  take(/\boff (?:a |the )?free ?balls?\b/, () => { q.ctx = ["FREE"]; chips.push("Off free balls"); });
+  // the ball before the swing: "off a perfect pass", "off a 2", "off a medium pass", "in system", "after a dig"
+  const OFF = "(?:off|after|on|from) (?:an? |the )?";
+  take(/\bin[- ]system\b/, () => { q.ctx = ["P3", "P2"]; chips.push("In system (off 2 or 3 passes)"); });
+  take(/\bout[- ]of[- ]system\b/, () => { q.ctx = ["P1", "OTH"]; chips.push("Out of system"); });
+  take(new RegExp(`\\b${OFF}(?:perfect|great|excellent|3|three)(?: pass(?:es)?)?\\b`), () => { q.ctx = ["P3"]; chips.push("Off perfect passes"); });
+  take(new RegExp(`\\b${OFF}(?:good|medium|ok|okay|average|decent|middle|2|two)(?: pass(?:es)?)?\\b`), () => { q.ctx = ["P2"]; chips.push("Off 2 passes"); });
+  take(new RegExp(`\\b${OFF}(?:bad|poor|rough|shanky|1|one)(?: pass(?:es)?)?\\b`), () => { q.ctx = ["P1"]; chips.push("Off bad (1) passes"); });
+  take(new RegExp(`\\b${OFF}digs?\\b|\\bin transition\\b|\\btransition\\b`), () => { q.ctx = ["DIG"]; chips.push("In transition (off digs)"); });
+  take(new RegExp(`\\b${OFF}free ?balls?\\b`), () => { q.ctx = ["FREE"]; chips.push("Off free balls"); });
   take(/\bclutch\b|\blate in (?:the )?sets?\b|\bafter 20\b|\b20\+|\bat 20\b|\bbig points?\b|\bcrunch time\b/, () => { q.clutch = true; chips.push("At 20+"); });
   take(/\bpoints? (?:we )?(?:lost|they won|against us)\b|\blost points?\b|\btheir points?\b/, () => { q.won = "them"; chips.push("Points they won"); });
   take(/\bpoints? (?:we )?won\b|\bwon points?\b|\bour points?\b|\bthat (?:won|scored)\b|\bscoring plays?\b/, () => { q.won = "us"; chips.push("Points we won"); });
@@ -124,9 +128,21 @@ export function parseQuery(text: string, roster: QueryPlayer[] = []): Parsed {
     const p = roster.find((r) => r.num === n); if (p && !q.players.includes(p.id)) { q.players.push(p.id); chips.push(`#${p.num} ${p.first}`); }
   }
   if (q.ctx && !q.codes) q.codes = ["K", "KT", "AE", "AB", "TA"]; // "off perfect passes" means attacks
+  // "errors off bad passes": only attacks have a pass before them, so it means hitting errors
+  if (q.ctx && q.codes && q.codes.some((c) => !ATT.includes(c))) { const atk = q.codes.filter((c) => ATT.includes(c)); q.codes = atk.length ? atk : q.codes.some((c) => OUR_ERR.includes(c)) ? ["AE", "AB"] : ATT; }
   const empty = !q.codes && !q.players.length && !q.opp.length && !q.zones.length && !q.sets.length && !q.rots.length && !q.won && !q.serving && !q.ctx && !q.clutch && !q.tags && !q.pointsOnly;
   return { q, chips: [...new Set(chips)], empty };
 }
+
+/** Hitting from a set of plays: kills, errors (incl. blocked), swings and hitting %. Null when there are no swings. */
+export function attackLine(rows: LogEntry[]): { K: number; E: number; TA: number; hit: number } | null {
+  let K = 0, E = 0, TA = 0;
+  for (const l of rows) { if (l.kind !== "stat" || !ATT.includes(l.t)) continue; TA++; if (l.t === "K" || l.t === "KT") K++; else if (l.t === "AE" || l.t === "AB") E++; }
+  return TA ? { K, E, TA, hit: (K - E) / TA } : null;
+}
+export const isAttackQuery = (q: ClipQuery) => !!q.codes && q.codes.length > 0 && q.codes.every((c) => ATT.includes(c));
+/** The ball before the swing, for the "by the pass" breakdown. */
+export const CTX_SPLITS: [string, string[]][] = [["Off a perfect (3) pass", ["P3"]], ["Off a 2 pass", ["P2"]], ["Off a bad (1) pass", ["P1"]], ["In transition (off a dig)", ["DIG"]], ["Off a free ball", ["FREE"]], ["Scramble / other", ["OTH"]]];
 
 /** Does a log line pass the query? */
 export function matchQuery(q: ClipQuery, l: LogEntry): boolean {

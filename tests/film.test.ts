@@ -253,3 +253,22 @@ test("recruit: optional physical numbers show only when filled, and go into the 
   assert.match(writeEmail("intro", { first: "Maya", last: "Chen", grad: "2028", pos: "OH", height: "6'0\"", approach: "9'10\"", club: "Club 17 Elite", clubNum: "7" }, {}).subject, /^Maya Chen · 2028 OH · 6'0" · Club 17 Elite #7$/);
   assert.doesNotMatch(writeEmail("intro", { first: "A", last: "B", grad: "", pos: "", height: "" }, {}).body, /Speed and strength/);
 });
+
+import { attackLine, isAttackQuery } from "../src/film/query";
+test("film search: the ball before the swing, the way coaches say it", () => {
+  const roster = [{ id: "m", first: "Maya", last: "Lopez", num: "7" }];
+  const cases: [string, string[]][] = [
+    ["Maya's swings off a medium pass", ["P2"]], ["Maya's attacks off an OK pass", ["P2"]], ["Maya hitting off a 1", ["P1"]],
+    ["Maya's attacks off a bad pass", ["P1"]], ["how did Maya hit off a perfect pass", ["P3"]], ["Maya's kills in system", ["P3", "P2"]],
+    ["Maya hitting out of system", ["P1", "OTH"]], ["Maya's attacks after a dig", ["DIG"]], ["Maya's swings on free balls", ["FREE"]],
+  ];
+  for (const [s, ctx] of cases) { const p = parseQuery(s, roster); assert.deepEqual(p.q.ctx, ctx, s); assert.deepEqual(p.q.players, ["m"], s); assert.ok(isAttackQuery(p.q) || p.q.codes!.every((c) => ["K", "KT"].includes(c)), s); }
+  assert.deepEqual(parseQuery("Maya's errors off bad passes", roster).q.codes, ["AE", "AB"], "errors off a pass are hitting errors");
+  assert.deepEqual(parseQuery("Maya's kills in rotation 2", roster).q.rots, [2], "a rotation number isn't a pass grade");
+});
+
+test("film search: hitting line from the plays found", () => {
+  const r = (t: string) => ({ kind: "stat", t } as any);
+  assert.deepEqual(attackLine([r("K"), r("KT"), r("AE"), r("AB"), r("TA"), r("SA")]), { K: 2, E: 2, TA: 5, hit: 0 });
+  assert.equal(attackLine([r("SA")]), null);
+});
