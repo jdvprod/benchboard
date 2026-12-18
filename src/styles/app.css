@@ -1840,3 +1840,4 @@ body.nav-mini .qs-open kbd{display:none}
 .bn-sub{margin:10px 0 4px;font-size:14px;color:var(--muted)}
 .atk-ask{display:grid;gap:4px;margin-top:6px}
 .dv-courts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:12px}.dv-courts figure{margin:0;display:grid;gap:4px}.dv-courts figcaption{font-size:13.5px;color:var(--muted);text-align:center}.dv-court{max-width:280px;width:100%;justify-self:center}
+.ss-list{margin:0;padding-left:22px;display:grid;gap:12px}.ss-list li p{margin:4px 0 0}.ss-fix{color:var(--muted)}.ss-fix span{font-weight:700;color:var(--ink)}

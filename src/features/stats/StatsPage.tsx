@@ -28,12 +28,13 @@ import { PlayingTime } from "./PlayingTime";
 import { WinChance } from "../../ui/WinChance";
 import { SeasonOptions } from "../../ui/SeasonOptions";
 import { ClutchView } from "./Clutch";
+import { selfScout } from "../../sports/volleyball/selfScout";
 import { oppPlay, playName } from "../../lib/i18n";
 import { isViewer } from "../../app/viewAs";
 import { can } from "../../app/plan";
 import { Locked } from "../../app/Paywall";
 /** Views past the box score: part of the Team plan once billing is on. */
-const DEEP = new Set(["pick", "offense", "servepass", "rotations", "situations", "opponent", "clutch"]);
+const DEEP = new Set(["pick", "offense", "servepass", "rotations", "situations", "opponent", "clutch", "selfscout"]);
 import { CustomView } from "./Custom";
 import { rotateLineup } from "../../sports/volleyball/engine";
 import { BASE, RECEIVE, SERVE_SPOT } from "../../ui/Court3D";
@@ -46,7 +47,7 @@ import { hittingBySetter } from "../../sports/volleyball/splits";
 import { rotationMatchups } from "../../sports/volleyball/matchups";
 import { Benchmarks } from "./Benchmarks";
 
-type View = "overview" | "players" | "pick" | "errors" | "offense" | "servepass" | "rotations" | "situations" | "clutch" | "opponent" | "film" | "fix" | "playtime";
+type View = "overview" | "players" | "pick" | "errors" | "offense" | "servepass" | "rotations" | "situations" | "clutch" | "opponent" | "selfscout" | "film" | "fix" | "playtime";
 
 export function StatsPage() {
   const t = team()!;
@@ -93,7 +94,7 @@ export function StatsPage() {
       </div>
     </div>
     {!S.sets.length ? <Card><p className="empty">No stats recorded yet for this selection.</p></Card> : isScrim ? <ScrimStats S={S} A={A} /> : <>
-      <Seg value={vw} onChange={setView} options={[["overview", "Overview"], ["players", "Players"], ["pick", "Pick stats"], ["errors", "Errors"], ["offense", "Offense"], ["servepass", "Serve & pass"], ["rotations", "Rotations"], ["situations", "Situations"], ["clutch", "Clutch"], ["opponent", "Opponent"], ...(!isViewer() && S.kind !== "practice" ? [["playtime", "Playing time"] as [View, string]] : []), ...(single && single.m.kind === "match" ? [["film", "Film"] as [View, string]] : []), ...(single && !isScrim ? [["fix", "Fix plays"] as [View, string]] : [])]} label="Section" />
+      <Seg value={vw} onChange={setView} options={[["overview", "Overview"], ["players", "Players"], ["pick", "Pick stats"], ["errors", "Errors"], ["offense", "Offense"], ["servepass", "Serve & pass"], ["rotations", "Rotations"], ["situations", "Situations"], ["clutch", "Clutch"], ["opponent", "Opponent"], ...(!isViewer() ? [["selfscout", "Self-scout"] as [View, string]] : []), ...(!isViewer() && S.kind !== "practice" ? [["playtime", "Playing time"] as [View, string]] : []), ...(single && single.m.kind === "match" ? [["film", "Film"] as [View, string]] : []), ...(single && !isScrim ? [["fix", "Fix plays"] as [View, string]] : [])]} label="Section" />
       {vw === "overview" && S.event && <EventCard S={S} />}
       {vw === "overview" && <Overview S={S} A={A} />}
       {vw === "overview" && S.key === "season" && !S.event && ui.statsSeason !== "all" && <SeasonVsSeason seasonId={ui.statsSeason} />}
@@ -110,6 +111,7 @@ export function StatsPage() {
       {vw === "rotations" && <><Rotations A={A} S={S} /><RotationMatchups A={A} /><Units A={A} /></>}
       {vw === "situations" && <SituationsView S={S} />}
       {vw === "clutch" && <ClutchView S={S} A={A} />}
+      {vw === "selfscout" && !isViewer() && <SelfScout A={A} matches={S.items.length} />}
       {vw === "opponent" && <><Opponent A={A} /><TheirRotations A={A} /></>}
       </>}
       {vw === "film" && single && (!can("film") ? <Locked f="film" /> : null)}{vw === "film" && single && can("film") && <FilmCard key={single.m.id} m={single.m} R={single.R} />}
@@ -695,5 +697,15 @@ function SeasonVsSeason({ seasonId }: { seasonId: string }) {
         return <td key={c.se.id} style={i === 0 ? { fontWeight: 700, color: better == null ? undefined : better ? "var(--us)" : "var(--them)" } : undefined}>{label === "Record" ? c.rec.text : fmt(v)}</td>; })}</tr>)}</tbody>
     </table></div>
     <p className="keys" style={{ marginTop: 8 }}>This season in bold; blue is better than last season, grey is worse.</p>
+  </Card>;
+}
+
+/* What an opponent scouting your film would find: patterns to fix before they use them. */
+function SelfScout({ A, matches }: { A: Agg; matches: number }) {
+  const f = selfScout(A, playerName);
+  return <Card title="Self-scout: what they'll see on your film">
+    <p className="keys" style={{ marginTop: 0 }}>What a coach charting your {matches > 1 ? `${matches} matches` : "match"} would notice first, with a fix for each. The more you track (pass grades, where the ball landed), the more this finds.</p>
+    {f.length ? <ol className="ss-list">{f.map((x) => <li key={x.key}><b>{x.title}</b><p>{x.text}</p><p className="ss-fix"><span>Fix:</span> {x.fix}</p></li>)}</ol>
+      : <p className="empty">Nothing stands out yet. Patterns show up after a few matches with pass grades and ball locations tracked.</p>}
   </Card>;
 }

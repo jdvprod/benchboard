@@ -250,6 +250,10 @@ const scenarios = {
     await go(p, "stats"); await p.waitForTimeout(400); await p.getByRole("button", { name: "Offense", exact: true }).click(); await p.waitForTimeout(400);
     { const c = p.locator(".card", { hasText: "Attack details (set, block, shot)" }); const t = await c.innerText().catch(() => ""); ok("stats: hitting by set type, block and shot from the tags", /Pipe\s+2/.test(t) && /2 blockers\s+2/.test(t) && /Off-speed/.test(t) && /2 of \d+ swings tagged/.test(t), t.slice(0, 400)); }
     { const c = p.locator(".card", { hasText: "Who gets the ball late (20+)" }); ok("stats: who gets the ball late in sets", (await c.count()) === 1 && /Share/.test(await c.innerText())); }
+    await go(p, "stats"); await p.getByRole("button", { name: "Self-scout", exact: true }).click(); await p.waitForTimeout(400);
+    { const c = p.locator(".card", { hasText: "Self-scout: what they'll see on your film" }); const n = await c.locator(".ss-list li").count(), t = await c.innerText();
+      ok("self-scout: the sample season turns up patterns, each with numbers and a fix", n >= 2 && (t.match(/Fix:/g) || []).length === n && /\d+%|\d\.\d\d/.test(t), t.slice(0, 600)); }
+    { const ax = await a11y(p); ok("self-scout: controls all have names", !ax.length, ax.join(" | ")); }
     ok("film splits: no page errors", !p.errors.length, p.errors.slice(0, 3).join(" | ")); void first;
     await p.context().close();
   },
