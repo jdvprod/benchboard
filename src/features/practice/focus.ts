@@ -1,5 +1,6 @@
 /** What the stats say to practice, from the last few matches. Its own module so Home can show it without loading Practice. */
-import { matchesOf, replayOf, team } from "../../data/store";
+import { matchesOf, playerName, replayOf, team } from "../../data/store";
+import { selfScout } from "../../sports/volleyball/selfScout";
 import { aggregate } from "../../sports/volleyball/engine";
 import { fmtAvg, fmtHit, fmtPct, fmtSigned, inSystem, outOfSystem, teamMetrics, transition } from "../../sports/volleyball/metrics";
 
@@ -22,5 +23,7 @@ export function focusAreas(): { text: string; cat: string }[] {
   if (worst && wv <= -3) out.push({ text: `Rotation ${worst} is ${fmtSigned(wv)} ${span}. Play it out in a rotation scrimmage.`, cat: "Game play", w: 0.5 + Math.abs(wv) / 20 });
   const misc = A.team.CE + A.team.EE + A.team.PE + A.T.CE + A.T.EE + A.T.PE;
   if (misc / (A.sets || 1) > 1.5) out.push({ text: `${misc} communication, effort and positioning errors (${(misc / A.sets).toFixed(1)} per set).`, cat: "Game play", w: 0.35 });
+  // what an opponent scouting your film would see (Stats › Self-scout), where the numbers above don't already say it
+  for (const f of selfScout(A, playerName).slice(0, 3)) if (!out.some((o) => o.cat === f.cat && f.key !== "spot")) out.push({ text: `${f.title}. ${f.fix}`, cat: f.cat, w: 0.45 });
   return out.sort((a, b) => b.w - a.w).slice(0, 5);
 }

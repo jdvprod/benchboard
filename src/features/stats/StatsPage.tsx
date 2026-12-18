@@ -705,7 +705,8 @@ function SelfScout({ A, matches }: { A: Agg; matches: number }) {
   const f = selfScout(A, playerName);
   return <Card title="Self-scout: what they'll see on your film">
     <p className="keys" style={{ marginTop: 0 }}>What a coach charting your {matches > 1 ? `${matches} matches` : "match"} would notice first, with a fix for each. The more you track (pass grades, where the ball landed), the more this finds.</p>
-    {f.length ? <ol className="ss-list">{f.map((x) => <li key={x.key}><b>{x.title}</b><p>{x.text}</p><p className="ss-fix"><span>Fix:</span> {x.fix}</p></li>)}</ol>
+    {f.length ? <><ol className="ss-list">{f.map((x) => <li key={x.key}><b>{x.title}</b><p>{x.text}</p><p className="ss-fix"><span>Fix:</span> {x.fix}</p></li>)}</ol>
+      <p className="keys">The top ones also show on <a href="#/practice">Practice</a> as focus areas, with drills for each.</p></>
       : <p className="empty">Nothing stands out yet. Patterns show up after a few matches with pass grades and ball locations tracked.</p>}
   </Card>;
 }

@@ -254,6 +254,8 @@ const scenarios = {
     { const c = p.locator(".card", { hasText: "Self-scout: what they'll see on your film" }); const n = await c.locator(".ss-list li").count(), t = await c.innerText();
       ok("self-scout: the sample season turns up patterns, each with numbers and a fix", n >= 2 && (t.match(/Fix:/g) || []).length === n && /\d+%|\d\.\d\d/.test(t), t.slice(0, 600)); }
     { const ax = await a11y(p); ok("self-scout: controls all have names", !ax.length, ax.join(" | ")); }
+    await p.getByRole("link", { name: "Practice", exact: true }).first().click(); await p.waitForTimeout(500);
+    { const t = await p.locator("ul.recs").innerText().catch(() => ""); ok("self-scout: its top fixes show up as practice focus areas", /They'll serve|Rotation \d is where|everyone knows where|takes most of the swings|give away points|go-to shot/.test(t), t.slice(0, 500)); }
     ok("film splits: no page errors", !p.errors.length, p.errors.slice(0, 3).join(" | ")); void first;
     await p.context().close();
   },
