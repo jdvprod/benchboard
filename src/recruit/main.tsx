@@ -65,6 +65,10 @@ function Profile({ code }: { code: string }) {
     ["Kills / set", fmtNum(s.kps, 2), `${plural(s.K, "kill")}`, s.K + s.TA], ["Hitting %", s.TA ? fmtHit(s.hitting) : "—", `${plural(s.TA, "swing")}, ${plural(s.AE, "error")}`, s.TA], ["Aces / set", fmtNum(s.acesPs, 2), `${plural(s.SA, "ace")}`, s.SA + s.SE], ["Serve in", fmtPct(s.serveIn), `${s.SE} serve errors`, s.serveIn != null ? 1 : 0],
     ["Pass average", s.R ? fmtAvg(s.passAvg) : "—", `0–3 scale, ${plural(s.R, "pass", "passes")}`, s.R], ["Digs / set", fmtNum(s.dps, 2), `${plural(s.D, "dig")}`, s.D], ["Blocks / set", fmtNum(s.bps, 2), `${s.BS} solo, ${s.BA} assists${s.BT ? `, ${s.BT} touches` : ""}`, s.BS + s.BA], ["Assists / set", fmtNum(s.aps, 2), `${s.AST} assists`, s.AST],
   ];
+  // how she hits off a good pass and off a bad one, when the staff tracked enough of both
+  const sys = (l: { K: number; E: number; TA: number } | undefined) => (l && l.TA ? fmtHit((l.K - l.E) / l.TA) : "—");
+  if (s.inSys && s.outSys && s.inSys.TA >= 10 && s.outSys.TA >= 10) tiles.splice(2, 0,
+    ["In-system hitting", sys(s.inSys), `off a 2 or 3 pass, ${plural(s.inSys.TA, "swing")}`, s.inSys.TA], ["Out-of-system hitting", sys(s.outSys), `off a bad pass or scramble, ${plural(s.outSys.TA, "swing")}`, s.outSys.TA]);
   const shown = tiles.filter((x) => x[3] > 0);
   const measure: [string, string | undefined][] = [["Height", p.height], ...physOf(pr, "Reach and jump"), ["Dominant hand", pr.hand], ["GPA", pr.gpa], ["Club", pr.club]];
   const power = [...physOf(pr, "Speed"), ...physOf(pr, "Strength")];

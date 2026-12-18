@@ -603,3 +603,10 @@ test("an evaluation as a note, with the change since the last", () => {
   assert.match(txt, /Passing: 4\/5 strong\n/);
   assert.match(txt, /Going well: Terminating outside\nWork on: Toss height$/);
 });
+
+import { sysOf } from "../src/features/player/recruitData";
+test("recruit: in-system and out-of-system hitting come from the pass before each swing", () => {
+  const A: any = { ctx: { P3: { p: { m: { K: 4, E: 1, TA: 8 } } }, P2: { p: { m: { K: 2, E: 0, TA: 5 } } }, P1: { p: { m: { K: 1, E: 2, TA: 6 } } }, OTH: { p: { m: { K: 0, E: 1, TA: 4 } } }, DIG: { p: { m: { K: 3, E: 0, TA: 3 } } } } };
+  assert.deepEqual(sysOf(A, "m"), { inSys: { K: 6, E: 1, TA: 13 }, outSys: { K: 1, E: 3, TA: 10 } });
+  assert.deepEqual(sysOf(A, "x"), {}, "a player with no swings gets neither");
+});

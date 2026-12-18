@@ -12,7 +12,9 @@ export interface RecruitData {
   player: { first: string; last: string; num: string; pos: string; grad: number | null; height: string; photo?: string | null };
   team: { name: string; level: string; season: string; region?: string };
   profile: { club?: string; gpa?: string; email?: string; phone?: string; hand?: string; video?: string; about?: string; coachContact?: string } & Partial<Record<PhysKey, string>>;
-  season: { matches: number; sets: number; K: number; AE: number; TA: number; SA: number; SE: number; R: number; D: number; BS: number; BA: number; BT?: number; AST: number; hitting: number | null; kps: number | null; acesPs: number | null; serveIn: number | null; passAvg: number | null; dps: number | null; bps: number | null; aps: number | null };
+  season: { matches: number; sets: number; K: number; AE: number; TA: number; SA: number; SE: number; R: number; D: number; BS: number; BA: number; BT?: number; AST: number; hitting: number | null; kps: number | null; acesPs: number | null; serveIn: number | null; passAvg: number | null; dps: number | null; bps: number | null; aps: number | null;
+    /** hitting off a 2 or 3 pass (in system) and off a 1 pass or a scramble (out of system), from the staff's tracking */
+    inSys?: { K: number; E: number; TA: number }; outSys?: { K: number; E: number; TA: number } };
   games: RecruitGame[];
   clips: Clip[];
   /** Where the player ranks on the team (only top-3 spots, among teammates with enough sets to count). */
@@ -68,8 +70,15 @@ export function recruitData(id: string, opts: { clips?: Clip[] } = {}): RecruitD
     player: { first: p.first, last: p.last, num: p.num, pos: p.pos, grad: p.grad, height: p.height, photo: p.photo && /^https:/.test(p.photo) ? p.photo : null },
     team: { name: t.name, level: t.level || "", season: seasonsOf().find((x) => x.id === t.activeSeasonId)?.name || "", ...(t.region ? { region: t.region } : {}) },
     profile: keep({ club: pr.club, gpa: pr.gpa, email: pr.email, phone: pr.phone, ...Object.fromEntries(PHYS_KEYS.map((k) => [k, pr[k]])), hand: pr.hand, video: pr.video, about: pr.about, coachContact: pr.coachContact }),
-    season: { matches: games.length, sets: pm.sets, K: S.K, AE: S.AE, TA: S.TA, SA: S.SA, SE: S.SE + S.SEN + S.SEO, R: S.R, D: S.D, BS: S.BS, BA: S.BA, BT: S.BT || 0, AST: S.AST, hitting: s ? hitting(s) : null, kps: pm.kps, acesPs: pm.acesPs, serveIn: pm.serveIn, passAvg: s ? passAvg(s) : null, dps: pm.dps, bps: s && pm.sets ? blocks(s) / pm.sets : null, aps: pm.aps },
+    season: { matches: games.length, sets: pm.sets, K: S.K, AE: S.AE, TA: S.TA, SA: S.SA, SE: S.SE + S.SEN + S.SEO, R: S.R, D: S.D, BS: S.BS, BA: S.BA, BT: S.BT || 0, AST: S.AST, hitting: s ? hitting(s) : null, kps: pm.kps, acesPs: pm.acesPs, serveIn: pm.serveIn, passAvg: s ? passAvg(s) : null, dps: pm.dps, bps: s && pm.sets ? blocks(s) / pm.sets : null, aps: pm.aps, ...sysOf(A, id) },
     games, ranks: teamRanks(A, id),
     clips: (opts.clips ?? highlightPick(playerClips(id))).map(({ p: _p, ...c }) => c),
   };
+}
+
+/** In-system and out-of-system hitting for one player (only when tracked with pass grades). */
+export function sysOf(A: ReturnType<typeof aggregate>, id: string) {
+  const sum = (ks: string[]) => ks.reduce((o, k) => { const l = (A.ctx as any)[k]?.p?.[id]; if (l) { o.K += l.K; o.E += l.E; o.TA += l.TA; } return o; }, { K: 0, E: 0, TA: 0 });
+  const i = sum(["P3", "P2"]), o = sum(["P1", "OTH"]);
+  return { ...(i.TA ? { inSys: i } : {}), ...(o.TA ? { outSys: o } : {}) };
 }
