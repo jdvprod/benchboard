@@ -286,7 +286,6 @@ test("film search: attack details (set, block, shot) in words and as a filter", 
   assert.equal(matchQuery(p.q, l({})), false, "untagged swings don't match a tag search");
 });
 
-import { parseScope } from "../src/film/library";
 test("film search: 'against a double block' is the block, 'against Central' is the team", () => {
   for (const s of ["pipes against a double block", "kills vs a single block", "swings against no block", "kills against 2 blockers", "kills against a triple block in set 2"]) assert.deepEqual(parseScope(s, ["Central"], "2026-12-18").scope.opps, [], s);
   assert.deepEqual(parseScope("pipes against a double block vs Central", ["Central"], "2026-12-18").scope.opps, ["Central"]);

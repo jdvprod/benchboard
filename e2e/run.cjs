@@ -215,6 +215,9 @@ const scenarios = {
     { const u = await box.locator(".fr-understood").innerText(), t = await box.innerText(); ok("tag attacks: the season search finds the tagged pipes", /Pipes/.test(u) && /Against 2 blockers/.test(u) && /2 plays in 1 match/.test(t) && / on 2 swings/.test(t), JSON.stringify(u + " ### " + t.slice(0, 700))); }
     await p.getByLabel("Search all your film").fill("tips"); await p.getByRole("button", { name: "Search", exact: true }).click(); await p.waitForTimeout(400);
     ok("tag attacks: off-speed shots", / on 1 swing\b/.test(await box.locator(".fr-line").innerText().catch(() => "")), await box.innerText());
+    await go(p, "stats"); await p.waitForTimeout(400); await p.getByRole("button", { name: "Offense", exact: true }).click(); await p.waitForTimeout(400);
+    { const c = p.locator(".card", { hasText: "Attack details (tagged in Film Room)" }); const t = await c.innerText().catch(() => ""); ok("stats: hitting by set type, block and shot from the tags", /Pipe\s+2/.test(t) && /2 blockers\s+2/.test(t) && /Off-speed/.test(t) && /2 of \d+ swings tagged/.test(t), t.slice(0, 400)); }
+    { const c = p.locator(".card", { hasText: "Who gets the ball late (20+)" }); ok("stats: who gets the ball late in sets", (await c.count()) === 1 && /Share/.test(await c.innerText())); }
     ok("film splits: no page errors", !p.errors.length, p.errors.slice(0, 3).join(" | ")); void first;
     await p.context().close();
   },

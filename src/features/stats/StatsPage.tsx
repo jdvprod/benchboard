@@ -1,3 +1,4 @@
+import { ATTACK_TYPES, BLOCKS, SHOTS } from "../../sports/volleyball/engine";
 import { useEffect, useState } from "react";
 import { aiOn } from "../../ai/on";
 import { patch, player, playerName, replayOf, seasonsOf, team, teamPlayers, toast, todayISO } from "../../data/store";
@@ -242,7 +243,42 @@ function Offense({ A, logs }: { A: Agg; logs: LogEntry[][] }) {
       <tbody>{hitters.map((p) => { const s = A.ps[p.id]; const i = pctx(p.id, ["P3", "P2"]), o = pctx(p.id, ["P1"]), tr = pctx(p.id, ["DIG", "FREE"]); return <tr key={p.id}><td className="l">{playerName(p.id)}</td><td>{s.TA}</td><td><b>{fmtHit(hitting(s))}</b></td><td>{fmtHit(hitting({ K: i.K, AE: i.E, TA: i.TA }))} <span className="muted small">({i.TA})</span></td><td>{fmtHit(hitting({ K: o.K, AE: o.E, TA: o.TA }))} <span className="muted small">({o.TA})</span></td><td>{fmtHit(hitting({ K: tr.K, AE: tr.E, TA: tr.TA }))} <span className="muted small">({tr.TA})</span></td><td>{s.KT}</td><td>{s.AB ? <>{fmtPct(ratio(s.AB, s.TA))} <span className="muted small">({s.AB})</span></> : "—"}</td><td>{fmtPct(ratio(s.TA, A.T.TA))}</td></tr>; })}</tbody>
     </table></div></Card>
     <Distribution A={A} />
+    <LateBall logs={logs} />
+    <TaggedAttacks logs={logs} />
   </div>;
+}
+
+const ATK_T = new Set(["K", "KT", "AE", "AB", "TA"]);
+const lineOf = (ls: { t: string }[]) => ({ K: ls.filter((l) => l.t === "K" || l.t === "KT").length, AE: ls.filter((l) => l.t === "AE" || l.t === "AB").length, TA: ls.length });
+/* Who gets the ball late in sets: swings with either team at 20 or more (15 in a fifth set). */
+function LateBall({ logs }: { logs: LogEntry[][] }) {
+  const late = logs.flatMap((log) => log.filter((l: any) => l.kind === "stat" && ATK_T.has(l.t) && l.p && (() => { const lim = l.set >= 5 ? 15 : 20, b = l.w === "us" ? [l.us - 1, l.them] : l.w === "them" ? [l.us, l.them - 1] : [l.us, l.them]; return Math.max(b[0], b[1]) >= lim; })())) as any[];
+  if (late.length < 5) return null;
+  const by = new Map<string, any[]>(); for (const l of late) by.set(l.p, [...(by.get(l.p) || []), l]);
+  const rows = [...by.entries()].sort((a, b) => b[1].length - a[1].length).slice(0, 6), team = lineOf(late);
+  return <Card title="Who gets the ball late (20+)"><div className="tbl"><table>
+    <thead><tr><th className="l">Hitter</th><th>Share</th><th>TA</th><th>K</th><th>E</th><th>Hit %</th></tr></thead>
+    <tbody>{rows.map(([id, ls]) => { const L = lineOf(ls); return <tr key={id}><td className="l">{playerName(id)}</td><td>{fmtPct(ratio(L.TA, team.TA))}</td><td>{L.TA}</td><td>{L.K}</td><td>{L.AE}</td><td><b>{fmtHit(hitting(L))}</b></td></tr>; })}</tbody>
+  </table></div><p className="keys" style={{ marginTop: 8 }}>Swings with either team at 20 or more ({team.TA} in all, team {fmtHit(hitting(team))}). Who the setter trusts when it's close, and whether it's working.</p></Card>;
+}
+
+/* Attack details tagged in Film Room: hitting by set type and against the block. */
+function TaggedAttacks({ logs }: { logs: LogEntry[][] }) {
+  const all = logs.flatMap((log) => log.filter((l: any) => l.kind === "stat" && ATK_T.has(l.t) && l.p)) as any[];
+  const tagged = all.filter((l) => l.at || l.bl != null || l.sh);
+  if (!tagged.length) return null;
+  const types = ATTACK_TYPES.map(([k, lbl]) => ({ lbl, ls: tagged.filter((l) => l.at === k) })).filter((x) => x.ls.length);
+  const blocks = BLOCKS.map(([k, lbl]) => ({ lbl, ls: tagged.filter((l) => l.bl === k) })).filter((x) => x.ls.length);
+  const shots = SHOTS.map(([k, lbl]) => ({ lbl, ls: tagged.filter((l) => l.sh === k) })).filter((x) => x.ls.length);
+  const tbl = (title: string, rows: { lbl: string; ls: any[] }[]) => rows.length > 0 && <div className="tbl"><table>
+    <thead><tr><th className="l">{title}</th><th>TA</th><th>K</th><th>E</th><th>Hit %</th><th className="l">Who</th></tr></thead>
+    <tbody>{rows.map(({ lbl, ls }) => { const L = lineOf(ls), who = new Map<string, number>(); for (const l of ls) who.set(l.p, (who.get(l.p) || 0) + 1);
+      return <tr key={lbl}><td className="l">{lbl}</td><td>{L.TA}</td><td>{L.K}</td><td>{L.AE}</td><td><b>{fmtHit(hitting(L))}</b></td><td className="l">{[...who.entries()].sort((a, b) => b[1] - a[1]).slice(0, 3).map(([id, n]) => `${playerName(id)} ${n}`).join(", ")}</td></tr>; })}</tbody>
+  </table></div>;
+  return <Card title="Attack details (tagged in Film Room)">
+    {tbl("Set", types)}{tbl("Block", blocks)}{tbl("Shot", shots)}
+    <p className="keys" style={{ marginTop: 8 }}>{tagged.length} of {all.length} swings tagged. Tag more in Film Room → Tag attacks.</p>
+  </Card>;
 }
 
 /* ---------- serve & pass ---------- */
