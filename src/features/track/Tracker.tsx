@@ -10,7 +10,7 @@ import { findDoubles } from "../../sports/volleyball/duplicates";
 import { setSettings, setTeamPatch, setPrefs, state, stampLog, logsOf, DEVICE, activePlayers, appendEvents, deleteEvent, eventsOf, isMine, patch, patchEvent, player, playerName, replayOf, save, team, toast, undoLast } from "../../data/store";
 import { asksLoc, Match } from "../../data/model";
 import { ACTIONS, ActionCode, BASIC_GROUPS, GROUPS, LOCATION_HALF, OPP_NUMBER, TRACK_MODES } from "../../sports/volleyball/actions";
-import { aggregate, LogEntry, Replay, serverOf, SetState, zoneOf } from "../../sports/volleyball/engine";
+import { aggregate, ATTACK_TYPES, BLOCKS, LogEntry, Replay, serverOf, SetState, zoneOf } from "../../sports/volleyball/engine";
 import { fmtAvg, fmtHit, fmtPct, hitting, passAvg, ratio, serveAttempts, serveErrors, serves, blocks } from "../../sports/volleyball/metrics";
 import { flags } from "../../sports/volleyball/flags";
 import { setUi, ui } from "../../app/ui";
@@ -125,7 +125,8 @@ export function Tracker({ m }: { m: Match }) {
     let half = asksLoc(t.settings, code) ? LOCATION_HALF[code] || null : null;
     if (scr && half && ev.s === "b") half = half === "them" ? "us" : "them";
     const askOpp = !scr && t.settings.askOpp && !!OPP_NUMBER[code];
-    if (half || askOpp) setUi({ follow: { id: e.id, half, askOpp, label: (p ? playerName(p) + " · " : "") + a.long } });
+    const askAtk = !!t.settings.askAtk && !!p && ["K", "KT", "AE", "AB", "TA"].includes(code);
+    if (half || askOpp || askAtk) setUi({ follow: { id: e.id, half, askOpp, askAtk, label: (p ? playerName(p) + " · " : "") + a.long } });
     else { setUi({ follow: null }); toast((p ? playerName(p) + " · " : "") + a.long, { label: "Undo", fn: () => { const u = undoLast(m.id); if (u) toast("Undid " + describe(u as any)); } }); }
     // Clear the selected player after their play so the next tap can't land on the wrong person.
     if (p && ui.sel === p) setUi({ sel: null });
@@ -601,8 +602,14 @@ function FollowSheet({ m }: { m: Match }) {
     if (!f.half || e.x != null) done();
   };
   return <div className="sheet"><div className="in">
-    <div className="row between"><b>{f.label}</b><div className="row" style={{ gap: 6 }}><button className="btn sm ghost" onClick={() => { const u = undoLast(m.id); done(); toast(u ? "Undid " + describe(u as any) : "Nothing of yours to undo."); }}>Undo</button><button className="btn sm" onClick={done}>{e.x != null || e.op ? "Done" : "Skip"}</button></div></div>
+    <div className="row between"><b>{f.label}</b><div className="row" style={{ gap: 6 }}><button className="btn sm ghost" onClick={() => { const u = undoLast(m.id); done(); toast(u ? "Undid " + describe(u as any) : "Nothing of yours to undo."); }}>Undo</button><button className="btn sm" onClick={done}>{e.x != null || e.op || e.at || e.bl != null ? "Done" : "Skip"}</button></div></div>
     {f.askOpp && <OppPicker m={m} value={e.op} onPick={setOpp} />}
+    {f.askAtk && <div className="atk-ask">
+      <div className="label">The set</div>
+      <div className="ochips" role="group" aria-label="The set">{ATTACK_TYPES.filter(([k]) => k !== "dump").map(([k, l]) => <button key={k} aria-pressed={e.at === k} onClick={() => { patchEvent(m.id, f.id, { at: k }); if (!f.half && !f.askOpp && e.bl != null) done(); }}>{l.replace(/ \(.*\)$/, "")}</button>)}</div>
+      <div className="label">Blockers</div>
+      <div className="ochips" role="group" aria-label="Blockers">{BLOCKS.map(([k, l]) => <button key={k} aria-pressed={e.bl === k} onClick={() => { patchEvent(m.id, f.id, { bl: k }); if (!f.half && !f.askOpp && e.at) done(); }}>{l}</button>)}</div>
+    </div>}
     {f.half && <>
       <div className="label">Where did it land? Tap the court{f.half === "them" ? " (their side)" : " (our side)"}</div>
       <CourtSvg half={f.half} mark={e.x != null ? [e.x, e.y] : null} label="Tap where the ball landed" className="courtsvg" onTap={(x, y) => {

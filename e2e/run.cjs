@@ -143,6 +143,31 @@ async function approveCoach(A, B) {
 }
 
 const scenarios = {
+  /** Optional attack details while tracking: one tap for the set and the block, or skip. */
+  async atkask(browser) {
+    const p = await newPage(browser, { cloud: false });
+    await go(p, "track"); await p.getByRole("button", { name: "Use without an account" }).click(); await p.getByLabel("Team name").fill("Ask High"); await p.getByRole("button", { name: "Create team" }).click(); await p.waitForTimeout(400);
+    await go(p, "team"); await p.getByRole("button", { name: "Paste list" }).click(); await p.locator("textarea").first().fill(["1 Ava Ramirez S", "7 Maya Chen OH", "8 Zoe Grant MB"].join("\n")); await p.getByRole("button", { name: "Add players" }).click(); await p.waitForTimeout(300);
+    await go(p, "settings"); await p.getByLabel("Ask for attack details").check(); await p.waitForTimeout(150);
+    await go(p, "track"); await p.getByPlaceholder("e.g. Buchanan").fill("Rival"); await p.getByRole("button", { name: "Start · we serve first" }).click(); await p.waitForTimeout(400);
+    await p.locator(".pl", { hasText: "Maya" }).first().click(); await p.getByRole("button", { name: "Kill", exact: true }).click(); await p.waitForTimeout(200);
+    const sheet = p.locator(".sheet");
+    ok("attack details: a kill offers the set and the blockers", (await sheet.getByRole("group", { name: "The set" }).count()) === 1 && (await sheet.getByRole("group", { name: "Blockers" }).count()) === 1);
+    await sheet.getByRole("group", { name: "The set" }).getByRole("button", { name: "Pipe" }).click(); await sheet.getByRole("group", { name: "Blockers" }).getByRole("button", { name: "2 blockers" }).click(); await p.waitForTimeout(100);
+    if (await sheet.count()) await sheet.getByRole("button", { name: "Done" }).click();
+    await p.locator(".pl", { hasText: "Zoe" }).first().click(); await p.getByRole("button", { name: "Kill", exact: true }).click(); await p.waitForTimeout(150);
+    if (await sheet.count()) await sheet.getByRole("button", { name: /Skip|Done/ }).click();
+    await p.locator(".pl", { hasText: "Ava" }).first().click(); await p.getByRole("button", { name: "Ace", exact: true }).click().catch(() => {}); await p.waitForTimeout(150);
+    ok("attack details: a serve doesn't ask about the set", (await p.locator(".sheet").getByRole("group", { name: "The set" }).count()) === 0);
+    if (await sheet.count()) await sheet.getByRole("button", { name: /Skip|Done/ }).click();
+    await go(p, "stats"); await p.getByRole("button", { name: "Offense", exact: true }).click(); await p.waitForTimeout(300);
+    { const t = await p.locator(".card", { hasText: "Attack details (set, block, shot)" }).innerText().catch(() => ""); ok("attack details: the tagged kill shows in Offense", /Pipe\s+1\s+1/.test(t) && /2 blockers\s+1/.test(t) && /1 of 2 swings tagged/.test(t), t); }
+    await go(p, "settings"); await p.getByLabel("Ask for attack details").uncheck(); await go(p, "track");
+    await p.locator(".pl", { hasText: "Maya" }).first().click(); await p.getByRole("button", { name: "Kill", exact: true }).click(); await p.waitForTimeout(150);
+    ok("attack details: off means no extra question", (await p.locator(".sheet").getByRole("group", { name: "The set" }).count()) === 0);
+    ok("attack details: no page errors", !p.errors.length, p.errors.slice(0, 3).join(" | "));
+    await p.context().close();
+  },
   /** An opponent's DataVolley file becomes a scouting report in Film Room, and shows on their Matchup page. */
   async dvscout(browser) {
     const p = await newPage(browser, { cloud: false });
@@ -222,7 +247,7 @@ const scenarios = {
     await p.getByLabel("Search all your film").fill("tips"); await p.getByRole("button", { name: "Search", exact: true }).click(); await p.waitForTimeout(400);
     ok("tag attacks: off-speed shots", / on 1 swing\b/.test(await box.locator(".fr-line").innerText().catch(() => "")), await box.innerText());
     await go(p, "stats"); await p.waitForTimeout(400); await p.getByRole("button", { name: "Offense", exact: true }).click(); await p.waitForTimeout(400);
-    { const c = p.locator(".card", { hasText: "Attack details (tagged in Film Room)" }); const t = await c.innerText().catch(() => ""); ok("stats: hitting by set type, block and shot from the tags", /Pipe\s+2/.test(t) && /2 blockers\s+2/.test(t) && /Off-speed/.test(t) && /2 of \d+ swings tagged/.test(t), t.slice(0, 400)); }
+    { const c = p.locator(".card", { hasText: "Attack details (set, block, shot)" }); const t = await c.innerText().catch(() => ""); ok("stats: hitting by set type, block and shot from the tags", /Pipe\s+2/.test(t) && /2 blockers\s+2/.test(t) && /Off-speed/.test(t) && /2 of \d+ swings tagged/.test(t), t.slice(0, 400)); }
     { const c = p.locator(".card", { hasText: "Who gets the ball late (20+)" }); ok("stats: who gets the ball late in sets", (await c.count()) === 1 && /Share/.test(await c.innerText())); }
     ok("film splits: no page errors", !p.errors.length, p.errors.slice(0, 3).join(" | ")); void first;
     await p.context().close();

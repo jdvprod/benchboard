@@ -20,6 +20,8 @@ export interface TeamSettings {
   /** Where-it-landed, chosen per kind of play (newer than askLoc / askLocDigs, which stay as the fallback). */
   locAsk?: Partial<Record<LocKind, string>>;
   askOpp: boolean;         // ask for their jersey number
+  /** after our attacks, offer the set type and blockers (off unless turned on) */
+  askAtk?: boolean;
   hideZones: boolean;      // hide zone numbers on drawing boards
 }
 /** Kinds of play that can ask "where did the ball land?", the choices for each, and what the old on/off switch meant. */

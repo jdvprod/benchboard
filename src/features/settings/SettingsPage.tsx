@@ -45,6 +45,7 @@ export function SettingsPage() {
           </select>
         </SetRow>)}
       </div>
+      <SetRow title="Ask for attack details" sub="After our attacks: the set (go, high, back, pipe, slide, quick) and how many blockers. One tap or skip. You can also add them later in Film Room."><Switch checked={!!s.askAtk} onChange={(v) => setSettings({ askAtk: v })} label="Ask for attack details" /></SetRow>
       <SetRow title="Ask for their jersey number" sub="After their kills, aces and errors, so you can scout their players."><Switch checked={s.askOpp} onChange={(v) => setSettings({ askOpp: v })} label="Ask for their number" /></SetRow>
       <SetRow title="Subs allowed per set" sub="0 means no limit. High school is usually 15, club 12 or 15."><input className="input" style={{ width: 80 }} type="number" min={0} max={30} value={s.subLimit} onChange={(e) => setSettings({ subLimit: Math.max(0, +e.target.value || 0) })} aria-label="Subs per set" /></SetRow>
       <SetRow title="Default match format"><div className="row"><Seg value={s.bestOf} onChange={(v) => setSettings({ bestOf: v })} options={FORMATS} label="Format" /><select className="input" style={{ width: "auto" }} value={s.scoring || "25"} onChange={(e) => setSettings({ scoring: e.target.value })} aria-label="Scoring">{SCORING.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></div></SetRow>

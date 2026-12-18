@@ -5,7 +5,7 @@ export type Panel = null | "fix" | "lineup" | "sub" | "tag" | "timeout" | "teams
 export const ui = {
   sel: null as string | null,          // selected player on the pad
   panel: null as Panel,                // open editor on the Track screen
-  follow: null as null | { id: string; half: "us" | "them" | null; askOpp: boolean; label: string },
+  follow: null as null | { id: string; half: "us" | "them" | null; askOpp: boolean; askAtk?: boolean; label: string },
   statsScope: "match" as string,       // season | practice | match | s1..s5
   statsSeason: "" as string,
   prevRally: false,                    // stats-only device: put the next entry in the rally that just ended

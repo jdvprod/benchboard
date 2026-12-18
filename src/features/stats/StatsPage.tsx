@@ -275,9 +275,9 @@ function TaggedAttacks({ logs }: { logs: LogEntry[][] }) {
     <tbody>{rows.map(({ lbl, ls }) => { const L = lineOf(ls), who = new Map<string, number>(); for (const l of ls) who.set(l.p, (who.get(l.p) || 0) + 1);
       return <tr key={lbl}><td className="l">{lbl}</td><td>{L.TA}</td><td>{L.K}</td><td>{L.AE}</td><td><b>{fmtHit(hitting(L))}</b></td><td className="l">{[...who.entries()].sort((a, b) => b[1] - a[1]).slice(0, 3).map(([id, n]) => `${playerName(id)} ${n}`).join(", ")}</td></tr>; })}</tbody>
   </table></div>;
-  return <Card title="Attack details (tagged in Film Room)">
+  return <Card title="Attack details (set, block, shot)">
     {tbl("Set", types)}{tbl("Block", blocks)}{tbl("Shot", shots)}
-    <p className="keys" style={{ marginTop: 8 }}>{tagged.length} of {all.length} swings tagged. Tag more in Film Room → Tag attacks.</p>
+    <p className="keys" style={{ marginTop: 8 }}>{tagged.length} of {all.length} swings tagged. Tag more in Film Room → Tag attacks, or turn on “Ask for attack details” in Settings.</p>
   </Card>;
 }
 
