@@ -1953,3 +1953,6 @@ body.nav-mini .qs-open kbd{display:none}
   .seg[aria-label="Section"] button{flex:none;white-space:nowrap;padding:9px 13px}
 }
 @media (max-width:440px){ .seg[aria-label="Scope"] button{padding:7px 9px;font-size:13px} .seg[aria-label="Scope"]{flex-wrap:nowrap} }
+
+.whatsnew .wn-list{margin:10px 0 0;padding-left:18px;display:grid;gap:6px;line-height:1.4}
+.whatsnew .wn-list a{color:inherit}

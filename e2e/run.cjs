@@ -565,6 +565,26 @@ const scenarios = {
       ok(`typebox ${tag}: no page errors`, !p.errors.length, p.errors.slice(0, 2).join(" | ")); await p.context().close();
     }
   },
+  /** What's new: a returning coach (a real team with a match) sees it once on Home; the sample team and new teams don't. */
+  async whatsnew(browser) {
+    const s = await newPage(browser, {}); await go(s, "sample"); await s.waitForTimeout(600); await go(s, "home");
+    ok("whats new: not on the sample team", (await s.locator(".whatsnew").count()) === 0); await s.context().close();
+    const p = await newPage(browser, { phone: true }); await p.goto(U + "#/"); await p.waitForTimeout(700);
+    await p.getByRole("button", { name: "Use without an account" }).click(); await p.getByLabel("Team name").fill("News Test 15s"); await p.getByRole("button", { name: "Create team" }).click(); await p.waitForTimeout(500);
+    await go(p, "home"); ok("whats new: not for a brand-new team (Get set up is the help there)", (await p.locator(".whatsnew").count()) === 0);
+    await go(p, "team"); await p.getByRole("button", { name: "Paste a roster" }).click(); await p.getByLabel(/One player per line/).fill("7 Maya Chen OH\n1 Ava Ramirez S"); await p.getByRole("button", { name: "Add players" }).click(); await p.waitForTimeout(300);
+    const card = p.locator(".card", { hasText: "Import stats from another app" }); await card.getByRole("button", { name: "Type in a box score" }).click();
+    await card.getByLabel("Opponent").fill("Old Rival"); await card.getByLabel("Set scores, ours first").fill("25-20, 25-22"); await card.getByLabel("Kills, #7 Maya", { exact: true }).fill("5");
+    await card.getByRole("button", { name: "Save the box score" }).click(); await p.waitForTimeout(400);
+    await go(p, "home"); await p.waitForTimeout(300);
+    ok("whats new: a returning coach sees it, each line linked", (await p.locator(".whatsnew").count()) === 1 && (await p.locator(".whatsnew a").count()) >= 5);
+    await p.locator(".whatsnew a", { hasText: "Swipe shortcuts" }).click(); await p.waitForTimeout(300);
+    ok("whats new: a line opens its guide", /#\/help\/faster/.test(p.url()));
+    await go(p, "home"); await p.locator(".whatsnew").getByRole("button", { name: "Got it" }).click(); await p.waitForTimeout(200);
+    ok("whats new: Got it puts it away", (await p.locator(".whatsnew").count()) === 0);
+    await p.reload(); await p.waitForTimeout(700); await go(p, "home"); ok("whats new: and it stays away", (await p.locator(".whatsnew").count()) === 0);
+    ok("whats new: no page errors", !p.errors.length, p.errors.slice(0, 2).join(" | ")); await p.context().close();
+  },
   async tour(browser) {
     for (const opts of [{}, { phone: true }, { phone: true, dark: true }, { tablet: true }]) {
       const tag = opts.phone ? (opts.dark ? "phone dark" : "phone") : opts.tablet ? "tablet" : "desktop", p = await newPage(browser, opts);

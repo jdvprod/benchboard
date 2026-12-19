@@ -244,7 +244,7 @@ export interface PracticePlan {
 export interface Board { id: string; teamId: string; name: "hit" | "serve" | "def"; strokes: Stroke[] }
 export interface Stroke { tool: "pen" | "arrow" | "dot" | "hl"; color: string; pts: [number, number][] }
 
-export interface Prefs { theme: "light" | "dark"; size: "normal" | "large"; teamId: string | null; focus?: boolean; quick?: boolean; labsFocus?: boolean; offline?: boolean;
+export interface Prefs { theme: "light" | "dark"; size: "normal" | "large"; teamId: string | null; /** the last What's new card this device dismissed */ seenNews?: string; focus?: boolean; quick?: boolean; labsFocus?: boolean; offline?: boolean;
   /** This device's job when several coaches track one match: everything, only the score, or chosen stats that don't change the score. */
   job?: "all" | "score" | "stats"; jobGroups?: string[];
   /** The sidebar folded to icons (wide screens). */

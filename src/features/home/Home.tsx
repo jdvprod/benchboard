@@ -13,6 +13,7 @@ import { aggregate, resultOf } from "../../sports/volleyball/engine";
 import { fmtAvg, fmtHit, fmtPct, teamMetrics } from "../../sports/volleyball/metrics";
 import { Card, copyText, fmtDate, plural } from "../../ui/kit";
 import { go } from "../../app/router";
+import { setPrefs, state } from "../../data/store";
 import { setUi } from "../../app/ui";
 import { focusAreas } from "../practice/focus";
 import { matchReportHtml } from "../stats/matchReport";
@@ -69,6 +70,7 @@ export function Home() {
     {todaysTournament() && <Suspense fallback={null}><TournamentToday /></Suspense>}
     <UpNext next={next} vs={vsNext.length ? `${vsNext.filter((g) => g.R.wonUs > g.R.wonThem && g.R.matchOver).length}–${vsNext.filter((g) => g.R.wonThem > g.R.wonUs && g.R.matchOver).length} against them this season` : "First meeting this season"} onStart={startNext} />
     {!isViewer(t.id) && <Setup />}
+    {!isViewer(t.id) && !t.sample && done.length > 0 && <WhatsNew />}
     <div className="hm-week-narrow"><Week /></div>
     <div className="hm-grid">
       <div className="hm-main">
@@ -218,6 +220,24 @@ async function shareRecap(m: import("../../data/model").Match, R: import("../../
 }
 
 /* Getting started: the five things that make FloorCall useful, checked off automatically. */
+/** What changed since a returning coach last looked: one card, dismissed for good on this device, each line linking to how it works. */
+const NEWS_ID = "2026-12-19";
+const NEWS: [string, string, string][] = [
+  ["Built for the iPad", "Held sideways, every stat button sits beside the court. No scrolling mid-rally.", "track"],
+  ["Block covers", "A Cover button: counts as a dig, and Stats shows how many blocked swings you kept alive.", "stats"],
+  ["Swipe shortcuts", "Turn them on in Settings: swipe a player up for an attempt, down for a dig.", "help/faster"],
+  ["Sub back", "When a DS rotates to the front row, one tap brings back the player they replaced.", "help/first-match"],
+  ["Paper box scores", "Kept a match on paper? Type in the box score and it counts in the season.", "help/offline"],
+  ["Quick guides", "Short how-tos for everything, under Guides.", "help"],
+];
+function WhatsNew() {
+  if (state.prefs.seenNews === NEWS_ID) return null;
+  return <section className="card whatsnew" aria-label="What's new">
+    <div className="row between"><h3 style={{ margin: 0 }}>New in FloorCall</h3><button className="btn sm ghost" onClick={() => setPrefs({ seenNews: NEWS_ID })}>Got it</button></div>
+    <ul className="wn-list">{NEWS.map(([h, d, to]) => <li key={h}><a href={"#/" + to}><b>{h}</b></a> <span className="muted">{d}</span></li>)}</ul>
+  </section>;
+}
+
 function Setup() {
   const t = team()!;
   if (t.sample || t.setupDone) return null;
