@@ -23,3 +23,10 @@ test("typed box score: totals come through exactly, spread over the sets, with t
   assert.equal(a.AST, 27); assert.equal(a.D, 4);
   assert.deepEqual(R.sets.map((s) => [s.us, s.them]), [[25, 20], [22, 25], [15, 11]]);
 });
+
+test("typed box score: pass ratings come through as a pass average", () => {
+  const lines = [{ num: "3", first: "Lily", last: "T", pos: "L", v: { R3: 6, R2: 3, R1: 1, R0: 1 } }];
+  const ev = matchEvents({ opp: "X", date: "2026-12-18", scores: parseSetScores("25-20, 25-22"), season: false, lines }, () => "lily", new Set());
+  const A = aggregate(replay(ev.map((e, i) => ({ id: "e" + i, ts: i, ...e })) as any, { bestOf: 3 }).sets);
+  assert.equal(A.ps.lily.R, 11); assert.equal(A.ps.lily.RS, 6 * 3 + 3 * 2 + 1); assert.equal(A.ps.lily.P0, 1);
+});

@@ -10,7 +10,8 @@ import { Field, Line, matchEvents, parseSetScores, formatFrom } from "../../impo
 /** The columns, in scorebook order. */
 export const BOX_COLS: [Field, string, string][] = [
   ["K", "K", "Kills"], ["AE", "E", "Attack errors"], ["TA", "TA", "Attack attempts (all swings)"], ["AST", "Ast", "Assists"],
-  ["SA", "SA", "Aces"], ["SE", "SE", "Serve errors"], ["D", "Dig", "Digs"], ["BS", "BS", "Solo blocks"], ["BA", "BA", "Block assists"],
+  ["SA", "SA", "Aces"], ["SE", "SE", "Serve errors"],
+  ["R3", "P3", "Passes rated 3"], ["R2", "P2", "Passes rated 2"], ["R1", "P1", "Passes rated 1"], ["R0", "P0", "Passes rated 0 (aced)"], ["D", "Dig", "Digs"], ["BS", "BS", "Solo blocks"], ["BA", "BA", "Block assists"],
 ];
 
 /** What's wrong with a row, if anything: attempts must cover kills and errors. */
