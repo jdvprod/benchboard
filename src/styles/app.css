@@ -531,7 +531,7 @@ body:has(.auth){padding-left:0;padding-bottom:0}
 .pbp li.mine{background:var(--accent-soft, rgba(43,121,176,.1));border-radius:6px}
 /* phone action sheet */
 .actsheet{display:none}
-@media (max-width:760px){
+@media (max-width:760px),(max-height:500px) and (orientation:landscape){
   .actsheet{display:block;position:fixed;left:0;right:0;bottom:calc(var(--navh) + env(safe-area-inset-bottom,0px));z-index:45;background:var(--surface);border-top:1px solid var(--line);box-shadow:0 -10px 28px rgba(0,0,0,.22);padding:8px 10px 10px;border-radius:14px 14px 0 0;max-height:70vh;overflow:auto}
   .as-head{display:flex;align-items:center;gap:8px;padding:2px 4px 6px}.as-head b{font-family:var(--display);font-size:18px}.as-head .btn{margin-left:auto}
   .as-grid{display:grid;gap:5px}
@@ -1959,10 +1959,10 @@ body.nav-mini .qs-open kbd{display:none}
 
 /* phones: their-side buttons pinned above the tabs while nobody is picked */
 .oppbar{display:none}
-@media (max-width:760px){
+@media (max-width:760px),(max-height:500px) and (orientation:landscape){
   .oppbar{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:5px;position:fixed;left:0;right:0;bottom:calc(var(--navh) + env(safe-area-inset-bottom,0px));z-index:44;background:var(--surface);border-top:1px solid var(--line);padding:6px 8px;box-shadow:0 -6px 18px rgba(0,0,0,.18)}
   .oppbar .act{min-height:44px;padding:6px 2px;font-size:13.5px;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .stack:has(.oppbar){padding-bottom:62px}
   .stack:has(.oppbar) ~ .toast,body:has(.oppbar) .toast{bottom:calc(var(--navh) + 70px + env(safe-area-inset-bottom,0px))}
 }
-@media (max-width:760px){ body:has(.oppbar) .pad .grp-inbar{display:none} }
+@media (max-width:760px),(max-height:500px) and (orientation:landscape){ body:has(.oppbar) .pad .grp-inbar{display:none} }

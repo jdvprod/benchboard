@@ -599,6 +599,10 @@ const scenarios = {
     ok("opp bar: picking a player swaps it for that player's sheet", (await bar.count()) === 0 && (await p.locator(".actsheet").count()) === 1);
     await p.locator(".actsheet").getByRole("button", { name: "Close" }).click(); await p.waitForTimeout(150);
     ok("opp bar: and it comes back after", (await bar.count()) === 1);
+    { const L = await newPage(browser, { size: { width: 844, height: 390 } }); await go(L, "sample"); await L.waitForTimeout(500); await go(L, "track"); await L.waitForTimeout(300);
+      ok("opp bar: a phone held sideways gets the bar too", await L.locator(".oppbar").isVisible());
+      await L.locator(".pl", { hasText: "Maya" }).first().click(); await L.waitForTimeout(200);
+      ok("opp bar: and the player sheet", await L.locator(".actsheet").isVisible()); if (process.env.SHOTS) await L.screenshot({ path: path.join(process.env.SHOTS, "phone-landscape-sheet.png") }); await L.context().close(); }
     // keeping only the score: the bar is who won the point
     await p.locator("button.ctrl", { hasText: /^Tracking/ }).click(); await p.getByRole("button", { name: /^Score only/ }).click(); await p.getByRole("button", { name: "Done", exact: true }).click(); await p.waitForTimeout(250);
     ok("opp bar: keeping score, it's Our point and Their point", /Our point/.test(await bar.innerText()) && /Their point/.test(await bar.innerText()) && (await bar.getByRole("button").count()) === 2, await bar.innerText().catch(() => "none"));
