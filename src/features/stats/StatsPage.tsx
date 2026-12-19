@@ -43,7 +43,7 @@ import { liberoFor } from "../lineup/LineupPage";
 import { ErrorsView } from "./Errors";
 import { seasonAwards, seasonReportHtml } from "./seasonReport";
 import { rate, situationNotes, situations, WN } from "../../sports/volleyball/situations";
-import { hittingBySetter } from "../../sports/volleyball/splits";
+import { hittingByRow, hittingBySetter } from "../../sports/volleyball/splits";
 import { rotationMatchups } from "../../sports/volleyball/matchups";
 import { Benchmarks } from "./Benchmarks";
 
@@ -219,6 +219,18 @@ function totals(s: Stat, hc: string, pc: string, served = 0) {
 }
 
 /* ---------- offense ---------- */
+/** Front row vs back row (iStatVball and college box scores split it): shows who carries a back-row attack. */
+function RowSplit({ logs }: { logs: LogEntry[][] }) {
+  const R = hittingByRow(logs);
+  if (R.back.TA < 3) return null;
+  const line = (L: { K: number; AE: number; TA: number }) => L.TA ? <><b>{fmtHit(hitting(L))}</b> <span className="muted small">{L.K}-{L.AE}-{L.TA}</span></> : <span className="muted">—</span>;
+  const rows = Object.entries(R.hitters).filter(([id, h]) => id && h.back.TA).sort((a, b) => b[1].back.TA - a[1].back.TA);
+  return <Card title="Front row vs back row"><div className="tbl"><table>
+    <thead><tr><th className="l">Hitter</th><th>Front row</th><th>Back row</th><th>Share from the back</th></tr></thead>
+    <tbody><tr><td className="l"><b>Team</b></td><td>{line(R.front)}</td><td>{line(R.back)}</td><td>{fmtPct(R.back.TA / (R.back.TA + R.front.TA))}</td></tr>
+      {rows.map(([id, h]) => <tr key={id}><td className="l">{playerName(id)}</td><td>{line(h.front)}</td><td>{line(h.back)}</td><td>{fmtPct(h.back.TA / (h.back.TA + h.front.TA))}</td></tr>)}</tbody>
+  </table></div><p className="keys" style={{ marginTop: 8 }}>Kills-errors-attempts, by where the hitter stood in the rotation when they swung. Needs a starting lineup.</p></Card>;
+}
 function Offense({ A, logs }: { A: Agg; logs: LogEntry[][] }) {
   const bySetter = [...hittingBySetter(logs)].filter(([id, L]) => id && L.TA >= 3).sort((a, b) => b[1].TA - a[1].TA);
   const M = teamMetrics(A);
@@ -244,6 +256,7 @@ function Offense({ A, logs }: { A: Agg; logs: LogEntry[][] }) {
       <thead><tr><th className="l">Hitter</th><th>TA</th><th>Hit %</th><th>In-system</th><th>Out-of-system</th><th>Transition</th><th title="Kills off the block">Tools</th><th title="Share of swings blocked">Blocked</th><th>Share of sets</th></tr></thead>
       <tbody>{hitters.map((p) => { const s = A.ps[p.id]; const i = pctx(p.id, ["P3", "P2"]), o = pctx(p.id, ["P1"]), tr = pctx(p.id, ["DIG", "FREE"]); return <tr key={p.id}><td className="l">{playerName(p.id)}</td><td>{s.TA}</td><td><b>{fmtHit(hitting(s))}</b></td><td>{fmtHit(hitting({ K: i.K, AE: i.E, TA: i.TA }))} <span className="muted small">({i.TA})</span></td><td>{fmtHit(hitting({ K: o.K, AE: o.E, TA: o.TA }))} <span className="muted small">({o.TA})</span></td><td>{fmtHit(hitting({ K: tr.K, AE: tr.E, TA: tr.TA }))} <span className="muted small">({tr.TA})</span></td><td>{s.KT}</td><td>{s.AB ? <>{fmtPct(ratio(s.AB, s.TA))} <span className="muted small">({s.AB})</span></> : "—"}</td><td>{fmtPct(ratio(s.TA, A.T.TA))}</td></tr>; })}</tbody>
     </table></div></Card>
+    <RowSplit logs={logs} />
     <Distribution A={A} />
     <LateBall logs={logs} />
     <TaggedAttacks logs={logs} />

@@ -81,6 +81,7 @@ export function zoneOf(x?: number | null, y?: number | null): Zone | null {
 /** Which team's side the point is on. */
 export const halfOf = (y: number): Side => (y < 9 ? "them" : "us");
 
+const ATTACK_CODES = new Set<string>(["K", "KT", "TA", "AE", "AB"]);
 export function rotateLineup(lu: string[], steps: number): string[] {
   let a = lu.slice(); const n = ((steps % 6) + 6) % 6;
   for (let i = 0; i < n; i++) a = a.slice(1).concat(a[0]);
@@ -118,7 +119,7 @@ export interface CtxLine { K: number; E: number; TA: number }
 export interface OppPlayerLine { K: number; A: number; E: number; P: number; z: Record<string, number> }
 
 export type LogEntry =
-  | { id: string; set: number; kind: "stat"; t: ActionCode; p?: string; op?: string; w: Side | null; us: number; them: number; /** rotation, who served and attack context when the play happened; where the ball went (zone, and the spot in meters) */ rot?: number; sv?: Side; cx?: AttackContext; z?: Zone | null; x?: number; y?: number; at?: AttackType; bl?: 0 | 1 | 2 | 3; sh?: Shot }
+  | { id: string; set: number; kind: "stat"; t: ActionCode; p?: string; op?: string; w: Side | null; us: number; them: number; /** rotation, who served and attack context when the play happened; where the ball went (zone, and the spot in meters) */ rot?: number; sv?: Side; cx?: AttackContext; z?: Zone | null; x?: number; y?: number; at?: AttackType; bl?: 0 | 1 | 2 | 3; sh?: Shot; /** a swing from the front row (1) or back row (0) */ fr?: 0 | 1 }
   | { id: string; set: number; kind: "set"; serve: Side }
   | { id: string; set: number; kind: "rot"; v: number }
   | { id: string; set: number; kind: "srv"; v: Side }
@@ -229,6 +230,8 @@ export function replay(events: MatchEvent[], info: MatchInfo = {}): Replay {
     if (!isAction(e.t)) continue;
     // Tools count as kills and blocked attacks as attack errors everywhere below; the detail stays on the player's line and in the log.
     const ev = e as StatEvent, raw = ev.t, t: ActionCode = raw === "KT" ? "K" : raw === "AB" ? "AE" : raw, a: any = ACTIONS[raw];
+    // front row (zones 2-4) or back row for a swing, from the lineup at the moment; the libero is always back row
+    const luIdx = ev.p && cur.lu && ATTACK_CODES.has(raw) ? cur.lu.indexOf(ev.p) : -1, frNow: 0 | 1 | undefined = luIdx < 0 ? (ev.p && ev.p === cur.lib && ATTACK_CODES.has(raw) ? 0 : undefined) : luIdx >= 1 && luIdx <= 3 ? 1 : 0;
     const rotNow = cur.rot, svNow = cur.serve, cxNow: AttackContext | undefined = ev.imp ? undefined : rally.ctx;
 
     if (ev.p) {
@@ -282,7 +285,7 @@ export function replay(events: MatchEvent[], info: MatchInfo = {}): Replay {
       else if (wn === "them" && cur.serve === "us") { cur.serve = "them"; cur.rotB = (cur.rotB % 6) + 1; }
       startRally();
     }
-    log.push({ id: e.id, set: cur.n, kind: "stat", t: raw, p: ev.p, op: ev.op, w: wn, us: cur.us, them: cur.them, ...(ev.imp ? {} : { rot: rotNow, sv: svNow, cx: cxNow }), ...(ev.x != null ? { z: zoneOf(ev.x, ev.y), x: ev.x, y: ev.y } : {}), ...(ev.at ? { at: ev.at } : {}), ...(ev.bl != null ? { bl: ev.bl } : {}), ...(ev.sh ? { sh: ev.sh } : {}) });
+    log.push({ id: e.id, set: cur.n, kind: "stat", t: raw, p: ev.p, op: ev.op, w: wn, us: cur.us, them: cur.them, ...(ev.imp ? {} : { rot: rotNow, sv: svNow, cx: cxNow }), ...(ev.x != null ? { z: zoneOf(ev.x, ev.y), x: ev.x, y: ev.y } : {}), ...(ev.at ? { at: ev.at } : {}), ...(ev.bl != null ? { bl: ev.bl } : {}), ...(ev.sh ? { sh: ev.sh } : {}), ...(frNow != null && !ev.imp ? { fr: frNow } : {}) });
   }
 
   let wonUs = 0, wonThem = 0;

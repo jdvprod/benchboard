@@ -69,15 +69,17 @@ export function SeasonFind() {
   const splits = useMemo(() => {
     if (!hit || !isAttackQuery(hit.q)) return null;
     // one search for every swing that fits the rest of the question, then bucket by pass, set type and block
-    const base: ClipQuery = { ...hit.q, codes: ["K", "KT", "AE", "AB", "TA"], ctx: undefined, at: undefined, bl: undefined, sh: undefined };
+    const base: ClipQuery = { ...hit.q, codes: ["K", "KT", "AE", "AB", "TA"], ctx: undefined, at: undefined, bl: undefined, sh: undefined, row: undefined };
     const rows = searchSeason(libMs, base, hit.scope).flatMap((g) => g.rows) as any[];
-    const keep = (l: any, skip: "ctx" | "at" | "bl") => (skip === "ctx" || !hit.q.ctx || hit.q.ctx.includes(l.cx)) && (skip === "at" || !hit.q.at || hit.q.at.includes(l.at)) && (skip === "bl" || !hit.q.bl || hit.q.bl.includes(l.bl)) && (!hit.q.sh || l.sh === hit.q.sh);
-    const by = (skip: "ctx" | "at" | "bl", key: (l: any) => any) => { const m = new Map<any, any[]>(); for (const l of rows) if (keep(l, skip)) { const k = key(l); if (k == null) continue; m.set(k, [...(m.get(k) || []), l]); } return m; };
-    const cx = by("ctx", (l) => l.cx), at = by("at", (l) => l.at), bl = by("bl", (l) => l.bl);
+    const keep = (l: any, skip: "ctx" | "at" | "bl" | "row") => (skip === "ctx" || !hit.q.ctx || hit.q.ctx.includes(l.cx)) && (skip === "at" || !hit.q.at || hit.q.at.includes(l.at)) && (skip === "bl" || !hit.q.bl || hit.q.bl.includes(l.bl)) && (!hit.q.sh || l.sh === hit.q.sh) && (skip === "row" || hit.q.row == null || l.fr === hit.q.row);
+    const by = (skip: "ctx" | "at" | "bl" | "row", key: (l: any) => any) => { const m = new Map<any, any[]>(); for (const l of rows) if (keep(l, skip)) { const k = key(l); if (k == null) continue; m.set(k, [...(m.get(k) || []), l]); } return m; };
+    const cx = by("ctx", (l) => l.cx), at = by("at", (l) => l.at), bl = by("bl", (l) => l.bl), fr = by("row", (l) => l.fr);
     const ctxRows = CTX_SPLITS.map(([lbl, ctx]) => ({ lbl, ctx, a: attackLine(ctx.flatMap((c) => cx.get(c) || [])) })).filter((r) => r.a);
     const ats = AT_SPLITS.map(([v, lbl]) => ({ v, lbl, a: attackLine(at.get(v) || []) })).filter((r) => r.a);
     const bls = BL_SPLITS.map(([v, lbl]) => ({ v, lbl, a: attackLine(bl.get(v) || []) })).filter((r) => r.a);
-    return ctxRows.length > 1 || ats.length || bls.length ? { base, rows: ctxRows.length > 1 ? ctxRows : [], ats, bls } : null;
+    const rws = ([[1, "Front row"], [0, "Back row"]] as [0 | 1, string][]).map(([v, lbl]) => ({ v, lbl, a: attackLine(fr.get(v) || []) })).filter((r) => r.a);
+    const rowsSplit = rws.length > 1 || hit.q.row != null ? rws : [];
+    return ctxRows.length > 1 || ats.length || bls.length || rowsSplit.length ? { base, rows: ctxRows.length > 1 ? ctxRows : [], ats, bls, rws: rowsSplit } : null;
   }, [hit, libMs]);
   const drillTag = (p: Partial<ClipQuery>, lbl: string) => { if (!hit) return; setPlay(false); setOpen(null); setHit({ ...hit, q: { ...hit.q, codes: ["K", "KT", "AE", "AB", "TA"], ...p }, chips: [...hit.chips.filter((c) => c !== lbl), lbl], title: `${hit.title} · ${lbl}` }); };
   const hit3 = (v: number) => (v < 0 ? "−" : "") + Math.abs(v).toFixed(3).replace(/^0/, "");
@@ -114,6 +116,7 @@ export function SeasonFind() {
             <td>{!cur && <button className="btn sm" onClick={() => drill(r.ctx, r.lbl)} aria-label={`Show swings ${r.lbl.toLowerCase()}`}>Show these</button>}</td></tr>; })}</tbody></table>
       </div>}
       {splits && splits.ats.length > 0 && <SplitTable label="By set type (tagged swings)" rows={splits.ats.map((r) => ({ key: r.v, lbl: r.lbl, a: r.a!, on: !!hit.q.at && hit.q.at.length === 1 && hit.q.at[0] === r.v, go: () => drillTag({ at: [r.v] }, r.lbl) }))} hit3={hit3} />}
+      {splits && splits.rws.length > 0 && <SplitTable label="Front row vs back row" rows={splits.rws.map((r) => ({ key: String(r.v), lbl: r.lbl, a: r.a!, on: hit.q.row === r.v, go: () => drillTag({ row: r.v }, r.v ? "From the front row" : "From the back row") }))} hit3={hit3} />}
       {splits && splits.bls.length > 0 && <SplitTable label="Against the block (tagged swings)" rows={splits.bls.map((r) => ({ key: String(r.v), lbl: r.lbl, a: r.a!, on: !!hit.q.bl && hit.q.bl.length === 1 && hit.q.bl[0] === r.v, go: () => drillTag({ bl: [r.v] }, r.lbl) }))} hit3={hit3} />}
       {scout && scout.hitters.length > 0 && <div className="fr-scout">
         <b className="small">Their players against us ({plural(scout.n, "match", "matches")} vs {scout.opp})</b>

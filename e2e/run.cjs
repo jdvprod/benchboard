@@ -248,6 +248,14 @@ const scenarios = {
     const first = await p.evaluate(() => { const t = [...document.querySelectorAll(".fr-rows li, .fr-group-t")].map((x) => x.textContent || ""); return t.length; });
     await p.getByLabel("Search all your film").fill("hitting out of system"); await p.getByRole("button", { name: "Search", exact: true }).click(); await p.waitForTimeout(400);
     ok("film splits: out of system", /Out of system/.test(await box.locator(".fr-understood").innerText()) && (await box.locator(".fr-line").count()) === 1);
+    // front row / back row, from where the hitter stood when they swung (the demo team only swings from the front row)
+    await p.getByLabel("Search all your film").fill("front row kills"); await p.getByRole("button", { name: "Search", exact: true }).click(); await p.waitForTimeout(400);
+    { const u = await box.locator(".fr-understood").innerText(), g = box.getByRole("group", { name: "Front row vs back row" });
+      ok("film splits: 'front row kills' reads as kills from the front row, with the row split", /From the front row/.test(u) && /Kills/.test(u) && (await g.count()) === 1 && /Front row/.test(await g.locator("tr.on").innerText()), u); }
+    await p.getByLabel("Search all your film").fill("back row kills"); await p.getByRole("button", { name: "Search", exact: true }).click(); await p.waitForTimeout(400);
+    ok("film splits: 'back row kills' is understood and finds none on a team that never swings from the back", /From the back row/.test(await box.locator(".fr-understood").innerText()) && (await box.locator(".fr-line").count()) === 0);
+    await p.getByLabel("Search all your film").fill("Lily's covers"); await p.getByRole("button", { name: "Search", exact: true }).click(); await p.waitForTimeout(400);
+    ok("film splits: covers are their own search, not blocks", /Block covers/.test(await box.locator(".fr-understood").innerText()) && !/Blocks/.test(await box.locator(".fr-understood").innerText()));
     { const ax = await a11y(p); ok("film splits: controls all have names", !ax.length, ax.join(" | ")); }
     await p.setViewportSize({ width: 390, height: 844 }); await p.waitForTimeout(200);
     ok("film splits: fits a phone", await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));

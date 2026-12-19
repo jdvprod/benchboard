@@ -31,3 +31,16 @@ export function hittingBySetter(logs: LogEntry[][]): Map<string, HitLine> {
   }
   return out;
 }
+
+/** Front row vs back row hitting, from where each hitter stood in the lineup when they swung (fr on the log).
+ * Swings from before lineups were tracked carry no row and are left out. */
+export interface RowLine { K: number; AE: number; TA: number }
+export function hittingByRow(logs: LogEntry[][]): { front: RowLine; back: RowLine; hitters: Record<string, { front: RowLine; back: RowLine }> } {
+  const z = () => ({ K: 0, AE: 0, TA: 0 }), out = { front: z(), back: z(), hitters: {} as Record<string, { front: RowLine; back: RowLine }> };
+  for (const log of logs) for (const l of log) {
+    if (l.kind !== "stat" || !ATTACK.has(l.t) || l.fr == null) continue;
+    const row = l.fr ? "front" : "back", h = (out.hitters[l.p || ""] ||= { front: z(), back: z() });
+    for (const L of [out[row], h[row]]) { L.TA++; if (l.t === "K" || l.t === "KT") L.K++; if (l.t === "AE" || l.t === "AB") L.AE++; }
+  }
+  return out;
+}

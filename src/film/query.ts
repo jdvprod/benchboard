@@ -22,6 +22,7 @@ export interface ClipQuery {
   at?: string[]; // attack details: set type (go high back pipe slide quick dump)
   bl?: number[]; // blockers up (0-3)
   sh?: "hard" | "off"; // hard swing or off-speed
+  row?: 0 | 1; // swung from the back row (0) or front row (1)
 }
 export interface QueryPlayer { id: string; first: string; last: string; num: string }
 export interface Parsed { q: ClipQuery; chips: string[]; empty: boolean }
@@ -102,6 +103,8 @@ export function parseQuery(text: string, roster: QueryPlayer[] = []): Parsed {
     [/\bback ?sets?\b|\bright side sets?\b|\bopposite sets?\b/, "back", "Back sets"], [/\bhigh balls?\b|\bhigh sets?\b|\b4 balls?\b|\bbail ?outs?\b/, "high", "High balls"],
     [/\bgo balls?\b|\bgo sets?\b|\bfast sets?\b|\bgos\b/, "go", "Go balls"], [/\b(?:setter )?dumps?\b|\bsetter attacks?\b/, "dump", "Setter dumps"],
   ];
+  take(/\b(?:from |out of |in )?(?:the )?back ?row\b|\bbackrow\b/, () => { q.row = 0; chips.push("From the back row"); });
+  take(/\b(?:from |in )?(?:the )?front ?row\b/, () => { q.row = 1; chips.push("From the front row"); });
   for (const [re, v, lbl] of AT) take(re, () => { (q.at ||= []).push(v); chips.push(lbl); });
   take(/\b(?:against|vs|into|through|with) (?:a |the )?(?:triple|three|3)(?: man| person)? blocks?\b|\b(?:triple|three|3) blockers\b/, () => { (q.bl ||= []).push(3); chips.push("Against 3 blockers"); });
   take(/\b(?:against|vs|into|through|with) (?:a |the )?(?:double|two|2)(?: man| person)? blocks?\b|\b(?:double|two|2) blockers\b|\bdouble blocks?\b/, () => { (q.bl ||= []).push(2); chips.push("Against 2 blockers"); });
@@ -144,10 +147,10 @@ export function parseQuery(text: string, roster: QueryPlayer[] = []): Parsed {
     if (theirsOnly) { q.opp.push(n); chips.push("Their #" + n); continue; }
     const p = roster.find((r) => r.num === n); if (p && !q.players.includes(p.id)) { q.players.push(p.id); chips.push(`#${p.num} ${p.first}`); }
   }
-  if ((q.ctx || q.at || q.bl || q.sh) && !q.codes) q.codes = ["K", "KT", "AE", "AB", "TA"]; // "off perfect passes", "pipes", "tips" mean attacks
+  if ((q.ctx || q.at || q.bl || q.sh || q.row != null) && !q.codes) q.codes = ["K", "KT", "AE", "AB", "TA"]; // "off perfect passes", "pipes", "tips" mean attacks
   // "errors off bad passes": only attacks have a pass before them, so it means hitting errors
-  if ((q.ctx || q.at || q.bl || q.sh) && q.codes && q.codes.some((c) => !ATT.includes(c))) { const atk = q.codes.filter((c) => ATT.includes(c)); q.codes = atk.length ? atk : q.codes.some((c) => OUR_ERR.includes(c)) ? ["AE", "AB"] : ATT; }
-  const empty = !q.codes && !q.players.length && !q.opp.length && !q.zones.length && !q.sets.length && !q.rots.length && !q.won && !q.serving && !q.ctx && !q.clutch && !q.tags && !q.pointsOnly && !q.at && !q.bl && !q.sh;
+  if ((q.ctx || q.at || q.bl || q.sh || q.row != null) && q.codes && q.codes.some((c) => !ATT.includes(c))) { const atk = q.codes.filter((c) => ATT.includes(c)); q.codes = atk.length ? atk : q.codes.some((c) => OUR_ERR.includes(c)) ? ["AE", "AB"] : ATT; }
+  const empty = !q.codes && !q.players.length && !q.opp.length && !q.zones.length && !q.sets.length && !q.rots.length && !q.won && !q.serving && !q.ctx && !q.clutch && !q.tags && !q.pointsOnly && !q.at && !q.bl && !q.sh && q.row == null;
   return { q, chips: [...new Set(chips)], empty };
 }
 
@@ -187,6 +190,7 @@ export function matchQuery(q: ClipQuery, l: LogEntry): boolean {
   if (q.ctx && !(l.cx && q.ctx.includes(l.cx))) return false;
   if (q.at && !(l.at && q.at.includes(l.at))) return false;
   if (q.bl && !(l.bl != null && q.bl.includes(l.bl))) return false;
+  if (q.row != null && l.fr !== q.row) return false;
   if (q.sh && l.sh !== q.sh) return false;
   if (q.clutch) { const lim = l.set >= 5 ? 15 : 20, before = l.w === "us" ? [l.us - 1, l.them] : l.w === "them" ? [l.us, l.them - 1] : [l.us, l.them]; if (Math.max(before[0], before[1]) < lim) return false; }
   return true;
@@ -195,15 +199,15 @@ export function matchQuery(q: ClipQuery, l: LogEntry): boolean {
 /** What the AI is asked to fill when the words aren't understood. */
 export function aiQueryPrompt(text: string, roster: QueryPlayer[]): string {
   return `A volleyball coach is searching match film. Turn the request into JSON with these optional keys:
-codes: array of play codes from K (kill), KT (kill off the block), AE (attack error), AB (attack blocked), TA (attack attempt), SA (ace), SI (serve in), SEN/SEO (serve error), P3/P2/P1/P0 (pass grades), D (dig), DE (dig error), AST (assist), SATT (set), BHE (setting error), BS (solo block), BA (block assist), BT (block touch, ball stayed in play), BE (block error), FBR (free ball), OK (their kill), OA (their ace), OE (their error);
+codes: array of play codes from K (kill), KT (kill off the block), AE (attack error), AB (attack blocked), TA (attack attempt), SA (ace), SI (serve in), SEN/SEO (serve error), P3/P2/P1/P0 (pass grades), D (dig), CV (block cover), DE (dig error), AST (assist), SATT (set), BHE (setting error), BS (solo block), BA (block assist), BT (block touch, ball stayed in play), BE (block error), FBR (free ball), OK (their kill), OA (their ace), OE (their error);
 players: array of player ids from the roster; opp: array of their jersey numbers; zones: array of court areas 1-6 the ball went to; sets: array of set numbers; rots: array of our rotations 1-6;
 won: "us" or "them" (who won the rally); serving: "us" or "them"; ctx: attack context array from P3, P2, P1, DIG, FREE, OTH; clutch: true for late in sets (20+); tags: true for film notes;
-at: attack set types from go, high, back, pipe, slide, quick, dump; bl: blockers up, array of 0-3; sh: "hard" or "off" (tips and rolls).
+at: attack set types from go, high, back, pipe, slide, quick, dump; bl: blockers up, array of 0-3; sh: "hard" or "off" (tips and rolls); row: 0 for back-row swings, 1 for front-row.
 Roster: ${roster.map((p) => `${p.id}=#${p.num} ${p.first} ${p.last}`).join("; ")}
 Request: ${JSON.stringify(text)}
 Answer with only the JSON object.`;
 }
-const CODES = new Set(["K", "KT", "AE", "AB", "TA", "SA", "SI", "SEN", "SEO", "SE", "P3", "P2", "P1", "P0", "D", "DE", "AST", "SATT", "BHE", "BS", "BA", "BT", "BE", "FBR", "OK", "OA", "OE"]);
+const CODES = new Set(["K", "KT", "AE", "AB", "TA", "SA", "SI", "SEN", "SEO", "SE", "P3", "P2", "P1", "P0", "D", "DE", "AST", "SATT", "BHE", "BS", "BA", "BT", "BE", "FBR", "OK", "OA", "OE", "CV"]);
 /** Keep only well-formed fields from an AI answer. */
 export function cleanAiQuery(x: any, roster: QueryPlayer[]): ClipQuery {
   const arr = (v: any) => (Array.isArray(v) ? v : []);
@@ -219,5 +223,6 @@ export function cleanAiQuery(x: any, roster: QueryPlayer[]): ClipQuery {
     ...(arr(x?.at).filter((a: any) => AT_SPLITS.some(([k]) => k === a)).length ? { at: arr(x?.at).filter((a: any) => AT_SPLITS.some(([k]) => k === a)) } : {}),
     ...(ints(x?.bl, 0, 3).length ? { bl: ints(x?.bl, 0, 3) } : {}),
     ...(x?.sh === "hard" || x?.sh === "off" ? { sh: x.sh } : {}),
+    ...(x?.row === 0 || x?.row === 1 ? { row: x.row } : {}),
   };
 }

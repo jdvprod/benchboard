@@ -26,5 +26,6 @@ export function describe(q: ClipQuery, roster: QueryPlayer[]): string[] {
   if (q.at) out.push(q.at.map((a) => ({ go: "Go balls", high: "High balls", back: "Back sets", pipe: "Pipes", slide: "Slides", quick: "Quicks", dump: "Setter dumps" } as Record<string, string>)[a] || a).join(", "));
   if (q.bl) out.push(q.bl.map((b) => (b === 0 ? "No block" : `${b} blocker${b === 1 ? "" : "s"}`)).join(", "));
   if (q.sh) out.push(q.sh === "off" ? "Off-speed" : "Hard swings");
+  if (q.row != null) out.push(q.row ? "From the front row" : "From the back row");
   return out.length ? out : ["Everything"];
 }

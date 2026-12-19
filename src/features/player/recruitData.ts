@@ -1,3 +1,5 @@
+import { hittingByRow } from "../../sports/volleyball/splits";
+import type { LogEntry } from "../../sports/volleyball/engine";
 /** The data behind a FloorCall Recruit profile: a snapshot of the player's details, season stats, game log and highlight clips. */
 import { eventsOf, matchesOf, player, replayOf, seasonsOf, team } from "../../data/store";
 import { aggregate, resultOf } from "../../sports/volleyball/engine";
@@ -14,7 +16,7 @@ export interface RecruitData {
   profile: { club?: string; gpa?: string; email?: string; phone?: string; hand?: string; video?: string; about?: string; coachContact?: string } & Partial<Record<PhysKey, string>>;
   season: { matches: number; sets: number; K: number; AE: number; TA: number; SA: number; SE: number; R: number; D: number; BS: number; BA: number; BT?: number; AST: number; hitting: number | null; kps: number | null; acesPs: number | null; serveIn: number | null; passAvg: number | null; dps: number | null; bps: number | null; aps: number | null;
     /** hitting off a 2 or 3 pass (in system) and off a 1 pass or a scramble (out of system), from the staff's tracking */
-    inSys?: { K: number; E: number; TA: number }; outSys?: { K: number; E: number; TA: number } };
+    inSys?: { K: number; E: number; TA: number }; outSys?: { K: number; E: number; TA: number }; backRow?: { K: number; E: number; TA: number } };
   games: RecruitGame[];
   clips: Clip[];
   /** Where the player ranks on the team (only top-3 spots, among teammates with enough sets to count). */
@@ -55,10 +57,10 @@ export function playerClips(id: string): Clip[] {
 export function recruitData(id: string, opts: { clips?: Clip[] } = {}): RecruitData {
   const p = player(id)!, t = team()!, pr = p.profile || {};
   const ms = matchesOf().filter((x) => x.kind === "match" && (!t.activeSeasonId || x.seasonId === t.activeSeasonId)).reverse();
-  const games: RecruitGame[] = [], sets = [];
+  const games: RecruitGame[] = [], sets = [], logs: LogEntry[][] = [];
   for (const m of ms) {
     const R = replayOf(m); if (!R) continue; const A = aggregate(R.sets), s = A.ps[id]; if (!s && !A.pm[id]) continue;
-    sets.push(...R.sets);
+    sets.push(...R.sets); logs.push(R.log);
     const r = resultOf(R);
     games.push({ date: m.date, opp: m.imported?.season ? "Season totals (imported)" : m.opp, res: m.imported?.season ? "" : r ? `${r} ${R.wonUs}-${R.wonThem}` : m.status === "live" ? `In progress ${R.wonUs}-${R.wonThem}` : R.sets.some((x) => x.us + x.them) ? `${R.wonUs}-${R.wonThem}` : "Stats only", sets: A.setsPlayed[id] || 0, K: s?.K || 0, AE: s?.AE || 0, TA: s?.TA || 0, SA: s?.SA || 0, SE: s ? s.SE + s.SEN + s.SEO : 0, R: s?.R || 0, RS: s?.RS || 0, D: s?.D || 0, BS: s?.BS || 0, BA: s?.BA || 0, BT: s?.BT || 0, AST: s?.AST || 0 });
   }
@@ -70,11 +72,14 @@ export function recruitData(id: string, opts: { clips?: Clip[] } = {}): RecruitD
     player: { first: p.first, last: p.last, num: p.num, pos: p.pos, grad: p.grad, height: p.height, photo: p.photo && /^https:/.test(p.photo) ? p.photo : null },
     team: { name: t.name, level: t.level || "", season: seasonsOf().find((x) => x.id === t.activeSeasonId)?.name || "", ...(t.region ? { region: t.region } : {}) },
     profile: keep({ club: pr.club, gpa: pr.gpa, email: pr.email, phone: pr.phone, ...Object.fromEntries(PHYS_KEYS.map((k) => [k, pr[k]])), hand: pr.hand, video: pr.video, about: pr.about, coachContact: pr.coachContact }),
-    season: { matches: games.length, sets: pm.sets, K: S.K, AE: S.AE, TA: S.TA, SA: S.SA, SE: S.SE + S.SEN + S.SEO, R: S.R, D: S.D, BS: S.BS, BA: S.BA, BT: S.BT || 0, AST: S.AST, hitting: s ? hitting(s) : null, kps: pm.kps, acesPs: pm.acesPs, serveIn: pm.serveIn, passAvg: s ? passAvg(s) : null, dps: pm.dps, bps: s && pm.sets ? blocks(s) / pm.sets : null, aps: pm.aps, ...sysOf(A, id) },
+    season: { matches: games.length, sets: pm.sets, K: S.K, AE: S.AE, TA: S.TA, SA: S.SA, SE: S.SE + S.SEN + S.SEO, R: S.R, D: S.D, BS: S.BS, BA: S.BA, BT: S.BT || 0, AST: S.AST, hitting: s ? hitting(s) : null, kps: pm.kps, acesPs: pm.acesPs, serveIn: pm.serveIn, passAvg: s ? passAvg(s) : null, dps: pm.dps, bps: s && pm.sets ? blocks(s) / pm.sets : null, aps: pm.aps, ...sysOf(A, id), ...backRowOf(logs, id) },
     games, ranks: teamRanks(A, id),
     clips: (opts.clips ?? highlightPick(playerClips(id))).map(({ p: _p, ...c }) => c),
   };
 }
+
+/** Back-row hitting for one player, from where they stood when they swung (needs lineups). */
+export function backRowOf(logs: LogEntry[][], id: string) { const b = hittingByRow(logs).hitters[id]?.back; return b && b.TA ? { backRow: { K: b.K, E: b.AE, TA: b.TA } } : {}; }
 
 /** In-system and out-of-system hitting for one player (only when tracked with pass grades). */
 export function sysOf(A: ReturnType<typeof aggregate>, id: string) {

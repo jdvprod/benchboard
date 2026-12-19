@@ -630,3 +630,16 @@ test("cover rate: covers over covers plus stuffed swings, and nothing until a co
   const A = aggregate(replay([ev("NS", { serve: "us", lu: LU, lib: "lib" }), ev("CV", { p: "lib" }), ev("CV", { p: "lib" }), ev("CV", { p: "s" }), ev("K", { p: "oh1" }), ev("AB", { p: "oh2" })]).sets);
   assert.equal(coverRate(A), 3 / 4);
 });
+
+import { hittingByRow } from "../src/sports/volleyball/splits";
+test("front row vs back row comes from where the hitter stood when they swung", () => {
+  // serving: s is in zone 1 (back), oh1 zone 2, mb1 zone 3, opp zone 4 (front), oh2 zone 5, mb2 zone 6 (back)
+  const R = replay([ev("NS", { serve: "us", lu: LU, lib: "lib" }), ev("K", { p: "opp" }), ev("TA", { p: "oh2" }), ev("K", { p: "oh2" }), ev("AE", { p: "oh2" })]);
+  const fr = hittingByRow([R.log]);
+  assert.deepEqual(fr.hitters.opp.front, { K: 1, AE: 0, TA: 1 });
+  // after the first point we still serve, so oh2 stays in zone 5: a back-row swing
+  assert.deepEqual(fr.hitters.oh2.back, { K: 1, AE: 1, TA: 3 });
+  assert.deepEqual(fr.back, { K: 1, AE: 1, TA: 3 });
+  const noLu = hittingByRow([replay([ev("NS", { serve: "us" }), ev("K", { p: "opp" })]).log]);
+  assert.equal(noLu.front.TA + noLu.back.TA, 0, "no lineup, no row");
+});
