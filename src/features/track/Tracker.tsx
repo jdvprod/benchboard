@@ -229,7 +229,7 @@ function Banners({ m, R }: { m: Match; R: Replay }) {
     appendEvents(m.id, [ev]);
   };
   return <>
-    {m.sample && <div className="banner"><p><b>Sample team.</b> Everything here is example data so you can explore. Create your own team from the Team tab.</p><button className="btn sm" onClick={() => go("team")}>Go to Team</button></div>}
+    {m.sample && <div className="banner sample-banner"><p><b>Sample team.</b> <span className="sb-long">Everything here is example data so you can explore. Create your own team from the Team tab.</span><span className="sb-short">Example data to try things.</span></p><button className="btn sm" onClick={() => go("team")}>Go to Team</button></div>}
     {ui.panel === "timeout" && !m.scrim && <div ref={toRef}>{aiOn("timeout") ? <AiCard title="Timeout card" desc="Three talking points from the live stats." button="Get talking points" tier="quick" prompt={() => timeoutPrompt(m)} /> : null}</div>}
     {R.matchOver ? <div className="banner accent" ref={endRef}><p><b>{m.scrim ? "Scrimmage" : "Match"} over.</b> {R.wonUs === R.wonThem ? `Split ${R.wonUs}–${R.wonThem}.` : `${R.wonUs > R.wonThem ? names.us : names.them} win ${Math.max(R.wonUs, R.wonThem)}–${Math.min(R.wonUs, R.wonThem)}.`}</p>
       <div className="row"><button className="btn" onClick={() => { setUi({ statsScope: "match" }); go("stats"); }}>See stats and report</button><button className="btn primary" onClick={() => { patch("matches", m.id, { status: "done" }); if (t.currentMatchId === m.id) save("teams", { ...t, currentMatchId: null }); go("home"); }}>Finish</button></div></div>

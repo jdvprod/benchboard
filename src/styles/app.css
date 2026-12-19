@@ -1968,3 +1968,6 @@ body.nav-mini .qs-open kbd{display:none}
 @media (max-width:760px),(max-height:500px) and (orientation:landscape){ body:has(.oppbar) .pad .grp-inbar{display:none} }
 /* phone scoreboard: rotation, server, timeouts and subs on one swipeable line */
 @media (max-width:640px){ .board .strip{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin-inline:-16px;padding:0 16px 2px}.board .strip::-webkit-scrollbar{display:none}.board .strip>*{flex:none} }
+
+.sample-banner .sb-short{display:none}
+@media (max-width:640px){ .sample-banner{display:flex;align-items:center;gap:10px;padding-block:8px}.sample-banner p{margin:0;flex:1}.sample-banner .sb-long{display:none}.sample-banner .sb-short{display:inline} }
