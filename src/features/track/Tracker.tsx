@@ -576,6 +576,7 @@ function Hint({ c, m }: { c: SetState; m: Match }) {
   if (ui.sel) return <p className="hint">Recording for <b>{playerName(ui.sel, "full")}</b>{m.scrim ? ` (${m.scrim.b.ids.includes(ui.sel) ? m.scrim.b.name : m.scrim.a.name})` : ""}. Tap again to deselect.</p>;
   if (m.scrim) return <p className="hint">Tap a player from either team, then what they did. Points go to the right team automatically.</p>;
   if (srv) return <p className="hint">{sw}{sw && " "}Tap a player, then what they did. Serve buttons go to <b>{playerName(srv)}</b>{srv === c.lib ? " (libero)" : ""}, who's serving. <span className="kbd-tip muted">Laptop? Press <kbd>?</kbd> for keyboard entry.</span> <a className="guide-link" href="#/help/faster">Faster ways to stat</a></p>;
+  if (!c.lu && trackMode(m) !== "points") return <p className="hint">Tap a player, then what they did. Opponent works without a player. <button className="linkish" onClick={() => setUi({ panel: "lineup" })}>Set the lineup</button> and FloorCall follows rotations and who's serving, so serves need no player pick.</p>;
   return <p className="hint">{sw}{sw && " "}{trackMode(m) === "points" ? "Tap who won each point. " : trackMode(m) === "basic" ? "Tap a player, then what they did. Opponent works without a player. " : "Tap a player, then what they did. Misc, Transition and Opponent work without a player. "}<span className="kbd-tip muted">Laptop? Press <kbd>?</kbd> for keyboard entry.</span></p>;
 }
 

@@ -15,6 +15,7 @@ export const GUIDES: Guide[] = [
       "On Track, type the opponent and press Start (we serve first, or they serve first).",
       "Each play: tap the player, then what they did. Serve buttons go to whoever is serving, so you don't need to pick the server.",
       "Their points: Their error, Their kill, Their ace and Their point work without picking a player.",
+      "Subs: drag a bench player onto a court player, or use Sub. When a defensive specialist rotates to the front row, FloorCall offers to bring back the player they replaced.",
       "Mistake? Undo takes back your last entry. Tap a play under Recent to change the player, and Fix score corrects the score.",
     ], to: ["track", "Go to Track"], words: "start game tap stats score" },
   { id: "faster", title: "Stat faster: keyboard, voice and swipes", when: "When rallies get long and two taps feel slow.",
