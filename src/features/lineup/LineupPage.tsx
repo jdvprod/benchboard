@@ -51,7 +51,7 @@ export function LineupPage() {
 
   const valid = lu.every(Boolean) && new Set(lu).size === 6 && !(lib && lu.includes(lib)) && !(lib2 && lu.includes(lib2));
   const current: Lineup = { lu, lib: lib || lib2, lib2: lib ? lib2 : null, libSrv: libSrv && lu.includes(libSrv) ? libSrv : null };
-  const saveDefault = () => { if (!valid) return toast("Fill all six spots with different players."); setTeamPatch({ defLineup: current }); toast("Saved as your starting lineup"); };
+  const saveDefault = () => { if (!valid) return toast("Fill all six spots with different players."); setTeamPatch({ defLineup: current }); if (team()?.settings.shareForm) import("../court/shareBoards").then((m) => m.publishBoards()); toast("Saved as your starting lineup"); };
   const useNow = () => { if (!m || !valid) return; appendEvents(m.id, [{ t: "LU", ...current } as any]); toast("Lineup is on court now"); };
   const useNext = () => { if (!m || !valid) return; patch("matches", m.id, { nextLu: current }); toast("Queued for the next set"); };
 

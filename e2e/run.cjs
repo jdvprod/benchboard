@@ -515,7 +515,7 @@ const scenarios = {
       if (opts.phone) { await p.getByRole("button", { name: /More/ }).last().click().catch(() => {}); await p.waitForTimeout(200); }
       await p.locator('a[href="#/help"]:visible').first().click(); await p.waitForTimeout(400);
       ok(`guides ${tag}: reachable from the ${opts.phone ? "More menu" : "sidebar"}`, (await p.getByRole("heading", { name: "Quick guides" }).count()) === 1);
-      ok(`guides ${tag}: ten guides`, (await p.locator(".help-g").count()) === 10);
+      ok(`guides ${tag}: eleven guides`, (await p.locator(".help-g").count()) === 11);
       await p.getByLabel("Search the guides").fill("maxpreps"); await p.waitForTimeout(200);
       ok(`guides ${tag}: search finds the export guide, opened`, (await p.locator(".help-g").count()) === 1 && (await p.locator(".help-g[open]").count()) === 1 && /MaxPreps sheet/.test(await p.locator(".help-g").innerText()));
       await p.getByRole("button", { name: "Go to Stats" }).click(); await p.waitForTimeout(300);
@@ -1595,13 +1595,55 @@ const scenarios = {
     await A.getByLabel(/Share with the team on FloorCall Live/).check(); await A.waitForTimeout(700);
     ok("a saved play can be shared with the team", /Slide vs Central · shared/.test(await A.locator(".pb-group").first().innerText()));
     await P.goto(teamUrl + "/plays"); await P.waitForTimeout(1000);
-    ok("the shared play shows on the team's Live page on the 3D court", (await P.locator(".lv-play-pick button").allInnerTexts()).join("|") === "Slide vs Central" && (await P.locator(".lv-plays .c3d").count()) === 1 && (await P.locator(".lv-plays .c3d-route").count()) === 3 && /one foot/.test(await P.locator(".lv-play-note").innerText()));
+    ok("the shared play shows on the team's Live page on the 3D court", (await P.locator(".lv-plays .lv-play-pick button").allInnerTexts()).join("|") === "Slide vs Central" && (await P.locator(".lv-plays .c3d").count()) === 1 && (await P.locator(".lv-plays .c3d-route").count()) === 3 && /one foot/.test(await P.locator(".lv-play-note").innerText()));
     await P.locator(".lv-plays .pb-clock").getByRole("button", { name: "Play", exact: true }).click(); await P.waitForTimeout(600);
     ok("a player can run the movement", (await P.locator(".lv-plays .c3d-route").count()) === 0);
     await P.waitForTimeout(2200);
     { const f = await download(P, () => P.getByRole("button", { name: "Save picture" }).click(), 10000); ok("a player can save the play as a picture", /Slide vs Central\.png$/.test(f.name) && f.size > 20000, f.name + " " + f.size); }
     { const ax = await a11y(P); ok("playbook controls on Live all have names", !ax.length, ax.join(" | ")); ok("the Live playbook fits a phone", (await overflow(P)) <= 0); }
     if (process.env.QASHOT5) await P.screenshot({ path: process.env.QASHOT5, fullPage: true });
+    // the player picks a position: it's highlighted on the play, and they can ask the coaches to walk them through it
+    await P.getByRole("group", { name: "Your position" }).getByRole("button", { name: "Outside", exact: true }).click(); await P.waitForTimeout(300);
+    ok("picking a position highlights that player on the play", (await P.locator(".lv-plays .c3d-you").count()) >= 1 && /^You: /.test(await P.locator(".lv-plays .lv-you").innerText().catch(() => "")), await P.locator(".lv-plays .lv-you").innerText().catch(() => "none"));
+    await P.reload(); await P.waitForTimeout(1000);
+    ok("the position is remembered on this phone", (await P.getByRole("group", { name: "Your position" }).getByRole("button", { name: "Outside", exact: true }).getAttribute("aria-pressed")) === "true");
+    ok("players can't add or change plays on Live", (await P.getByRole("button", { name: /Save to my plays|New play|Edit/ }).count()) === 0 && (await P.locator(".lv-plays input:not([type=range]), .lv-plays textarea").count()) === 0, (await P.locator(".lv-plays input, .lv-plays button").evaluateAll((els) => els.map((e) => e.getAttribute("type") + ":" + (e.textContent || e.getAttribute("aria-label")))).catch(() => [])).join(","));
+    await P.getByRole("button", { name: "Walk us through it" }).click(); await P.waitForTimeout(500);
+    ok("a player asks the coaches to walk through the play", /Asked/.test(await P.getByRole("button", { name: /Walk us through it/ }).innerText()));
+    await P.getByRole("button", { name: "A drill for passing" }).click(); await P.waitForTimeout(500);
+    await A.reload(); await A.waitForTimeout(1500);
+    { const c = await A.locator(".req-card").innerText().catch(() => "");
+      ok("the coach sees what players asked for, and who", /Walk us through “Slide vs Central”/.test(c) && /A drill for passing/.test(c) && /Dana Chen/.test(c), c || "none"); }
+    await A.locator(".req-list li", { hasText: "Walk us through" }).getByRole("button", { name: /^Done/ }).click(); await A.waitForTimeout(600);
+    ok("the coach marks a request done", (await A.locator(".req-list li").count()) === 1);
+    await P.reload(); await P.waitForTimeout(1000);
+    ok("done clears it on the player's side too", !/Asked/.test(await P.getByRole("button", { name: /Walk us through it/ }).innerText()));
+    // the coach shares the defense board and the formations; the player sees both, read only, with their position highlighted
+    await A.getByRole("button", { name: "Drawing boards", exact: true }).click(); await A.waitForTimeout(400);
+    { const bb = await A.locator("canvas#court").boundingBox(); await A.mouse.move(bb.x + bb.width * 0.3, bb.y + bb.height * 0.6); await A.mouse.down(); await A.mouse.move(bb.x + bb.width * 0.5, bb.y + bb.height * 0.7, { steps: 6 }); await A.mouse.move(bb.x + bb.width * 0.7, bb.y + bb.height * 0.65, { steps: 6 }); await A.mouse.up(); }
+    await A.getByLabel(/Share this board with the team on FloorCall Live/).check(); await A.waitForTimeout(800);
+    await go(A, "formations"); await A.waitForTimeout(600);
+    await A.getByLabel(/Share formations with the team on FloorCall Live/).check(); await A.waitForTimeout(800);
+    await P.reload(); await P.waitForTimeout(1200);
+    ok("Live shows plays, where to stand and boards as tabs", (await P.locator(".lv-seg button").allInnerTexts()).join("|") === "Plays|Where to stand|Boards", (await P.locator(".lv-seg button").allInnerTexts()).join("|"));
+    await P.getByRole("tab", { name: "Where to stand" }).click(); await P.waitForTimeout(300);
+    ok("formations show all six players by number and position", (await P.locator(".lv-form .lv-tok").count()) === 6);
+    ok("both outsides are highlighted until the player picks a number", (await P.locator(".lv-form .lv-tok.me").count()) === 2 && /Rotation 1: your position starts in #\d+ in \d/.test(await P.locator(".lv-form .lv-you").innerText()), await P.locator(".lv-form .lv-you").innerText().catch(() => "none"));
+    ok("the player can pick their jersey number", (await P.getByRole("group", { name: "Your number" }).getByRole("button").count()) === 2);
+    await P.getByRole("group", { name: "Your number" }).getByRole("button", { name: "#7", exact: true }).click(); await P.waitForTimeout(200);
+    ok("then only they are highlighted in the rotation", (await P.locator(".lv-form .lv-tok.me").count()) === 1 && /Rotation 1: you start in position \d/.test(await P.locator(".lv-form .lv-you").innerText()), await P.locator(".lv-form .lv-you").innerText().catch(() => "none"));
+    await P.getByRole("group", { name: "Rotation" }).getByRole("button", { name: "R4", exact: true }).click(); await P.waitForTimeout(200);
+    ok("and in every rotation", /Rotation 4:/.test(await P.locator(".lv-form .lv-you").innerText()));
+    ok("formations show no names, only numbers and positions", !/Maya|Chen/.test(await P.locator(".lv-formsvg").innerHTML()));
+    if (process.env.QASHOT6) await P.screenshot({ path: process.env.QASHOT6, fullPage: true });
+    await P.getByRole("tab", { name: "Boards" }).click(); await P.waitForTimeout(300);
+    ok("the shared board shows what the coach drew", (await P.locator(".lv-boardsvg path").count()) >= 1);
+    { const ax = await a11y(P); ok("the Live boards and formations controls all have names", !ax.length, ax.join(" | ")); ok("they fit a phone", (await overflow(P)) <= 0); }
+    await A.getByLabel(/Share formations with the team on FloorCall Live/).uncheck(); await A.waitForTimeout(500);
+    await go(A, "court"); await A.waitForTimeout(400); await A.getByRole("button", { name: "Drawing boards", exact: true }).click(); await A.waitForTimeout(300);
+    await A.getByLabel(/Share this board with the team on FloorCall Live/).uncheck(); await A.waitForTimeout(800);
+    await A.getByRole("button", { name: "Playbook", exact: true }).click(); await A.waitForTimeout(300);
+    await A.locator(".pb-group button", { hasText: "Slide vs Central" }).first().click(); await A.waitForTimeout(300);
     await A.getByLabel(/Share with the team on FloorCall Live/).uncheck(); await A.waitForTimeout(700);
     await P.reload(); await P.waitForTimeout(1000);
     ok("un-sharing takes the play off the team page", (await P.getByText("The coaches haven't shared any plays yet.").count()) === 1);

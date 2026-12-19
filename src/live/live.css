@@ -489,3 +489,24 @@ body.sb-body{background:#05070b;color:#f5f7fa;margin:0}
 .lv-cal h2{margin:0 0 4px}.lv-cal .lv-note{margin:0 0 12px}
 .lv-cal-btns{display:flex;flex-wrap:wrap;gap:8px}
 @media (max-width:520px){.lv-cal-btns>*{flex:1 1 100%;justify-content:center;text-align:center}}
+
+/* the team's playbook: your position, where to stand, boards, asking the coaches */
+.lv-pos{display:grid;gap:8px}.lv-pos .lv-play-pick{flex-wrap:wrap;overflow:visible}.lv-pos .lv-note{margin:0}
+.lv-link{border:0;background:none;color:var(--muted);font-weight:600;text-decoration:underline;min-height:32px;padding:0 4px}
+.lv-plays .c3d-tag.hl,.lv-form .c3d-tag.hl{fill:var(--ball-yellow)}.lv-plays .c3d-fig.hl .c3d-jersey{stroke:var(--ball-yellow);stroke-width:3}
+.lv-you{margin:0;padding:8px 12px;border-radius:6px;background:rgba(255,199,44,.16);border-left:4px solid var(--ball-yellow);font-weight:600;color:var(--ink)}
+.lv-you.none{background:var(--surface-2);border-left-color:var(--line);color:var(--muted);font-weight:500}
+.lv-seg{display:flex;gap:4px;padding:4px;background:var(--surface-2);border:1px solid var(--line);border-radius:8px;margin:0 0 12px}
+.lv-seg button{flex:1;min-height:40px;border:0;border-radius:6px;background:none;font-weight:700;font-size:14px;color:var(--muted)}
+.lv-seg button[aria-selected="true"]{background:var(--surface);color:var(--ink);box-shadow:0 1px 2px rgba(0,0,0,.12)}
+.lv-form,.lv-boards{display:grid;gap:12px}
+.lv-form .lv-play-pick{flex-wrap:wrap;overflow:visible}.lv-rots button{flex:1 1 0;min-width:0;padding:0 4px}
+.lv-num{display:grid;gap:6px}.lv-num span{font-size:14px;font-weight:600;color:var(--muted)}.lv-num .lv-play-pick{flex-wrap:wrap}
+.lv-tok-l{paint-order:stroke;stroke:var(--us-soft);stroke-width:.12px}
+.lv-formsvg{width:100%;max-width:520px;margin:0 auto;display:block;border-radius:8px;touch-action:pan-y}
+.lv-boardsvg{width:100%;max-width:440px;margin:0 auto;display:block;border-radius:8px}
+.lv-tok.me text{paint-order:stroke}
+.lv-ask-row{display:flex;flex-wrap:wrap;gap:6px}
+.lv-ask{min-height:38px;border:1px dashed var(--line);background:none;border-radius:19px;padding:0 14px;font-weight:600;font-size:14px;color:var(--ink)}
+.lv-ask.on{border-style:solid;border-color:var(--good);background:color-mix(in srgb,var(--good) 12%,transparent)}
+.lv-asks{display:grid;gap:10px}.lv-asks .lv-note{margin:0}

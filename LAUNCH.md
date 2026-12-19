@@ -4,7 +4,7 @@ Do these in order. Each step says how to know it worked. About an hour the first
 
 **Still to do (as of December 13, 2026):**
 
-- [ ] Run `supabase/schema.sql` again (version 46), step 1. Settings → Setup check should then say version 46. It adds billing (off until 2027), AES tournament schedules, benchmarks, and the new notification kinds.
+- [ ] Run `supabase/schema.sql` again (version 47), step 1. Settings → Setup check should then say version 47. It adds billing (off until 2027), AES tournament schedules, benchmarks, the new notification kinds, and (version 47) shared drawing boards and formations plus player requests to coaches on FloorCall Live.
 - [ ] Redeploy the `ai` function (it now takes pictures for jersey numbers, turns away blocked accounts, and won't call Claude if it can't count the request).
 - [ ] Redeploy `notify` (set-by-set scores, note heads-ups, work-duty messages). The setup check flags an older copy.
 - [ ] Deploy `tourney` (Verify JWT off) and schedule it every 5 minutes (Tournament schedules from AES, below). Then link a real AES event on a test tournament and check the games, courts and times match the AES site.

@@ -64,6 +64,12 @@ export const GUIDES: Guide[] = [
       "Pick the opponent at the top of Matchup for last time's result, their best hitters and where they hit, and any film or DataVolley scouting.",
       "During the match, Bench and Coach flags on Track point out what's changing.",
     ], to: ["matchup", "Open Matchup"], words: "opponent scouting report game plan" },
+  { id: "playbook", title: "Show players where to go", when: "New rotation, new play, or a player who keeps ending up in the wrong spot.",
+    steps: [
+      "Court › Playbook: save a play, then tick Share with the team on FloorCall Live. Drawing boards and Formations each have their own share box.",
+      "Players and families sign in on your team's Live page and open Plays. They pick their position (Setter, Outside, Middle…) and that player is highlighted on every play and in every rotation, with where they go after the serve.",
+      "It's read only: they can't add or change plays. They can tap a few set requests, like \"Walk us through it\" or \"A drill for passing\". Those show up on your Home and Court pages; there's no free text and no reply thread.",
+    ], to: ["court", "Open Court"], words: "plays formations rotations drawing board share players position highlight request" },
   { id: "practice", title: "Plan and run practice", when: "Before practice, and on the gym floor.",
     steps: [
       "Practice: build a plan from blocks (warm-up, serve receive, attacking…) with minutes for each. The total and end time update as you go.",

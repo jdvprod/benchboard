@@ -892,6 +892,88 @@ end $$;
 revoke all on function public.plays_publish(text, jsonb), public.plays_by_code(text) from public, anon;
 grant execute on function public.plays_publish(text, jsonb), public.plays_by_code(text) to authenticated;
 
+-- v47: drawing boards and formations the coaches chose to share, read on FloorCall Live next to the plays.
+-- One row per team: {"boards": {"def": [strokes], ...}, "form": {"receive": [...], "serve": [...], "base": [...], "toks": [...]}}
+create table if not exists public.team_boards (
+  team_id text primary key references public.teams_cloud(id) on delete cascade,
+  data jsonb not null,
+  updated_at timestamptz not null default now()
+);
+alter table public.team_boards enable row level security; -- through the functions below only
+
+create or replace function public.boards_publish(t text, d jsonb) returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  if auth.uid() is null or not can_edit(t) then raise exception 'Only the team''s coaches can share boards'; end if;
+  if jsonb_typeof(d) <> 'object' or length(d::text) > 200000 then raise exception 'Those boards can''t be shared'; end if;
+  if d = '{}'::jsonb then delete from team_boards where team_id = t; return; end if;
+  insert into team_boards (team_id, data) values (t, d) on conflict (team_id) do update set data = excluded.data, updated_at = now();
+end $$;
+create or replace function public.boards_by_code(c text) returns jsonb
+language plpgsql stable security definer set search_path = public as $$
+declare t text;
+begin
+  if auth.uid() is null then raise exception 'Sign in to see the team''s boards'; end if;
+  select team_id into t from season_shares where code = upper(c);
+  if t is null then return null; end if;
+  return coalesce((select data from team_boards where team_id = t), '{}'::jsonb);
+end $$;
+revoke all on function public.boards_publish(text, jsonb), public.boards_by_code(text) from public, anon;
+grant execute on function public.boards_publish(text, jsonb), public.boards_by_code(text) to authenticated;
+
+-- v47: requests from players and families to the coaches ("walk us through this play", "a drill for passing").
+-- Fixed choices only, no free text and no replies: messages between coaches and players stay one way.
+create table if not exists public.team_requests (
+  id bigint generated always as identity primary key,
+  team_id text not null references public.teams_cloud(id) on delete cascade,
+  user_id uuid not null,
+  name text not null,
+  kind text not null check (kind in ('walk', 'rep', 'drill', 'board', 'form')),
+  ref text not null default '' check (char_length(ref) <= 80),
+  created_at timestamptz not null default now()
+);
+create unique index if not exists team_requests_one on public.team_requests (team_id, user_id, kind, ref);
+alter table public.team_requests enable row level security; -- through the functions below only
+
+create or replace function public.request_send(c text, kind text, ref text default '', take boolean default true) returns void
+language plpgsql security definer set search_path = public as $$
+declare t text; nm text;
+begin
+  if auth.uid() is null then raise exception 'Sign in to ask the coaches'; end if;
+  select team_id into t from season_shares where code = upper(c);
+  if t is null then raise exception 'That team page isn''t shared anymore'; end if;
+  if kind not in ('walk', 'rep', 'drill', 'board', 'form') then raise exception 'That isn''t something you can ask for'; end if;
+  if not take then delete from team_requests r where r.team_id = t and r.user_id = auth.uid() and r.kind = request_send.kind and r.ref = left(coalesce(request_send.ref, ''), 80); return; end if;
+  if (select count(*) from team_requests r where r.team_id = t and r.user_id = auth.uid()) >= 12 then raise exception 'You''ve asked for a lot already. The coaches will get to them.'; end if;
+  select coalesce(nullif(raw_user_meta_data->>'name', ''), 'Someone on the team') into nm from auth.users where id = auth.uid();
+  insert into team_requests (team_id, user_id, name, kind, ref) values (t, auth.uid(), left(nm, 60), kind, left(coalesce(ref, ''), 80)) on conflict do nothing;
+end $$;
+-- FloorCall Live: what you've already asked for (so the button reads "Asked")
+create or replace function public.requests_mine(c text) returns jsonb
+language plpgsql stable security definer set search_path = public as $$
+declare t text;
+begin
+  if auth.uid() is null then raise exception 'Sign in to ask the coaches'; end if;
+  select team_id into t from season_shares where code = upper(c);
+  if t is null then return '[]'::jsonb; end if;
+  return coalesce((select jsonb_agg(kind || '/' || ref) from team_requests where team_id = t and user_id = auth.uid()), '[]'::jsonb);
+end $$;
+-- the coach app: what players and families asked for, grouped (how many asked, and who)
+create or replace function public.requests_for_team(t text) returns jsonb
+language sql security definer set search_path = public stable as $$
+  select case when auth.uid() is not null and can_edit(t) then coalesce((
+    select jsonb_agg(jsonb_build_object('kind', kind, 'ref', ref, 'n', n, 'names', names, 'at', at) order by at desc) from (
+      select kind, ref, count(*) n, jsonb_agg(name order by created_at) names, max(created_at) at from team_requests where team_id = t group by kind, ref) x), '[]'::jsonb) end
+$$;
+create or replace function public.request_done(t text, kind text, ref text) returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  if auth.uid() is null or not can_edit(t) then raise exception 'Only the team''s coaches can clear requests'; end if;
+  delete from team_requests r where r.team_id = t and r.kind = request_done.kind and r.ref = coalesce(request_done.ref, '');
+end $$;
+revoke all on function public.request_send(text, text, text, boolean), public.requests_mine(text), public.requests_for_team(text), public.request_done(text, text, text) from public, anon;
+grant execute on function public.request_send(text, text, text, boolean), public.requests_mine(text), public.requests_for_team(text), public.request_done(text, text, text) to authenticated;
+
 -- ---------- Volunteer jobs: the coach lists jobs for a match (line judge, scorebook, snacks); families sign up on Live ----------
 -- The jobs themselves travel with the published schedule; this keeps who signed up. Names are for the team's coaches.
 create table if not exists public.team_signups (
@@ -1034,7 +1116,7 @@ revoke all on function public.tryout_publish(text, jsonb), public.tryout_open(te
 grant execute on function public.tryout_publish(text, jsonb), public.tryout_open(text), public.tryout_rate(text, text, jsonb), public.tryout_all(text), public.tryout_unshare(text) to authenticated;
 
 -- 25: the team page also lists upcoming practices (see season_view). 26: tryouts shared with evaluators. 27: a practice plan the coach chose to show.
-create or replace function public.schema_version() returns int language sql immutable as $$ select 46 $$;
+create or replace function public.schema_version() returns int language sql immutable as $$ select 47 $$;
 grant execute on function public.schema_version() to anon, authenticated;
 
 -- ---------- server clock: devices correct their clocks so plays from several phones merge in order ----------

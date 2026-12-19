@@ -61,7 +61,7 @@ check "select recruit_board('b1b1b1')->'players'->0->>'clips';" "1" "recruiting 
 expect "$(q -c "set role anon; select count(*) from recruit_boards;" 2>&1 | grep -c 'permission denied')" "1" "anon can't read boards directly"
 expect "$(q -c "set role anon; select count(*) from push_subs;" 2>&1 | grep -c 'permission denied')" "1" "anon can't read notification subscriptions"
 expect "$(q -c "set role anon; select count(*) from records;" 2>&1 | grep -c 'permission denied')" "1" "anon can't read records directly"
-check "select schema_version();" "46" "schema version is reported"
+check "select schema_version();" "47" "schema version is reported"
 check "select abs(server_time() - (extract(epoch from now()) * 1000)::bigint) < 5000;" "t" "server time is in milliseconds"
 # row level security as signed-in coaches: A owns a team, B is a stranger until invited as a viewer
 A=aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa; B=bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb
@@ -252,6 +252,27 @@ expect "$(asall $E "select plays_publish('t3', '[]');" | grep -c "Only the team'
 expect "$(q -c "set role anon; select plays_by_code('P3P3P3');" 2>&1 | grep -c 'permission denied')" "1" "the playbook needs an account"
 as $B "select plays_publish('t3', '[]');" >/dev/null
 expect "$(as $D "select jsonb_array_length(plays_by_code('P3P3P3'));")" "0" "sharing nothing takes the plays down"
+# shared boards and formations (v47): coaches share, signed-in followers read, nobody else writes
+as $B "select boards_publish('t3', '{\"boards\":{\"def\":[{\"tool\":\"pen\",\"color\":\"us\",\"pts\":[[1,2],[3,4]]}]}}');" >/dev/null
+expect "$(as $D "select boards_by_code('p3p3p3')->'boards'->'def'->0->>'tool';")" "pen" "a follower sees the boards the coaches shared"
+expect "$(asall $E "select boards_publish('t3', '{}');" | grep -c "Only the team's coaches")" "1" "only coaches share boards"
+expect "$(q -c "set role anon; select boards_by_code('P3P3P3');" 2>&1 | grep -c 'permission denied')" "1" "the boards need an account"
+as $B "select boards_publish('t3', '{}');" >/dev/null
+expect "$(as $D "select boards_by_code('P3P3P3')::text;")" "{}" "sharing nothing takes the boards down"
+# requests to the coaches (v47): fixed choices only, counted per person, cleared by a coach
+as $D "select request_send('P3P3P3', 'walk', 'Slide vs Central');" >/dev/null
+as $D "select request_send('P3P3P3', 'walk', 'Slide vs Central');" >/dev/null
+as $E "select request_send('P3P3P3', 'walk', 'Slide vs Central');" >/dev/null
+expect "$(as $B "select requests_for_team('t3')->0->>'n';")" "2" "the coaches see how many asked, once per person"
+expect "$(as $D "select requests_mine('P3P3P3')->>0;")" "walk/Slide vs Central" "and you see what you asked for"
+expect "$(asall $D "select request_send('P3P3P3', 'chat', 'hi');" | grep -c "isn't something you can ask for")" "1" "only the fixed kinds of request"
+expect "$(as $D "select requests_for_team('t3') is null;")" "t" "players and families can't read the list"
+as $E "select request_send('P3P3P3', 'walk', 'Slide vs Central', false);" >/dev/null
+expect "$(as $B "select requests_for_team('t3')->0->>'n';")" "1" "you can take a request back"
+expect "$(asall $D "select request_done('t3', 'walk', 'Slide vs Central');" | grep -c "Only the team's coaches")" "1" "only coaches clear requests"
+as $B "select request_done('t3', 'walk', 'Slide vs Central');" >/dev/null
+expect "$(as $B "select jsonb_array_length(requests_for_team('t3'));")" "0" "a coach marks it done"
+expect "$(q -c "set role anon; select request_send('P3P3P3', 'walk', 'x');" 2>&1 | grep -c 'permission denied')" "1" "asking needs an account"
 # beach: a match shared live by link; anyone can watch, only the owner updates or stops it
 BC=$(as $B "select beach_publish(null, 'packed-match-1');")
 expect "${#BC}" "7" "a signed-in scorer gets a link code for a beach match"

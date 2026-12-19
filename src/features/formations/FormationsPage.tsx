@@ -7,6 +7,7 @@ import { clampSpot, defaultFormations, defaultSpots, Formations, overlapFaults, 
 import { Card, ConfirmButton, Seg } from "../../ui/kit";
 import { liberoFor } from "../lineup/LineupPage";
 import { go } from "../../app/router";
+import { canShareBoards, publishBoards } from "../court/shareBoards";
 
 const KEYS = ["1", "2", "3", "4", "5", "6"];
 const VB = { x: -1.5, y: 7.8, w: 12, h: 12.4 };
@@ -42,8 +43,9 @@ export function FormationsPage() {
 
   const commit = (next: Spots, r = rot, ph = phase) => {
     const f: Formations = JSON.parse(JSON.stringify(F));
-    f[ph][r - 1] = next; setTeamPatch({ formations: f });
+    f[ph][r - 1] = next; setTeamPatch({ formations: f }); if (t.settings.shareForm) publishBoards();
   };
+  const setShareForm = (on: boolean) => { setTeamPatch({ settings: { ...t.settings, shareForm: on } }); publishBoards(true); };
   const toSvg = (e: { clientX: number; clientY: number }) => {
     const el = svg.current!, pt = el.createSVGPoint(); pt.x = e.clientX; pt.y = e.clientY;
     const p = pt.matrixTransform(el.getScreenCTM()!.inverse()); return clampSpot(p.x, p.y);
@@ -106,11 +108,15 @@ export function FormationsPage() {
           {faultRots.length > 0 && phase !== "base" && <p className="small" style={{ marginTop: 8 }}>Rotations with overlaps: {faultRots.map((r) => "R" + r).join(", ")}</p>}
           <p className="keys" style={{ marginTop: 8 }}>Rule: each front-row player must be closer to the net than the back-row player behind them, and players in a row keep their left-to-right order. {phase === "serve" ? "The server is exempt." : ""} The libero takes the spot of the player she replaces.</p>
         </Card>
+        <Card title="Your players">
+          {canShareBoards(t) ? <label className="pb-share"><input type="checkbox" checked={!!t.settings.shareForm} onChange={(e) => setShareForm(e.target.checked)} /> Share formations with the team on FloorCall Live <span className="muted">(signed-in players see where they stand in every rotation, by jersey number and position; read only)</span></label>
+            : <p className="small muted">Sign in and link this team to share formations with your players on FloorCall Live. They pick their position and see where to stand in each rotation.</p>}
+        </Card>
         <Card title="Tools">
           <div className="stack">
             <div className="row">
               <button className="btn sm" onClick={() => commit(defaultSpots(phase))}>Reset R{rot}</button>
-              <ConfirmButton confirmText="Tap again: copy to R1–R6" onConfirm={() => { const f: Formations = JSON.parse(JSON.stringify(F)); f[phase] = f[phase].map(() => ({ ...saved })); setTeamPatch({ formations: f }); toast("Copied to all rotations"); }}>Use this shape in every rotation</ConfirmButton>
+              <ConfirmButton confirmText="Tap again: copy to R1–R6" onConfirm={() => { const f: Formations = JSON.parse(JSON.stringify(F)); f[phase] = f[phase].map(() => ({ ...saved })); setTeamPatch({ formations: f }); if (t.settings.shareForm) publishBoards(); toast("Copied to all rotations"); }}>Use this shape in every rotation</ConfirmButton>
               {phase !== "base" && <button className="btn sm" onClick={() => { commit({ ...spots }, rot, "base"); toast("Saved as base defense too"); }}>Also use for base defense</button>}
             </div>
             <div className="label">Saved sets</div>
@@ -119,7 +125,7 @@ export function FormationsPage() {
               <button className="btn sm primary" disabled={!presetName.trim()} onClick={() => { setTeamPatch({ formationPresets: presets.concat({ id: uid("fp"), name: presetName.trim(), f: F }) }); setPresetName(""); toast("Saved"); }}>Save all formations</button>
             </div>
             {presets.length ? <ul className="log">{presets.map((p) => <li key={p.id} style={{ gridTemplateColumns: "1fr auto" }}><span>{p.name}</span><span className="row" style={{ flexWrap: "nowrap" }}>
-              <button className="btn sm" onClick={() => { setTeamPatch({ formations: JSON.parse(JSON.stringify(p.f)) }); toast(`Loaded "${p.name}"`); }}>Load</button>
+              <button className="btn sm" onClick={() => { setTeamPatch({ formations: JSON.parse(JSON.stringify(p.f)) }); if (t.settings.shareForm) publishBoards(); toast(`Loaded "${p.name}"`); }}>Load</button>
               <ConfirmButton className="btn sm ghost" confirmText="Delete?" onConfirm={() => setTeamPatch({ formationPresets: presets.filter((x) => x.id !== p.id) })}>✕</ConfirmButton></span></li>)}</ul>
               : <p className="small muted">Save your whole set of formations (all rotations, all three phases) under a name, like a 5-1 vs a 6-2, or a three-passer vs a four-passer system.</p>}
           </div>

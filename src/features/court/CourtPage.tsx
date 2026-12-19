@@ -9,6 +9,9 @@ import { Card, Seg } from "../../ui/kit";
 import { setUi, ui } from "../../app/ui";
 import { useRoute } from "../../app/router";
 import { Playbook } from "./Playbook";
+import { canShareBoards, publishBoards } from "./shareBoards";
+import { PlayerRequests } from "./Requests";
+import { setTeamPatch } from "../../data/store";
 
 export function CourtPage() {
   const route = useRoute();
@@ -16,6 +19,7 @@ export function CourtPage() {
     <div className="pagehead"><h1>Court</h1>
       <Seg value={ui.courtTab} onChange={(v) => setUi({ courtTab: v })} options={[["tendency", "Tendencies"], ["playbook", "Playbook"], ["boards", "Drawing boards"]]} label="Court section" />
     </div>
+    <PlayerRequests where="court" />
     {ui.courtTab === "tendency" ? <Tendency oppId={route.id} /> : ui.courtTab === "playbook" ? <Playbook /> : <Boards />}
   </div>;
 }
@@ -161,7 +165,9 @@ function Boards() {
   useLayoutEffect(() => { size(); const on = () => size(); window.addEventListener("resize", on); const mq = matchMedia("(prefers-color-scheme: dark)"); mq.addEventListener?.("change", on); return () => { window.removeEventListener("resize", on); mq.removeEventListener?.("change", on); }; }, []);
   useEffect(() => { paint(); }, [state.prefs.theme, t.color, t.settings.hideZones]);
 
-  const persist = () => save("boards", { ...boardOf(name), strokes: strokes.current.slice() });
+  const shared = (t.settings.sharedBoards || []).includes(name), canShare = canShareBoards(t);
+  const persist = () => { save("boards", { ...boardOf(name), strokes: strokes.current.slice() }); if (shared) publishBoards(); };
+  const setShared = (on: boolean) => { const cur = (t.settings.sharedBoards || []).filter((n) => n !== name); setTeamPatch({ settings: { ...t.settings, sharedBoards: on ? [...cur, name] : cur } }); publishBoards(true); };
   const pushHist = () => { const h = (hist.current[name] ||= []); h.push(JSON.stringify(strokes.current)); if (h.length > 60) h.shift(); };
   const toM = (e: RPointerEvent) => { const r = cv.current!.getBoundingClientRect(); return [+((e.clientX - r.left) / scale.current - 1.5).toFixed(2), +((e.clientY - r.top) / scale.current - 1.5).toFixed(2)] as [number, number]; };
   const eraseAt = (pt: number[]) => {
@@ -202,6 +208,8 @@ function Boards() {
           <div><div className="label">Tool</div><Seg value={tool} onChange={setTool} options={[["pen", "Pen"], ["arrow", "Arrow"], ["dot", "Player dot"], ["hl", "Highlight zone"], ["erase", "Eraser"]]} label="Tool" /></div>
           <div><div className="label">Color</div><div className="row" style={{ marginTop: 6 }}>{PENS.map(([c, l]) => <button key={c} className="swatch" style={{ background: penColor(c) }} aria-pressed={color === c} aria-label={l} title={l} onClick={() => { setColor(c); if (tool === "erase") setTool("pen"); }} />)}</div></div>
           <div className="row"><button className="btn" disabled={!hist.current[name]?.length} onClick={undo}>Undo</button><button className="btn" disabled={!strokes.current.length} onClick={clear}>Clear board</button></div>
+          {canShare ? <label className="pb-share"><input type="checkbox" checked={shared} onChange={(e) => setShared(e.target.checked)} /> Share this board with the team on FloorCall Live <span className="muted">(players and families who are signed in see it, read only)</span></label>
+            : <p className="small muted">Sign in and link this team to share boards with your players on FloorCall Live.</p>}
           <p className="small muted">Three saved boards: defense, attack and serve. Draw a base defense, hitting targets or serve zones; it's saved automatically. Highlight shades a zone; Eraser wipes whatever you drag over.</p>
         </div>
       </Card>

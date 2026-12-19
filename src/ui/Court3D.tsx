@@ -176,6 +176,7 @@ export function Court3D({ pegs, label, ball, tool = "move", onMove, onRoute }: {
       {ours.map((p) => { const g0 = pr(p.x, p.y, 0), z = p.z || 0, q = z ? pr(p.x, p.y, z) : g0, u = q[2], top = q[1] - 1.92 * u * k, tag = p.name.slice(0, 12), tw = tag.length * 6.6 + 16, sh = 1 / (1 + z * 0.9);
         return <g key={p.i} data-i={p.i} className={edit ? "c3d-grab" : undefined}>
           <ellipse cx={g0[0]} cy={g0[1]} rx={g0[2] * 0.46 * sh} ry={Math.max(2, g0[2] * 0.46 * sh * Math.sin(rad(el)))} fill="url(#c3d-sh)" opacity={sh} />
+          {p.hl && <ellipse className="c3d-you" cx={g0[0]} cy={g0[1]} rx={g0[2] * 0.62} ry={Math.max(3, g0[2] * 0.62 * Math.sin(rad(el)))} />}
           <Figure x={q[0]} y={q[1]} u={u} k={k} cls={(p.lib ? "lib" : "us") + (p.hl ? " hl" : "")} num={p.num} back={Math.abs(az) < 60} stride={p.stride} air={z > 0.05} />
           {p.ball && <g transform={`translate(${q[0] + u * 0.36} ${q[1] - u * 1.05 * k})`}><circle r={u * 0.105} fill="#FDFBF4" stroke="#1E2A33" strokeWidth={0.8} /><path d={`M${-u * 0.105} 0 Q0 ${-u * 0.06} ${u * 0.105} 0`} fill="none" stroke="#2B79B0" strokeWidth={1} /></g>}
           {edit && <rect x={q[0] - u * 0.5} y={q[1] - 2.1 * u * k} width={u} height={2.2 * u * k} fill="transparent" />}

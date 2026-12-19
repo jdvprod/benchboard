@@ -25,6 +25,10 @@ export interface TeamSettings {
   /** swipe a court player up for an attack attempt, down for a dig (off unless turned on) */
   swipe?: boolean;
   hideZones: boolean;      // hide zone numbers on drawing boards
+  /** drawing boards shown to the team on FloorCall Live (read only) */
+  sharedBoards?: ("hit" | "serve" | "def")[];
+  /** formations shown to the team on FloorCall Live (numbers and positions, no names) */
+  shareForm?: boolean;
 }
 /** Kinds of play that can ask "where did the ball land?", the choices for each, and what the old on/off switch meant. */
 export type LocKind = "kill" | "attempt" | "serve" | "pass" | "dig" | "theirKill" | "theirAce";

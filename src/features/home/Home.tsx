@@ -1,4 +1,5 @@
 /** Home: the dashboard the app opens to. What's live, next and last; every section with what's waiting in it; the season so far. */
+import { PlayerRequests } from "../court/Requests";
 import { FreeUntilNote } from "../../app/freeUntil";
 import { FamilyLinks, isFamily } from "../team/FamilyHub";
 import { COACH_ONLY, isViewer } from "../../app/viewAs";
@@ -71,6 +72,7 @@ export function Home() {
     <UpNext next={next} vs={vsNext.length ? `${vsNext.filter((g) => g.R.wonUs > g.R.wonThem && g.R.matchOver).length}–${vsNext.filter((g) => g.R.wonThem > g.R.wonUs && g.R.matchOver).length} against them this season` : "First meeting this season"} onStart={startNext} />
     {!isViewer(t.id) && <Setup />}
     {!isViewer(t.id) && !t.sample && done.length > 0 && <WhatsNew />}
+    {!isViewer(t.id) && !t.sample && <PlayerRequests where="home" />}
     <div className="hm-week-narrow"><Week /></div>
     <div className="hm-grid">
       <div className="hm-main">
