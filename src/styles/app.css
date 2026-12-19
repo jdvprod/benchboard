@@ -1912,3 +1912,11 @@ body.nav-mini .qs-open kbd{display:none}
 .help-g summary b{font-size:16px}
 .help-steps{margin:10px 0 12px;padding-left:22px;display:grid;gap:7px;line-height:1.45}
 .guide-link{font-size:13px;font-weight:600}
+
+/* Players table on a phone: number and name stay pinned on the left while the stats scroll, one line per player */
+@media (max-width:640px){
+  .ptbl td:nth-child(1),.ptbl th:nth-child(1){position:sticky;left:0;z-index:2;background:var(--surface);min-width:30px;width:30px;padding-left:6px;padding-right:4px}
+  .ptbl td:nth-child(2),.ptbl th:nth-child(2){position:sticky;left:30px;z-index:2;background:var(--surface);white-space:nowrap;max-width:118px;overflow:hidden;text-overflow:ellipsis;box-shadow:6px 0 6px -6px rgba(0,0,0,.35)}
+  .ptbl thead tr:first-child th:nth-child(-n+2){background:var(--surface)}
+  .ptbl tr:nth-child(even) td:nth-child(-n+2){background:color-mix(in srgb,var(--surface) 94%,var(--ink))}
+}

@@ -1597,7 +1597,8 @@ const scenarios = {
         const f = await newPage(browser, opts); await f.goto(U + "#/"); await f.waitForTimeout(900); await f.screenshot({ path: `${dir}/${tag}-00-first.png`, fullPage: true }); await f.context().close();
       }
       const p = await newPage(browser, opts); await go(p, "sample"); await p.waitForTimeout(900);
-      for (const r of routes) { await go(p, r); await p.waitForTimeout(500); await p.screenshot({ path: `${dir}/${tag}-${r}.png`, fullPage: !!process.env.FULL }); }
+      if (process.env.LIGHT) { await go(p, "settings"); await p.getByRole("group", { name: "Theme" }).getByRole("button", { name: "Light" }).click(); await p.waitForTimeout(150); }
+      for (const r of routes) { const [route, tab] = r.split(":"); await go(p, route); await p.waitForTimeout(500); if (tab) { await p.getByRole("button", { name: tab, exact: true }).first().click(); await p.waitForTimeout(400); } await p.screenshot({ path: `${dir}/${tag}-${r.replace(/[^\w]+/g, "_")}.png`, fullPage: !!process.env.FULL }); }
       ok("shots: no page errors " + tag, !p.errors.length, p.errors.slice(0, 3).join(" | ")); await p.context().close();
     }
   },

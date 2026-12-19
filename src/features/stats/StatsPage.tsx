@@ -188,7 +188,7 @@ function Players({ A }: { A: Agg }) {
   const cls = (s: Stat) => ({ hc: s.TA >= 5 ? ((hitting(s) || 0) >= 0.3 ? "hi" : (hitting(s) || 0) < 0.1 ? "lo" : "") : "", pc: s.R >= 4 ? (s.RS / s.R >= 2.3 ? "hi" : s.RS / s.R < 1.7 ? "lo" : "") : "" });
   return <Card title="Players" actions={<Seg value={mode} onChange={setMode} options={[["totals", "Totals"], ["perset", "Per set"], ["advanced", "Advanced"], ["compare", "Compare"]]} />}>
     {mode === "compare" ? <Compare A={A} ids={ids} /> : <>
-    <div className="tbl"><table>
+    <div className="tbl ptbl"><table>
       {mode === "totals" && <><thead>
         <tr><th /><th /><th colSpan={6} className="gh">Hitting</th><th colSpan={3} className="gh">Setting</th><th colSpan={5} className="gh">Serve</th><th colSpan={3} className="gh">Receive</th><th colSpan={2} className="gh">Defense</th><th colSpan={4} className="gh">Block</th><th colSpan={3} className="gh">Misc errors</th></tr>
         <tr><th className="l">#</th><th className="l">Player</th>{["K", "TA", "E", "Hit %", "Tool", "Blk'd", "Att", "Ast", "E", "Att", "Ace", "In", "Net", "Out", "Avg", "Rec", "0s", "Dig", "Dig E", "Solo", "Ast", "Touch", "E", "Comm", "Eff", "Pos"].map((l, i) => S.th(l, "t" + i))}</tr></thead>
