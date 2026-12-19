@@ -155,6 +155,7 @@ export function Tracker({ m }: { m: Match }) {
           <SubBack c={c} m={m} R={R} />
           <Hint c={c} m={m} />
           {padRight && <LastEntry m={m} R={R} />}
+          {padRight && !scr && <FlagsCard R={R} m={m} />}
           {!padRight && <>
           <Pad m={m} c={c} setA={setA} mA={mA} record={record} />
           <div className="legend"><span><span className="sw" style={{ background: "var(--us)" }} />Point to {names.us}</span><span><span className="sw" style={{ background: "var(--them)" }} />Point to {names.them}</span><span><span className="sw" style={{ background: "var(--line)" }} />No point, rally continues</span></div>
@@ -166,7 +167,7 @@ export function Tracker({ m }: { m: Match }) {
           <div className="legend"><span><span className="sw" style={{ background: "var(--us)" }} />Point to {names.us}</span><span><span className="sw" style={{ background: "var(--them)" }} />Point to {names.them}</span><span><span className="sw" style={{ background: "var(--line)" }} />No point, rally continues</span></div>
           </>}
           {scr ? <ScrimSummary m={m} c={c} /> : <SetSummary c={c} setA={setA} />}
-          {!scr && <FlagsCard R={R} m={m} />}
+          {!scr && !padRight && <FlagsCard R={R} m={m} />}
           <DoublesCard m={m} R={R} />
           <RecentCard m={m} R={R} />
         </div>}
