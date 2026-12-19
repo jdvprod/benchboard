@@ -38,7 +38,7 @@ export function ScoutStart() {
       <label className={"fr-drop" + (file ? " has" : "")}>
         <input type="file" accept="video/*" onChange={(e) => { const f = e.target.files?.[0]; if (f) { setFile(f); setLink(""); } }} aria-label="Video of their game" />
         <b>{file ? file.name : "Choose their game video"}</b>
-        <span className="small muted">{file ? "Stays on this device, never uploaded" : "MP4 or MOV, or a Hudl or YouTube download"}</span>
+        <span className="small muted">{file ? "Stays on this device, never uploaded" : "MP4 or MOV, from Hudl or a video you have the rights to"}</span>
       </label>
       {!file && <input className="input" placeholder="…or paste a direct link to a video file (.mp4)" value={link} onChange={(e) => setLink(e.target.value)} aria-label="Their video link" />}
       <div className="two">

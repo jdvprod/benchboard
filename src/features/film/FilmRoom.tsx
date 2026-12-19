@@ -74,7 +74,7 @@ function FilmHome() {
           <label className={"fr-drop" + (file ? " has" : "")}>
             <input type="file" accept="video/*" onChange={(e) => { const f = e.target.files?.[0]; if (f) { setFile(f); setLink(""); } }} aria-label="Game video file" />
             <b>{file ? file.name : "Choose the game video"}</b>
-            <span className="small muted">{file ? `${(file.size / 1048576).toFixed(0)} MB · stays on this device, never uploaded` : "MP4 or MOV from a phone, camera, Hudl or YouTube download"}</span>
+            <span className="small muted">{file ? `${(file.size / 1048576).toFixed(0)} MB · stays on this device, never uploaded` : "MP4 or MOV from a phone, a camera, Hudl, or your own YouTube uploads (YouTube Studio)"}</span>
           </label>
           {!file && <input className="input" placeholder="…or paste a direct link to a video file (.mp4)" value={link} onChange={(e) => setLink(e.target.value)} aria-label="Video file link" />}
           <label className="field"><span className="label">Opponent</span><input list="fr-opps" value={opp} onChange={(e) => setOpp(e.target.value)} placeholder="e.g. Buchanan" /><datalist id="fr-opps">{opps.map((o) => <option key={o.id} value={o.name} />)}</datalist></label>
