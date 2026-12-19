@@ -2346,6 +2346,15 @@ const scenarios = {
     ok("ai stats: the side-out rally, touch by touch", /us serve → them pass → them set → them attack → us dig → us set → us attack/.test(first), first.slice(0, 200));
     ok("ai stats: and the point from who served next", /our point/.test(first) && !/guess/.test(first));
     ok("ai stats: drafts our plays: serve, dig, assist, kill", /Serve in[\s\S]*Dig[\s\S]*Set assist[\s\S]*Kill/.test(first));
+    { // a check file: what the detector saw, replayed here with today's code reads the same rallies
+      await p.locator(".as-check summary").click(); await p.getByLabel("What really happened (optional)").fill("Rally 1: we served, they attacked, we dug and killed it.");
+      const f = await download(p, () => p.getByRole("button", { name: "Save a check file" }).click());
+      const j = JSON.parse(f.text());
+      ok("ai stats: a check file holds frames, the court and the read, and no pictures", j.kind === "floorcall-film-check" && j.seen.length >= 1 && j.seen[0].length > 50 && j.corners.length === 4 && j.read.length === 2 && /we dug/.test(j.note) && !/data:image|base64/.test(f.text()), `${f.size} bytes`);
+      const tmp = path.join(require("os").tmpdir(), "fc-check.json"); require("fs").writeFileSync(tmp, f.text());
+      const out = require("child_process").execFileSync("/opt/npm-tools/node_modules/.bin/tsx", [path.join(__dirname, "..", "scripts", "filmcheck.ts"), tmp], { encoding: "utf8", env: { ...process.env, NODE_PATH: "/opt/npm-tools/node_modules" } }).toString();
+      const now = out.split("\n").filter((l) => l.trim().startsWith("now:")), then = out.split("\n").filter((l) => l.trim().startsWith("then:"));
+      ok("ai stats: replaying the check file reads the same rallies", now.length === 2 && now.every((l, i) => l.replace("now:", "").trim() === then[i].replace("then:", "").trim()), out.slice(0, 600)); }
     // jersey numbers: close looks at our players go to Claude as pictures; every number reads 7
     let sent = null;
     await p.evaluate(() => localStorage.setItem("bs-ai-key", "sk-ant-test"));

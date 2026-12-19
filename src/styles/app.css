@@ -1841,3 +1841,4 @@ body.nav-mini .qs-open kbd{display:none}
 .atk-ask{display:grid;gap:4px;margin-top:6px}
 .dv-courts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:12px}.dv-courts figure{margin:0;display:grid;gap:4px}.dv-courts figcaption{font-size:13.5px;color:var(--muted);text-align:center}.dv-court{max-width:280px;width:100%;justify-self:center}
 .ss-list{margin:0;padding-left:22px;display:grid;gap:12px}.ss-list li p{margin:4px 0 0}.ss-fix{color:var(--muted)}.ss-fix span{font-weight:700;color:var(--ink)}
+.as-check{margin-top:12px;border:1px solid var(--line);border-radius:10px;padding:8px 12px}.as-check summary{cursor:pointer;font-weight:600}.as-check .field{display:grid;gap:4px;margin:8px 0}

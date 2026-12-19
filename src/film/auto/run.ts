@@ -13,7 +13,9 @@ import type { Track } from "./tracker";
 
 const COURT: [number, number][] = [[0, 0], [9, 0], [9, 18], [0, 18]];
 /** fps: how often the film was looked at (the time step for speeds); path: where the ball was actually seen. */
-export interface FilmRead { rallies: (RallyRead & { tracks: Track[]; ballSeen: number; path?: { t: number; x: number; y: number }[] })[]; w: number; h: number; sec: number; fps?: number; corners?: [number, number][] }
+export interface FilmRead { rallies: (RallyRead & { tracks: Track[]; ballSeen: number; path?: { t: number; x: number; y: number }[] })[]; w: number; h: number; sec: number; fps?: number; corners?: [number, number][];
+  /** what the detector saw, frame by frame, per window (kept for a check file; dropped past about 20 minutes of reading) */
+  seen?: FrameSeen[][]; windows?: { start: number; end: number }[] }
 
 /** Split one window's frames into rallies where the ball is gone for `gap` seconds (a whistle window holds one rally;
  * a long stretch of film holds several). */
@@ -80,7 +82,7 @@ export async function readFilm(v: HTMLVideoElement, corners: [number, number][],
   }
   const total = windows.reduce((s, w) => s + Math.max(0, w.end - w.start), 0) || 1;
   let done = 0;
-  const out: FilmRead["rallies"] = [];
+  const out: FilmRead["rallies"] = [], kept: FrameSeen[][] = [], keepAll = total <= 20 * 60;
   for (const w of windows) {
     if (opt.stop?.()) break;
     const frames: FrameSeen[] = []; let lastBall: Cand | null = null, lastSeen = -9;
@@ -96,7 +98,16 @@ export async function readFilm(v: HTMLVideoElement, corners: [number, number][],
       if (frames.length % 4 === 0) { opt.onProgress?.(scoutShare + (1 - scoutShare) * Math.min(1, done / total), `rally ${out.length + 1}`); await new Promise((r) => setTimeout(r, 0)); }
     }
     for (const part of splitByBall(frames)) out.push(readRally(part, h, { hits: opt.hits }));
+    if (keepAll) kept.push(frames);
   }
   winners(out);
-  return { rallies: out, w: W, h: H, sec: Math.round((performance.now() - t0) / 100) / 10, fps, corners };
+  return { rallies: out, w: W, h: H, sec: Math.round((performance.now() - t0) / 100) / 10, fps, corners, ...(keepAll ? { seen: kept, windows } : {}) };
+}
+
+/** Read again from what the detector saw (a check file), with today's code: no video, no detector. */
+export function rereadFilm(seen: FrameSeen[][], corners: [number, number][], hits?: readonly number[]): FilmRead["rallies"] {
+  const h = homography(corners, COURT); if (!h) throw new Error("bad corners");
+  const out: FilmRead["rallies"] = [];
+  for (const frames of seen) for (const part of splitByBall(frames)) out.push(readRally(part, h, { hits }));
+  winners(out); return out;
 }

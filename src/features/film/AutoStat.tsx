@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
 import type { Match } from "../../data/model";
 import { activePlayers, get, logsOf, patch, save, toast, useVersion } from "../../data/store";
-import { Seg } from "../../ui/kit";
+import { download, Seg } from "../../ui/kit";
 import { ACTIONS, ActionCode } from "../../sports/volleyball/actions";
 import { readFilm, FilmRead } from "../../film/auto/run";
 import { draftPlays, scoringTouch, setsOf, toAppCourt, toEvents } from "../../film/auto/toEvents";
@@ -179,6 +179,26 @@ export function AutoStat({ m, vid, onSeek }: { m: Match; vid: { current: HTMLVid
       </li>; })}</ol>
       {clipsOnly ? <p className="small muted">This match was tracked live, so its stats are already in. Use the read for clips: Find clips → Clips by skill. Naming players above names their clips.</p>
         : <div className="row"><button className="btn primary" disabled={!counts} onClick={add}>Add {counts} plays to this match</button><button className="btn ghost" onClick={() => setRead(null)}>Discard</button></div>}
+      {read.seen && <CheckFile m={m} read={read} />}
     </div>}
   </div>;
+}
+
+/** A check file: what the detector saw in each frame, the court, the contact sounds, what FloorCall read, and the coach's
+ *  note of what really happened. It holds numbers only (boxes and times), no pictures; FloorCall's makers replay it
+ *  with newer code to make the reader better on real gym film. */
+function CheckFile({ m, read }: { m: Match; read: FilmRead }) {
+  const [note, setNote] = useState("");
+  const save = () => {
+    const r2 = (x: number) => Math.round(x * 100) / 100, r1 = (x: number) => Math.round(x * 10) / 10;
+    const seen = (read.seen || []).map((fs) => fs.map((f) => ({ t: r2(f.t), p: f.people.map((d) => [r1(d.box[0]), r1(d.box[1]), r1(d.box[2]), r1(d.box[3]), r2(d.score)]), b: f.balls.map((b) => [r1(b.x), r1(b.y), r1(b.r), r2(b.s)]) })));
+    const out = { kind: "floorcall-film-check", v: 1, at: new Date().toISOString(), ua: navigator.userAgent, video: { w: read.w, h: read.h, fps: read.fps }, corners: read.corners, windows: read.windows, hits: get("matches", m.id)?.hits || [],
+      read: read.rallies.map((r) => ({ start: r.start, end: r.end, winner: r.winner, touches: r.touches.map((t) => ({ t: r2(t.t), skill: t.skill, half: t.half, track: t.track, heard: t.heard })) })), note: note.trim(), seen };
+    download(`film check ${m.opp || "match"} ${m.date}.json`, JSON.stringify(out), "application/json");
+  };
+  return <details className="as-check"><summary>Help make AI film better on your gym's film</summary>
+    <p className="small muted">Saves a small file with what the reader saw in each frame (boxes and times, no pictures or names) and what it read. Add what really happened, then send the file to FloorCall.</p>
+    <label className="field"><span>What really happened (optional)</span><textarea className="input" rows={3} value={note} onChange={(e) => setNote(e.target.value)} placeholder="e.g. Rally 1: their serve, we passed, #7 killed it. Rally 2: they got a block." /></label>
+    <button className="btn sm" onClick={save}>Save a check file</button>
+  </details>;
 }
