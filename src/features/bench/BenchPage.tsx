@@ -79,8 +79,8 @@ export function BenchPage() {
       </div>
       {quiet && <p className="bn-quiet" role="status">No new plays for {Math.round((Date.now() - lastTs!) / 60000)} minutes. If the match is still going, check that the stat keeper's phone is online (or link phones from the Track tab).</p>}
       {edit && <fieldset className="bn-pick"><legend>Show on this device</legend>{BENCH_CARDS.map(([k, l]) => <label key={k}><input type="checkbox" checked={show(k)} onChange={() => toggle(k)} /> {l}</label>)}</fieldset>}
-      {!linked && !peers && <p className="bn-note">Only this device's stats show here. To follow another device's tracking, share the team with your coaches (Team → Coaches), or link phones from the Track tab when there's no internet.</p>}
-      {games.length > 1 && <label className="bn-match"><span>Match</span><select value={m.id} onChange={(e) => setPick(e.target.value)}>{games.map((g) => <option key={g.id} value={g.id}>{g.opp} · {g.date}{g.status === "live" ? " (live)" : ""}</option>)}</select></label>}
+      {!linked && !peers && <p className="bn-note">Only this device's stats show here. To follow another device's tracking, share the team with your coaches (Team tab → Invite a coach), or link phones from the Track tab when there's no internet.</p>}
+      {games.length > 1 && <label className="bn-match"><span>Match</span><select className="input" value={m.id} onChange={(e) => setPick(e.target.value)}>{games.map((g) => <option key={g.id} value={g.id}>{g.opp} · {g.date}{g.status === "live" ? " (live)" : ""}</option>)}</select></label>}
     </section>
 
     {recap && <section className="card bn-recap" aria-label={`Set ${prev.n} recap`}>

@@ -1925,3 +1925,4 @@ body.nav-mini .qs-open kbd{display:none}
 
 .lastline{display:flex;align-items:center;gap:8px;min-height:36px;padding:4px 10px;border:1px solid var(--line);border-radius:10px;background:var(--surface);font-size:14px}
 .lastline b{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bn-match select.input{width:auto;max-width:100%;min-height:36px;padding:4px 10px}

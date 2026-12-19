@@ -1592,8 +1592,8 @@ const scenarios = {
   async _shots(browser) {
     const dir = process.env.SHOTS || "/tmp/shots"; fs.mkdirSync(dir, { recursive: true });
     const routes = (process.env.ROUTES || "home,track,lineup,matchup,practice,stats,court,team,film,tryouts,settings,live,bench,account,schedule,beach,lessons").split(",");
-    for (const opts of (process.env.SIZES || "phone,tablet").split(",").map((k) => ({ [k]: true }))) {
-      const tag = opts.phone ? "phone" : "tablet";
+    for (const opts of (process.env.SIZES || "phone,tablet").split(",").map((k) => (k === "land" ? { size: { width: 1180, height: 820 } } : { [k]: true }))) {
+      const tag = opts.phone ? "phone" : opts.size ? "land" : "tablet";
       if (!process.env.NOFRESH) { // first run, no team
         const f = await newPage(browser, opts); await f.goto(U + "#/"); await f.waitForTimeout(900); await f.screenshot({ path: `${dir}/${tag}-00-first.png`, fullPage: true }); await f.context().close();
       }
