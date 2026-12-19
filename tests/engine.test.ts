@@ -622,3 +622,11 @@ test("a block cover is a dig, counted on its own too; the next swing is in trans
   // dig success: 1 real dig of their attacks, against 1 dig error and 1 of their kills (the cover isn't one of their attacks)
   assert.equal(digSuccess(A), 1 / 3);
 });
+
+import { coverRate } from "../src/sports/volleyball/metrics";
+test("cover rate: covers over covers plus stuffed swings, and nothing until a cover is tracked", () => {
+  const no = aggregate(replay([ev("NS", { serve: "us", lu: LU }), ev("AB", { p: "oh1" })]).sets);
+  assert.equal(coverRate(no), null, "teams that don't track covers see no number, not 0%");
+  const A = aggregate(replay([ev("NS", { serve: "us", lu: LU, lib: "lib" }), ev("CV", { p: "lib" }), ev("CV", { p: "lib" }), ev("CV", { p: "s" }), ev("K", { p: "oh1" }), ev("AB", { p: "oh2" })]).sets);
+  assert.equal(coverRate(A), 3 / 4);
+});

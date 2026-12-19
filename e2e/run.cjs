@@ -183,6 +183,7 @@ const scenarios = {
     ok("cover: on the pad, in the play log, and the rally goes on", /Block cover/.test(await p.locator(".log").first().innerText()));
     { const [dl] = await Promise.all([p.waitForEvent("download"), (async () => { await go(p, "stats"); await p.getByRole("button", { name: "Spreadsheet" }).click(); })()]); const x = await dl.path();
       ok("cover: the spreadsheet has block covers", !!x); }
+    ok("cover: the dig card counts the cover and shows how many blocked swings stayed alive", /1 block cover, \d+% of blocked swings kept alive/.test(await p.locator("body").innerText()));
     await go(p, "stats"); await p.getByRole("button", { name: "Offense", exact: true }).click(); await p.waitForTimeout(300);
     { const t = await p.locator(".card", { hasText: "Attack details (set, block, shot)" }).innerText().catch(() => ""); ok("attack details: the tagged kill shows in Offense", /Pipe\s+1\s+1/.test(t) && /2 blockers\s+1/.test(t) && /1 of 3 swings tagged/.test(t), t); }
     await go(p, "settings"); await p.getByLabel("Ask for attack details").uncheck(); await go(p, "track");

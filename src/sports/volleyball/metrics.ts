@@ -54,6 +54,8 @@ export function inSystemPct(A: Agg) {
 
 /** Opponent attacks we can count: their kills + our digs + our dig errors. */
 /** Digs ÷ attacks we had a chance at (digs, dig errors, their kills). Nothing when digs aren't being tracked at all. */
+/** Of our swings that came back off their block, the share we kept alive (covers / covers + stuffed). Needs covers tracked. */
+export function coverRate(A: Agg) { const c = A.T.CV || 0; return c ? ratio(c, c + A.T.AB) : null; }
 export function digSuccess(A: Agg) { const T = A.T, d = T.D - (T.CV || 0); return d + T.DE ? ratio(d, d + T.DE + A.team.OK) : null; } // covers are digs, but not of their attacks
 
 export interface TeamMetrics {
@@ -62,7 +64,7 @@ export interface TeamMetrics {
   passAvg: number | null; perfectPass: number | null; goodPass: number | null;
   serveIn: number | null; serveEff: number | null; aceErr: number | null;
   inSystemPct: number | null; hitInSystem: number | null; hitOutOfSystem: number | null; hitTransition: number | null;
-  digSuccess: number | null; freeBallWin: number | null;
+  digSuccess: number | null; coverRate: number | null; freeBallWin: number | null;
   soByPass: Record<"P3" | "P2" | "P1" | "P0", number | null>;
   perSet: { K: number; SA: number; BLK: number; D: number; AST: number; errors: number } | null;
   freePoints: { theirs: number; ours: number };
@@ -77,7 +79,7 @@ export function teamMetrics(A: Agg): TeamMetrics {
     passAvg: passAvg(T), perfectPass: perfectPassPct(T), goodPass: goodPassPct(T),
     serveIn: serveInPct(T, A.psc.n), serveEff: serveEfficiency(T, A.psc.n), aceErr: aceErrorRatio(T),
     inSystemPct: inSystemPct(A), hitInSystem: hitCtx(inSystem(A)), hitOutOfSystem: hitCtx(outOfSystem(A)), hitTransition: hitCtx(transition(A)),
-    digSuccess: digSuccess(A), freeBallWin: ratio(A.fbr.w, A.fbr.n),
+    digSuccess: digSuccess(A), coverRate: coverRate(A), freeBallWin: ratio(A.fbr.w, A.fbr.n),
     soByPass: { P3: ratio(A.soByPass.P3.w, A.soByPass.P3.n), P2: ratio(A.soByPass.P2.w, A.soByPass.P2.n), P1: ratio(A.soByPass.P1.w, A.soByPass.P1.n), P0: ratio(A.soByPass.P0.w, A.soByPass.P0.n) },
     perSet: sets ? { K: per(T.K), SA: per(T.SA), BLK: per(teamBlocks(A)), D: per(T.D), AST: per(T.AST), errors: per(teamErrorsGiven(A)) } : null,
     freePoints: { theirs: A.team.OE, ours: teamErrorsGiven(A) },
