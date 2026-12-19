@@ -34,6 +34,9 @@ export function benchAlerts(A: Agg, name: (id: string) => string, opt: { R?: Rep
   // serving
   const se = serveErrors(A.T);
   if (se >= (opt.setOnly ? 3 : 6)) out.push({ key: "se", tone: "warn", text: `${se} missed serves${opt.setOnly ? " this set" : ""}. That's ${se} free points.` });
+  // getting stuffed: only once covers are being tracked (CV seen this match), so a team that doesn't track them isn't nagged
+  const cv = A.T.CV || 0;
+  if (cv && A.T.AB >= 3 && A.T.AB > cv) out.push({ key: "cov", tone: "warn", text: `Blocked ${A.T.AB} times${opt.setOnly ? " this set" : ""}, covered ${cv}. Get low around the hitter.` });
   // their hitters
   const opp = Object.entries(A.opp).filter(([, o]) => o.K >= 3).sort((a, b) => b[1].K - a[1].K).slice(0, 2);
   for (const [o, line] of opp) {

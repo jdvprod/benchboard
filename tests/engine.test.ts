@@ -556,6 +556,7 @@ test("voice entry: speech becomes type-in codes", () => {
   assert.equal(spokenToCodes("their error"), "oe");
   assert.equal(spokenToCodes("8 serve error scratch that"), "8se u");
   assert.equal(spokenToCodes("um nice"), "");
+  assert.equal(spokenToCodes("three cover"), "3cv"); assert.equal(spokenToCodes("ten covered the block"), "10cv"); assert.deepEqual(parseQuick("3cv").items.map((i) => i.code), ["CV"]);
   for (const s of ["7k", "12ace ok11", "4p3 1ast 7k", "23bs", "oe", "8se u"]) assert.equal(parseQuick(s).errors.length, 0, s);
 });
 

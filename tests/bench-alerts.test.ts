@@ -38,3 +38,10 @@ test("last time vs them: result, their top hitters and zones, our toughest rotat
   assert.equal(L.us, 1); assert.equal(L.them, 2); assert.equal(L.meetings, 2);
   assert.equal(lastTime([]), null);
 });
+
+test("bench alerts: blocked more than covered, only once covers are tracked", () => {
+  assert.ok(!benchAlerts(agg({ T: stat({ AB: 5 }) }), nm).some((a) => a.key === "cov"), "no covers tracked, no nagging");
+  const al = benchAlerts(agg({ T: stat({ AB: 4, CV: 1 }) }), nm, { setOnly: true }).find((a) => a.key === "cov");
+  assert.equal(al?.text, "Blocked 4 times this set, covered 1. Get low around the hitter.");
+  assert.ok(!benchAlerts(agg({ T: stat({ AB: 3, CV: 4 }) }), nm).some((a) => a.key === "cov"), "covering well is quiet");
+});

@@ -44,7 +44,7 @@ export const QUICK_HELP: [string, string][] = [
   ["1set / 1ast / 1bh", "set attempt · assist · setting error"],
   ["12ace / 12in / 12sn / 12so", "ace · in · serve error net · out (server is automatic: just ace, in…)"],
   ["4p3 … 4p0", "pass grade 3 to 0"],
-  ["3d / 3de", "dig · dig error"],
+  ["3d / 3de / 3cv", "dig · dig error · block cover"],
   ["9bs / 9ba / 9bt / 9be", "solo block · block assist · block touch · net error"],
   ["ok11 / oa7 / oe / tp", "their kill · ace · error · other point (with their #)"],
   ["ce / ee / pe / ref / up", "communication · effort · positioning · bad call · our point"],
@@ -60,7 +60,7 @@ const SPOKEN: [RegExp, string][] = [
   [/^(serve error|service error|missed serve|miss serve|serve out|serve net)$/, "se"], [/^(serve in|serve good)$/, "in"], [/^(ace|aces|service ace)$/, "ace"],
   [/^(perfect pass|pass three|three pass|pass 3)$/, "p3"], [/^(pass two|two pass|good pass|pass 2)$/, "p2"], [/^(pass one|one pass|bad pass|pass 1)$/, "p1"], [/^(shank|shanked|pass zero|zero pass|reception error|aced|pass 0)$/, "p0"],
   [/^(kill|kills|killed|put away)$/, "k"], [/^(tool|tooled|off the block)$/, "kt"], [/^(blocked|roofed|stuffed)$/, "ab"], [/^(attack error|hitting error|hit error|hit out|error|out)$/, "e"], [/^(attempt|attack|swing|kept in play)$/, "a"],
-  [/^(assist|assists|set assist)$/, "ast"], [/^(dig|digs|dug)$/, "d"], [/^(dig error|missed dig)$/, "de"], [/^(ball handling|double|lift|set error|setting error)$/, "bhe"],
+  [/^(assist|assists|set assist)$/, "ast"], [/^(dig|digs|dug)$/, "d"], [/^(cover|covered|block cover|covered the block)$/, "cv"], [/^(dig error|missed dig)$/, "de"], [/^(ball handling|double|lift|set error|setting error)$/, "bhe"],
   [/^(undo|scratch that|delete|cancel that)$/, "u"],
 ];
 const toNum = (w: string) => (/^\d{1,3}$/.test(w) ? +w : w in NUM_WORDS ? NUM_WORDS[w] : null);
