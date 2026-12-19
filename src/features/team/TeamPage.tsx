@@ -193,7 +193,7 @@ function History() {
       const R = replayOf(m), live = t.currentMatchId === m.id;
       const res = R && m.kind !== "drills" && R.sets.some((s) => s.us + s.them) ? `${R.wonUs}–${R.wonThem}` : "";
       return <li key={m.id} style={{ gridTemplateColumns: "1fr auto" }}>
-        <span><b>{m.imported?.season ? "Season totals" : m.kind === "match" ? "vs " + m.opp : m.opp}</b>{live && <span className="tag good">Live</span>}{m.imported && <span className="tag" title={m.imported.source + ": " + m.imported.file}>Imported</span>}{m.kind !== "match" && <span className="tag">{m.kind === "scrimmage" ? "Scrimmage" : "Practice"}</span>}<br />
+        <span><b>{m.imported?.season ? "Season totals" : m.kind === "match" ? "vs " + m.opp : m.opp}</b>{live && <span className="tag good">Live</span>}{m.imported && <span className="tag" title={m.imported.file ? m.imported.source + ": " + m.imported.file : m.imported.source}>{m.imported.source === "Typed in" ? "Typed in" : "Imported"}</span>}{m.kind !== "match" && <span className="tag">{m.kind === "scrimmage" ? "Scrimmage" : "Practice"}</span>}<br />
           <span className="small muted">{fmtDate(m.date)}{m.site ? " · " + m.site : ""}{m.event ? " · " + m.event : ""}{R && R.sets.some((s) => s.us + s.them) ? " · " + R.sets.filter((s) => s.us + s.them).map((s) => s.us + "-" + s.them).join(", ") : m.imported ? " · stats only" : ""}</span></span>
         <span className="row" style={{ flexWrap: "nowrap" }}>
           {res && <b className={"num " + (R!.wonUs > R!.wonThem ? "us" : R!.wonThem > R!.wonUs ? "them" : "")} style={{ color: R!.wonUs > R!.wonThem ? "var(--us)" : R!.wonThem > R!.wonUs ? "var(--them)" : undefined }}>{res}</b>}
