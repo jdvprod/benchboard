@@ -174,7 +174,7 @@ export function Tracker({ m }: { m: Match }) {
       </div>
       <FollowSheet m={m} />
       {!ui.follow && <ActionSheet m={m} c={c} record={record} />}
-      {!ui.follow && !ui.sel && !scr && <OppBar m={m} record={record} />}
+      {!ui.follow && !ui.sel && !scr && c && !c.over && <OppBar m={m} record={record} />}
       {keyHelp && <KeyHelp onClose={() => setKeyHelp(false)} />}
     </div>
   );

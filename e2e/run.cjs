@@ -608,6 +608,11 @@ const scenarios = {
       ok("opp bar: a phone held sideways gets the bar too", await L.locator(".oppbar").isVisible());
       await L.locator(".pl", { hasText: "Maya" }).first().click(); await L.waitForTimeout(200);
       ok("opp bar: and the player sheet", await L.locator(".actsheet").isVisible()); if (process.env.SHOTS) await L.screenshot({ path: path.join(process.env.SHOTS, "phone-landscape-sheet.png") }); await L.context().close(); }
+    { // a finished set takes no plays, so the bar steps aside for "who serves next"
+      for (let i = 0; i < 40 && !(await p.locator(".banner", { hasText: /Who serves first/ }).count()); i++) { await bar.getByRole("button", { name: "Their point" }).click(); await p.waitForTimeout(60); for (let j = 0; j < 2; j++) { const sk = p.getByRole("button", { name: "Skip", exact: true }); if (await sk.count()) await sk.first().click(); } }
+      ok("opp bar: hidden while a finished set waits for who serves next", (await p.locator(".banner", { hasText: /Who serves first/ }).count()) === 1 && (await bar.count()) === 0);
+      await p.locator(".banner", { hasText: /Who serves first/ }).getByRole("button").first().click(); await p.waitForTimeout(250);
+      ok("opp bar: back once the next set starts", (await bar.count()) === 1); }
     // keeping only the score: the bar is who won the point
     await p.locator("button.ctrl", { hasText: /^Tracking/ }).click(); await p.getByRole("button", { name: /^Score only/ }).click(); await p.getByRole("button", { name: "Done", exact: true }).click(); await p.waitForTimeout(250);
     ok("opp bar: keeping score, it's Our point and Their point", /Our point/.test(await bar.innerText()) && /Their point/.test(await bar.innerText()) && (await bar.getByRole("button").count()) === 2, await bar.innerText().catch(() => "none"));
