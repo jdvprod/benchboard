@@ -1946,3 +1946,10 @@ body.nav-mini .qs-open kbd{display:none}
 .chip-btn:hover{border-color:var(--accent)}
 [id^="set-"]{scroll-margin-top:16px}
 @media (max-width:640px){.set-jump{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin-inline:-16px;padding:0 16px 2px}.set-jump::-webkit-scrollbar{display:none}.set-jump .chip-btn{flex:none}}
+/* Stats sections on a phone: one swipeable row of tabs instead of four rows */
+@media (max-width:640px){
+  .seg[aria-label="Section"]{display:flex;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;max-width:100%;-webkit-overflow-scrolling:touch;mask-image:linear-gradient(90deg,#000 88%,transparent);-webkit-mask-image:linear-gradient(90deg,#000 88%,transparent)}
+  .seg[aria-label="Section"]::-webkit-scrollbar{display:none}
+  .seg[aria-label="Section"] button{flex:none;white-space:nowrap;padding:9px 13px}
+}
+@media (max-width:440px){ .seg[aria-label="Scope"] button{padding:7px 9px;font-size:13px} .seg[aria-label="Scope"]{flex-wrap:nowrap} }

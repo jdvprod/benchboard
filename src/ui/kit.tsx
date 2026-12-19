@@ -32,7 +32,7 @@ export function printCard(el: HTMLElement) {
 export function Seg<T extends string | number>({ value, options, onChange, label }: { value: T; options: [T, string][]; onChange: (v: T) => void; label?: string }) {
   return (
     <div className="seg" role="group" aria-label={label}>
-      {options.map(([v, l]) => <button key={String(v)} type="button" aria-pressed={v === value} onClick={() => onChange(v)}>{l}</button>)}
+      {options.map(([v, l]) => <button key={String(v)} type="button" aria-pressed={v === value} onClick={(e) => { onChange(v); const el = e.currentTarget, row = el.parentElement; if (row && row.scrollWidth > row.clientWidth) row.scrollTo({ left: el.offsetLeft - row.clientWidth / 2 + el.offsetWidth / 2, behavior: "smooth" }); }}>{l}</button>)}
     </div>
   );
 }
