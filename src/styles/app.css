@@ -1931,3 +1931,12 @@ body.nav-mini .qs-open kbd{display:none}
 .tbs-grid td{padding:3px 3px}.tbs-grid td.l{white-space:nowrap;padding-right:8px}
 .tbs-n{width:46px;min-width:46px;text-align:center;padding:6px 4px}
 @media (max-width:640px){.tbs-grid td.l,.tbs-grid th.l{position:sticky;left:0;z-index:2;background:var(--surface)}}
+/* phone roster: two rows per player instead of three (number, names, position / grad, height, buttons) */
+@media (max-width:640px){
+  .roster-tbl tr{grid-template-columns:62px minmax(0,1fr) minmax(0,1fr) 76px;gap:6px;padding:8px 0}
+  .roster-tbl td:nth-child(5){grid-column:1}
+  .roster-tbl td:nth-child(6){grid-column:2}
+  .roster-tbl td:last-child{grid-column:3/-1}
+  .roster-tbl td:last-child .row{gap:4px;flex-wrap:nowrap}
+  .roster-tbl td:last-child .btn{padding-inline:8px}
+}
