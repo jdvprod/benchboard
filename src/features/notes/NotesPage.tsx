@@ -45,7 +45,7 @@ export function NotesPage({ to }: { to?: string }) {
   useEffect(() => { if (!coach && notes) notes.filter((n) => !n.read).forEach((n) => rpc("note_read", { nid: n.id }).catch(() => {})); }, [notes, coach]);
   const P = teamPlayers(t.id);
   if (!ready) return <div className="page notes"><header className="nt-head"><h1>Notes</h1></header>
-    <Card><p className="muted">{coach ? "Write notes to the team, a position group or one player about a game, a practice or what you saw on film. Players and parents read them here; nobody can reply." : "Notes from your coaches show up here."}</p>
+    <Card><p className="muted">{coach || t.sample ? "Write notes to the team, a position group or one player about a game, a practice or what you saw on film. Players and parents read them here; nobody can reply." : "Notes from your coaches show up here."}</p>
       <p className="small muted">{t.sample ? "Make your own team to use notes." : coach ? "Notes need team sync: turn on Cloud sync in Settings, then invite your players and parents (Team → Invite) as view-only members." : "Ask your coach to invite you to the team."}</p></Card></div>;
   const shown = (notes || []).filter((n) => filter === "all" || n.kind === filter);
   return <div className="page notes">
