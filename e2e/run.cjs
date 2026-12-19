@@ -462,7 +462,7 @@ const scenarios = {
   },
   /** On an iPad held sideways (the usual stat device) every stat button sits beside the court, on screen without scrolling. */
   async padreach(browser) {
-    for (const size of [{ width: 1180, height: 820 }, { width: 1366, height: 1024 }, { width: 820, height: 1180 }]) {
+    for (const size of [{ width: 1180, height: 820 }, { width: 1366, height: 1024 }, { width: 820, height: 1180 }, { width: 1024, height: 768 }]) {
       const p = await newPage(browser, { size }); await go(p, "sample"); await p.waitForTimeout(700); await go(p, "track"); await p.waitForTimeout(500);
       // the bottom tab bar covers the foot of the screen on tablets; the sample team's banner is left out (real teams don't have it)
       await p.evaluate(() => document.querySelectorAll(".banner").forEach((b) => { if (/Sample team\./.test(b.textContent || "")) b.remove(); })); await p.waitForTimeout(100);
@@ -471,6 +471,7 @@ const scenarios = {
       const all = []; for (const n of ["Kill", "Dig", "Cover", "Ace", "Solo block", "Their error", "Their kill"]) if (!(await vis(n))) all.push(n);
       ok(`pad reach ${size.width}x${size.height}: every stat button is on screen beside the court`, !all.length, "off screen: " + all.join(", "));
       const court = await p.locator(".pl", { hasText: "Maya" }).first().boundingBox(), kill = await p.locator(".pad").getByRole("button", { name: "Kill", exact: true }).boundingBox();
+      ok(`pad reach ${size.width}x${size.height}: nothing spills off the right edge`, (await p.evaluate(() => document.documentElement.scrollWidth - innerWidth)) <= 0 && (await p.evaluate(() => Math.max(...[...document.querySelectorAll(".pad button")].map((x) => x.getBoundingClientRect().right)))) <= size.width - 4);
       if (size.width > size.height) ok(`pad reach ${size.width}x${size.height}: the buttons are right of the court, not under it`, !!court && !!kill && kill.x > court.x + court.width);
       else ok(`pad reach ${size.width}x${size.height}: the buttons come before the bench`, kill.y < (await p.locator(".bench-row").boundingBox()).y);
       // still works: pick a player, tap a button beside the court
@@ -1680,8 +1681,8 @@ const scenarios = {
   async _shots(browser) {
     const dir = process.env.SHOTS || "/tmp/shots"; fs.mkdirSync(dir, { recursive: true });
     const routes = (process.env.ROUTES || "home,track,lineup,matchup,practice,stats,court,team,film,tryouts,settings,live,bench,account,schedule,beach,lessons").split(",");
-    for (const opts of (process.env.SIZES || "phone,tablet").split(",").map((k) => (k === "land" ? { size: { width: 1180, height: 820 } } : { [k]: true }))) {
-      const tag = opts.phone ? "phone" : opts.size ? "land" : "tablet";
+    for (const opts of (process.env.SIZES || "phone,tablet").split(",").map((k) => (k === "land" ? { size: { width: 1180, height: 820 } } : k === "mini" ? { size: { width: 1024, height: 768 } } : { [k]: true }))) {
+      const tag = opts.phone ? "phone" : opts.size ? (opts.size.width === 1024 ? "mini" : "land") : "tablet";
       if (!process.env.NOFRESH) { // first run, no team
         const f = await newPage(browser, opts); await f.goto(U + "#/"); await f.waitForTimeout(900); await f.screenshot({ path: `${dir}/${tag}-00-first.png`, fullPage: true }); await f.context().close();
       }
