@@ -3243,7 +3243,7 @@ const scenarios = {
     ok("helper: a helper link for FloorCall Live", !!code, url);
     ok("helper: this device switches to stats only so points don't count twice", /stats only/.test(await C.locator(".ctrlbar").innerText()));
     // the parent's phone: no account
-    const H = await newPage(browser, { phone: true }); await H.goto(U + "live/#/h/" + code); await H.waitForTimeout(1500);
+    const H = await newPage(browser, { phone: true }); await H.goto(U + "live/#/h/" + code); await H.waitForTimeout(1500); if (process.env.SHOTS) await H.screenshot({ path: path.join(process.env.SHOTS, "helper-phone.png") });
     ok("helper: the link opens a tracker with two big buttons", (await H.locator(".hp-big").count()) === 2 && /Helper Hawks/.test(await H.locator(".hp-score").innerText()), await H.locator("main").innerText());
     for (let i = 0; i < 3; i++) { await H.locator(".hp-big.us").click(); await H.waitForTimeout(120); }
     await H.locator(".hp-big.them").click(); await H.waitForTimeout(1500);

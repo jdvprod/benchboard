@@ -1966,3 +1966,5 @@ body.nav-mini .qs-open kbd{display:none}
   .stack:has(.oppbar) ~ .toast,body:has(.oppbar) .toast{bottom:calc(var(--navh) + 70px + env(safe-area-inset-bottom,0px))}
 }
 @media (max-width:760px),(max-height:500px) and (orientation:landscape){ body:has(.oppbar) .pad .grp-inbar{display:none} }
+/* phone scoreboard: rotation, server, timeouts and subs on one swipeable line */
+@media (max-width:640px){ .board .strip{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin-inline:-16px;padding:0 16px 2px}.board .strip::-webkit-scrollbar{display:none}.board .strip>*{flex:none} }
