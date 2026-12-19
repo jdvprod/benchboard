@@ -11,7 +11,7 @@ const PAGES: [string, string, string?][] = [
   ["lineup", "Lineup", "rotation"], ["formations", "Formations", "serve receive"], ["matchup", "Matchup", "scouting opponent prediction"], ["practice", "Practice", "drills plan challenges"],
   ["court", "Court", "whiteboard"], ["notes", "Notes", "messages players"], ["team", "Team", "roster players"], ["film", "Film", "video clips highlights"], ["motion", "Motion", "jumps sensors"],
   ["live", "Live", "families gamecast share"], ["beach", "Beach"], ["lessons", "Lessons", "private trainer"], ["tryouts", "Tryouts", "evaluations"], ["club", "Club", "teams directors"],
-  ["archive", "Archive", "old teams"], ["account", "Account", "sign in email password"], ["settings", "Settings", "preferences"],
+  ["archive", "Archive", "old teams"], ["account", "Account", "sign in email password"], ["settings", "Settings", "preferences"], ["help", "Quick guides", "help how to tutorial"],
 ];
 const SETTINGS: [string, string][] = [["Setup check", "settings"], ["Plans and billing", "settings"], ["Theme and text size", "settings"], ["Import stats from another app", "team"], ["Export to MaxPreps", "stats"], ["New tournament", "tournament/new"]];
 

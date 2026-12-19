@@ -66,7 +66,7 @@ export function StatsPage() {
     {recap && single && <RecapVideo m={single.m} R={single.R} onClose={() => setRecap(false)} />}
     {seasonRecap && S.kind === "games" && <RecapVideo season={{ items: S.items.filter(({ m }) => !m.imported?.season).slice().sort((a, b) => b.m.date.localeCompare(a.m.date)), name: seasonsOf().find((x) => x.id === ui.statsSeason)?.name || "Season" }} onClose={() => setSeasonRecap(false)} />}
     <div className="pagehead"><h1>Stats</h1>
-      <div className="row">
+      <div className="row exports" role="group" aria-label="Share and export">
         {!can("exports") && <span className="small muted">Downloads, graphics and videos: Team plan</span>}
         {can("exports") && <button className="btn sm" onClick={() => exportSheet(S, A)}>Download spreadsheet</button>}
         {can("exports") && !single && S.kind === "games" && S.items.length > 0 && <button className="btn sm" onClick={() => { const se = seasonsOf().find((x) => x.id === ui.statsSeason); download(`${t.name} ${se?.name || "season"} report.html`.replace(/[^\w\- .]+/g, ""), seasonReportHtml(S.items, se), "text/html"); toast("Season report saved. Open it to print or share."); }}>Season report</button>}

@@ -22,6 +22,8 @@ export interface TeamSettings {
   askOpp: boolean;         // ask for their jersey number
   /** after our attacks, offer the set type and blockers (off unless turned on) */
   askAtk?: boolean;
+  /** swipe a court player up for an attack attempt, down for a dig (off unless turned on) */
+  swipe?: boolean;
   hideZones: boolean;      // hide zone numbers on drawing boards
 }
 /** Kinds of play that can ask "where did the ball land?", the choices for each, and what the old on/off switch meant. */

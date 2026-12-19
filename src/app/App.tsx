@@ -45,6 +45,7 @@ const CourtPage = lazy(() => import("../features/court/CourtPage").then((m) => (
 const SettingsPage = lazy(() => import("../features/settings/SettingsPage").then((m) => ({ default: m.SettingsPage })));
 const PlayerPage = lazy(() => import("../features/player/PlayerPage").then((m) => ({ default: m.PlayerPage })));
 const LivePage = lazy(() => import("../features/live/LivePage").then((m) => ({ default: m.LivePage })));
+const HelpPage = lazy(() => import("../features/help/HelpPage").then((m) => ({ default: m.HelpPage })));
 const BenchPage = lazy(() => import("../features/bench/BenchPage").then((m) => ({ default: m.BenchPage })));
 const AdminPage = lazy(() => import("../features/admin/AdminPage").then((m) => ({ default: m.AdminPage })));
 const TryoutsPage = lazy(() => import("../features/tryouts/TryoutsPage").then((m) => ({ default: m.TryoutsPage })));
@@ -142,6 +143,7 @@ export function App() {
     case "court": body = <CourtPage />; break;
     case "team": body = <TeamPage sub={route.id} />; break;
     case "settings": body = <SettingsPage />; break;
+    case "help": body = <HelpPage key={route.id || "all"} id={route.id} />; break;
     case "admin": body = <AdminPage />; break;
     case "player": body = <PlayerPage id={route.id!} />; break;
     case "live": body = <LivePage />; break;
@@ -157,12 +159,13 @@ export function App() {
       <button className="tab wide-only qs-open" onClick={openSearch} title={state.prefs.navMini ? "Search (Ctrl+K)" : undefined} aria-label="Search (Ctrl+K)" aria-keyshortcuts="Control+K Meta+K /"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5" /><path d="m16 16 4.5 4.5" /></svg><span>Search</span><kbd>{navigator.platform?.includes("Mac") ? "⌘K" : "Ctrl K"}</kbd></button>
       <NavGroups page={page} viewer={viewer} />
       <AccountChip />
+      <a className="tab wide-only" href="#/help" aria-current={page === "help" ? "page" : undefined} title={state.prefs.navMini ? "Quick guides" : undefined}><Icon name="help" /><span>Guides</span></a>
       <a className="tab wide-only" href="#/settings" aria-current={page === "settings" ? "page" : undefined} title={state.prefs.navMini ? "Settings" : undefined}><Icon name="settings" /><span>Settings</span></a>
       <button className="tab wide-only nav-fold" onClick={() => { document.body.classList.add("nav-anim"); setTimeout(() => document.body.classList.remove("nav-anim"), 300); setPrefs({ navMini: !state.prefs.navMini }); }} aria-label={state.prefs.navMini ? "Expand the sidebar" : "Collapse the sidebar"} title={state.prefs.navMini ? "Expand the sidebar" : "Collapse the sidebar"}><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M9 4v16" />{state.prefs.navMini ? <path d="m13 10 2 2-2 2" /> : <path d="m16 10-2 2 2 2" />}</svg><span>Collapse</span></button>
     </nav>
     <div className="content">
       <div className="mobilebar"><img className="brandmark" src="brand/mark-white.png" alt="" width="24" height="24" /><b>FloorCall</b><TeamMenu /><button className="qs-mob" onClick={openSearch} aria-label="Search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5" /><path d="m16 16 4.5 4.5" /></svg></button>{user ? <a className={"avatar " + syncDot()} href="#/account" aria-label="Account">{user.email.slice(0, 1).toUpperCase()}</a> : null}</div>
-      {showBoard && page !== "live" && <Scoreboard />}
+      {showBoard && page !== "live" && <Scoreboard compact={page !== "track" && page !== "practice"} />}
       {t?.archived && page !== "archive" && <div className="banner" role="status" style={{ marginTop: 12 }}><p><b>{t.name} is archived.</b> Everything is here to look back on; it's out of your team list.</p><button className="btn sm" onClick={() => { archiveTeam(t.id, false); }}>Bring it back</button><a className="btn sm ghost" href="#/archive">Archive</a>{!liveTeams().some((x) => !x.archived) && <button className="btn sm ghost" onClick={() => { setPrefs({ teamId: null }); location.hash = "#/home"; }}>Close</button>}</div>}
       {!state.persistent && <div className="banner warn" style={{ marginTop: 12 }}><p>This browser isn't letting FloorCall save. Stats will be lost when you close it. Try a regular (not private) window.</p></div>}
       {ui.previewPlayer && <div className="preview-bar" role="status"><span><b>Players' view.</b> This is what your players and families see when they join {t?.name || "the team"} with a view-only code.</span><button className="btn sm" onClick={() => { setUi({ previewPlayer: false }); go("settings"); }}>Exit preview</button></div>}
@@ -218,6 +221,7 @@ function MoreSheet({ page, allowed, close }: { page: string; allowed: (x: [strin
       <div className="more-group"><div className="more-gh">You</div><div className="more-grid">
         <a href="#/account" aria-current={page === "account" ? "page" : undefined}><Icon name="account" /><span>Account</span></a>
         <a href="#/settings" aria-current={page === "settings" ? "page" : undefined}><Icon name="settings" /><span>Settings</span></a>
+        <a href="#/help" aria-current={page === "help" ? "page" : undefined}><Icon name="help" /><span>Guides</span></a>
       </div></div>
     </div>
   </div>;

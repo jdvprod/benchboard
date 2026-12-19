@@ -460,6 +460,71 @@ const scenarios = {
     ok(`speed: every screen and tab opens in under ${LIMIT} ms with a long season`, !slow.length, slow.join(" | "));
     ok("speed: no page errors", !p.errors.length, p.errors.slice(0, 3).join(" | "));
   },
+  /** On an iPad held sideways (the usual stat device) every stat button sits beside the court, on screen without scrolling. */
+  async padreach(browser) {
+    for (const size of [{ width: 1180, height: 820 }, { width: 1366, height: 1024 }, { width: 820, height: 1180 }]) {
+      const p = await newPage(browser, { size }); await go(p, "sample"); await p.waitForTimeout(700); await go(p, "track"); await p.waitForTimeout(500);
+      // the bottom tab bar covers the foot of the screen on tablets; the sample team's banner is left out (real teams don't have it)
+      await p.evaluate(() => document.querySelectorAll(".banner").forEach((b) => { if (/Sample team\./.test(b.textContent || "")) b.remove(); })); await p.waitForTimeout(100);
+      const navTop = await p.evaluate(() => { const n = document.querySelector("nav.nav"), r = n && n.getBoundingClientRect(); return r && r.top > innerHeight / 2 ? r.top : innerHeight; });
+      const vis = async (name) => { const b = p.locator(".pad").getByRole("button", { name, exact: true }).first(), r = await b.boundingBox(); return !!r && r.y >= 0 && r.y + r.height <= navTop; };
+      const all = []; for (const n of ["Kill", "Dig", "Cover", "Ace", "Solo block", "Their error", "Their kill"]) if (!(await vis(n))) all.push(n);
+      ok(`pad reach ${size.width}x${size.height}: every stat button is on screen beside the court`, !all.length, "off screen: " + all.join(", "));
+      const court = await p.locator(".pl", { hasText: "Maya" }).first().boundingBox(), kill = await p.locator(".pad").getByRole("button", { name: "Kill", exact: true }).boundingBox();
+      if (size.width > size.height) ok(`pad reach ${size.width}x${size.height}: the buttons are right of the court, not under it`, !!court && !!kill && kill.x > court.x + court.width);
+      else ok(`pad reach ${size.width}x${size.height}: the buttons come before the bench`, kill.y < (await p.locator(".bench-row").boundingBox()).y);
+      // still works: pick a player, tap a button beside the court
+      await p.locator(".pl", { hasText: "Maya" }).first().click(); await p.locator(".pad").getByRole("button", { name: "Dig", exact: true }).click(); await p.waitForTimeout(250);
+      ok(`pad reach ${size.width}x${size.height}: a tap beside the court records the play`, /Maya[^\n]*Dig/.test(await p.locator(".card", { hasText: "Recent" }).first().innerText()));
+      ok("pad reach: no page errors", !p.errors.length, p.errors.slice(0, 2).join(" | ")); await p.context().close();
+    }
+  },
+  /** Swipe shortcuts: off by default; on, a court player swiped up is an attack attempt, down a dig, and a tap still selects. */
+  async swipe(browser) {
+    for (const opts of [{}, { phone: true }]) {
+      const tag = opts.phone ? "phone" : "desktop", p = await newPage(browser, opts); await go(p, "sample"); await p.waitForTimeout(700); await go(p, "track"); await p.waitForTimeout(400);
+      const recent = async () => (await p.locator(".card", { hasText: "Recent" }).first().innerText());
+      const swipe = async (name, dy) => { await p.locator(".courtgrid .pl", { hasText: name }).first().evaluate((e) => e.scrollIntoView({ block: "center" })); const b = await p.locator(".courtgrid .pl", { hasText: name }).first().boundingBox(); const x = b.x + b.width / 2, y = b.y + b.height / 2;
+        await p.mouse.move(x, y); await p.mouse.down(); await p.mouse.move(x, y + dy / 2); await p.mouse.move(x, y + dy); await p.mouse.up(); await p.waitForTimeout(250); };
+      const before = await recent(); await swipe("Maya", -60);
+      ok(`swipe ${tag}: off by default, a swipe records nothing`, (await recent()) === before);
+      if (await p.locator(".actsheet").count()) await p.locator(".actsheet").getByRole("button", { name: "Close" }).click();
+      await go(p, "settings"); await p.getByLabel("Swipe shortcuts").check(); await go(p, "track"); await p.waitForTimeout(300);
+      ok(`swipe ${tag}: the hint says how`, /Swipe a player up for an attempt, down for a dig/.test(await p.locator(".hint").innerText()));
+      await swipe("Riley", -60); ok(`swipe ${tag}: up is an attack attempt`, /Riley[^\n]*Attack attempt/.test((await recent()).split("\n").slice(0, 3).join("\n")), JSON.stringify((await recent()).slice(0, 160)));
+      await swipe("Riley", 60); ok(`swipe ${tag}: down is a dig`, /Riley[^\n]*Dig/.test((await recent()).split("\n").slice(0, 3).join("\n")), JSON.stringify((await recent()).slice(0, 160)));
+      ok(`swipe ${tag}: a swipe doesn't stop to ask where it landed (that's the fast path), and offers Undo`, (await p.locator(".followsheet, [aria-label^='Where did']").count()) === 0 && /Undo/.test(await p.locator(".toast").last().innerText().catch(() => "")));
+      ok(`swipe ${tag}: nobody is left selected after a swipe`, (await p.locator('.pl[aria-pressed="true"]').count()) === 0 && (await p.locator(".actsheet").count()) === 0);
+      await p.locator(".courtgrid .pl", { hasText: "Kenzie" }).first().click(); await p.waitForTimeout(200);
+      ok(`swipe ${tag}: a tap still just selects`, (await p.locator('.pl[aria-pressed="true"]').count()) === 1);
+      // tapping a tab opens that screen at the top, even after scrolling far down another one
+      await go(p, "settings"); await p.evaluate(() => scrollTo(0, document.body.scrollHeight)); await p.waitForTimeout(150);
+      await p.locator('nav.nav a[href="#/track"]:visible').first().click(); await p.waitForTimeout(300);
+      ok(`nav ${tag}: a tab opens its screen at the top`, (await p.evaluate(() => scrollY)) < 5, String(await p.evaluate(() => scrollY)));
+      ok(`swipe ${tag}: no page errors`, !p.errors.length, p.errors.slice(0, 2).join(" | ")); await p.context().close();
+    }
+  },
+  /** Quick guides: listed, searchable, linkable, and each one leads to its screen. */
+  async guides(browser) {
+    for (const opts of [{}, { phone: true }]) {
+      const tag = opts.phone ? "phone" : "desktop", p = await newPage(browser, opts); await go(p, "sample"); await p.waitForTimeout(600);
+      if (opts.phone) { await p.getByRole("button", { name: /More/ }).last().click().catch(() => {}); await p.waitForTimeout(200); }
+      await p.locator('a[href="#/help"]:visible').first().click(); await p.waitForTimeout(400);
+      ok(`guides ${tag}: reachable from the ${opts.phone ? "More menu" : "sidebar"}`, (await p.getByRole("heading", { name: "Quick guides" }).count()) === 1);
+      ok(`guides ${tag}: ten guides`, (await p.locator(".help-g").count()) === 10);
+      await p.getByLabel("Search the guides").fill("maxpreps"); await p.waitForTimeout(200);
+      ok(`guides ${tag}: search finds the export guide, opened`, (await p.locator(".help-g").count()) === 1 && (await p.locator(".help-g[open]").count()) === 1 && /MaxPreps sheet/.test(await p.locator(".help-g").innerText()));
+      await p.getByRole("button", { name: "Go to Stats" }).click(); await p.waitForTimeout(300);
+      ok(`guides ${tag}: the guide's button opens its screen`, /#\/stats/.test(p.url()));
+      await go(p, "help/faster"); await p.waitForTimeout(300);
+      ok(`guides ${tag}: a link opens one guide`, (await p.locator("#guide-faster[open]").count()) === 1 && (await p.locator(".help-g[open]").count()) === 1, (await p.locator(".help-g[open]").getAttribute("id")) + " open, url " + p.url());
+      await p.getByLabel("Search the guides").fill("zzzz"); ok(`guides ${tag}: no match says what to try`, /Try one word/.test(await p.locator("main, .page").first().innerText()));
+      { const ax = await a11y(p); ok(`guides ${tag}: controls all have names`, !ax.length, ax.join(" | ")); }
+      ok(`guides ${tag}: no page errors`, !p.errors.length, p.errors.slice(0, 2).join(" | ")); await p.context().close();
+    }
+    const s = await newPage(browser, {}); await go(s, "sample"); await s.waitForTimeout(500); await go(s, "settings");
+    await s.locator(".card", { hasText: "Help and feedback" }).getByRole("link", { name: "Quick guides" }).click(); await s.waitForTimeout(300); ok("guides: Settings links to them", /#\/help/.test(s.url())); await s.context().close();
+  },
   async tour(browser) {
     for (const opts of [{}, { phone: true }, { phone: true, dark: true }, { tablet: true }]) {
       const tag = opts.phone ? (opts.dark ? "phone dark" : "phone") : opts.tablet ? "tablet" : "desktop", p = await newPage(browser, opts);
@@ -1522,6 +1587,42 @@ const scenarios = {
   },
   // A real-length game film (LONGFILM=/path/to/file.mp4, LONGTRUTH=whistle times as JSON [[serve, end], ...]).
   // Not in the normal run: it takes minutes. Measures finding rallies, memory, seeking and statting late in the film.
+  /** Screenshots of every screen, phone and iPad, with the sample team and a fresh first run, into $SHOTS (default /tmp/shots). (node e2e/run.cjs _shots) */
+  async _shots(browser) {
+    const dir = process.env.SHOTS || "/tmp/shots"; fs.mkdirSync(dir, { recursive: true });
+    const routes = (process.env.ROUTES || "home,track,lineup,matchup,practice,stats,court,team,film,tryouts,settings,live,bench,account,schedule,beach,lessons").split(",");
+    for (const opts of (process.env.SIZES || "phone,tablet").split(",").map((k) => ({ [k]: true }))) {
+      const tag = opts.phone ? "phone" : "tablet";
+      if (!process.env.NOFRESH) { // first run, no team
+        const f = await newPage(browser, opts); await f.goto(U + "#/"); await f.waitForTimeout(900); await f.screenshot({ path: `${dir}/${tag}-00-first.png`, fullPage: true }); await f.context().close();
+      }
+      const p = await newPage(browser, opts); await go(p, "sample"); await p.waitForTimeout(900);
+      for (const r of routes) { await go(p, r); await p.waitForTimeout(500); await p.screenshot({ path: `${dir}/${tag}-${r}.png`, fullPage: !!process.env.FULL }); }
+      ok("shots: no page errors " + tag, !p.errors.length, p.errors.slice(0, 3).join(" | ")); await p.context().close();
+    }
+  },
+  /** Phone tracking flow screenshots: tap a player, then an action. (node e2e/run.cjs _shotstrack) */
+  async _shotstrack(browser) {
+    const dir = process.env.SHOTS || "/tmp/shots"; fs.mkdirSync(dir, { recursive: true });
+    const p = await newPage(browser, { phone: true }); await go(p, "sample"); await p.waitForTimeout(800); await go(p, "track"); await p.waitForTimeout(600);
+    await p.locator(".pl", { hasText: "Maya" }).first().click(); await p.waitForTimeout(400); await p.screenshot({ path: `${dir}/t1-picked.png` });
+    await p.locator(".actsheet").getByRole("button", { name: "Kill", exact: true }).click(); await p.waitForTimeout(500); await p.screenshot({ path: `${dir}/t2-after-kill.png` });
+    const L = await newPage(browser, { size: { width: 1180, height: 820 } }); await go(L, "sample"); await L.waitForTimeout(800); await go(L, "track"); await L.waitForTimeout(600); await L.screenshot({ path: `${dir}/t3-ipad-landscape.png` });
+    await L.context().close();
+    const P = await newPage(browser, { tablet: true }); await go(P, "sample"); await P.waitForTimeout(800); await go(P, "track"); await P.waitForTimeout(600);
+    await P.locator(".pl", { hasText: "Maya" }).first().click(); await P.waitForTimeout(400); await P.screenshot({ path: `${dir}/t4-ipad-picked.png` });
+    await P.context().close();
+    await p.context().close();
+  },
+  /** A brand-new coach on a phone, no account: what they see step by step. (node e2e/run.cjs _shotsnew) */
+  async _shotsnew(browser) {
+    const dir = process.env.SHOTS || "/tmp/shots"; fs.mkdirSync(dir, { recursive: true });
+    const p = await newPage(browser, { phone: true }); await p.goto(U + "#/"); await p.waitForTimeout(800);
+    await p.getByRole("button", { name: "Use without an account" }).click(); await p.waitForTimeout(700); await p.screenshot({ path: `${dir}/n1.png`, fullPage: true });
+    const steps = process.env.STEPS ? JSON.parse(process.env.STEPS) : [];
+    let i = 2; for (const st of steps) { if (st.click) await p.getByRole("button", { name: st.click, exact: !!st.exact }).first().click(); if (st.fill) await p.getByLabel(st.fill[0]).first().fill(st.fill[1]); if (st.go) await go(p, st.go); await p.waitForTimeout(600); await p.screenshot({ path: `${dir}/n${i++}.png`, fullPage: true }); }
+    ok("new coach: no page errors", !p.errors.length, p.errors.slice(0, 2).join(" | ")); await p.context().close();
+  },
   async _longfilm(browser) {
     const file = process.env.LONGFILM, truth = process.env.LONGTRUTH ? JSON.parse(require("fs").readFileSync(process.env.LONGTRUTH, "utf8")) : null;
     if (!file) { ok("set LONGFILM to a video file", false); return; }

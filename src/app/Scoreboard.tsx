@@ -8,13 +8,18 @@ export function sideNames(m: { scrim: any; opp: string }, teamName: string) {
   return m.scrim ? { us: m.scrim.a.name, them: m.scrim.b.name } : { us: teamName, them: m.opp };
 }
 
-export function Scoreboard() {
+export function Scoreboard({ compact = false }: { compact?: boolean } = {}) {
   const t = team(), m = currentMatch(), R = replayOf(m);
   if (!t || !m || !R || !R.cur) return null;
   const c = R.cur, names = sideNames(m, t.name), run = runOf(c), srv = serverOf(c);
   const dots = (n: number) => "●".repeat(Math.max(0, 2 - n)) + "○".repeat(Math.min(2, n));
   const fix = () => { setUi({ panel: "fix" }); go(m.kind === "match" ? "track" : "practice"); };
   const unit = m.scrim ? "Game" : "Set";
+  // away from the tracker, a one-line bar: the score at a glance and a way back, without taking a third of a phone screen
+  if (compact) return <header className="board mini"><button className="mini-row" onClick={() => go(m.kind === "match" ? "track" : "practice")} aria-label={`${unit} ${c.n}: ${names.us} ${c.us}, ${names.them} ${c.them}. Back to the match`}>
+    <span className="live-dot" aria-hidden="true" /><span className="mini-set">{unit} {c.n}</span>
+    <span className="mini-score"><span className="mtn">{names.us}</span><b className="mus">{c.us}</b><span className="mdash">–</span><b className="mthem">{c.them}</b><span className="mtn">{names.them}</span></span>
+    <span className="mini-sets">{R.wonUs}–{R.wonThem}</span><span className="mini-go">Back to match ›</span></button></header>;
   return (
     <header className="board">
       <div className="score">

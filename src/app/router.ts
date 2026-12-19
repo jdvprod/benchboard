@@ -11,6 +11,13 @@ export function go(page: string, id?: string) {
   if (location.hash !== h) location.hash = h; else window.dispatchEvent(new HashChangeEvent("hashchange"));
   window.scrollTo({ top: 0 });
 }
+/** A tapped link to another screen (the tab bar, "See all" links) opens it at the top, like go() does. The browser's own
+ * back and forward still put you back where you were. */
+let linkNav = false;
+if (typeof document !== "undefined") {
+  document.addEventListener("click", (e) => { const a = (e.target as Element | null)?.closest?.("a[href^='#/']"); if (a && !(e as MouseEvent).defaultPrevented) linkNav = true; }, true);
+  window.addEventListener("hashchange", () => { if (linkNav) { linkNav = false; window.scrollTo({ top: 0 }); } });
+}
 export function useRoute(): Route {
   const [r, setR] = useState(parse());
   useEffect(() => { const f = () => setR(parse()); window.addEventListener("hashchange", f); return () => window.removeEventListener("hashchange", f); }, []);

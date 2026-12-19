@@ -133,7 +133,10 @@ export function Tracker({ m }: { m: Match }) {
     return true;
   };
   recRef.current = (k) => { const ok = record(k); if (ok && ui.sel && !(ACTIONS[k] as any).team) setUi({ sel: null }); return ok; };
+  swipeRec = t.settings.swipe && !scr && jobOf(m) !== "score" && trackMode(m) !== "points" ? (k, id) => { const ok = record(k, { p: id, quiet: true }) !== false; if (ok) { if (ui.sel) setUi({ sel: null }); toast(playerName(id) + " · " + (ACTIONS[k] as any).long, { label: "Undo", fn: () => { const u = undoLast(m.id); if (u) toast("Undid " + describe(u as any)); } }); } return ok; } : null;
   const focus = !!(state.prefs.labsFocus && state.prefs.focus);
+  // side by side on a wide screen (an iPad held sideways, a laptop): the court on the left, the stat buttons right next to it, both on screen
+  const padRight = useWide(1000) && !focus;
 
   return (
     <div className={"stack" + (focus ? " focus" : "")}>
@@ -149,10 +152,16 @@ export function Tracker({ m }: { m: Match }) {
           {scr ? <ScrimPlayers m={m} /> : <CourtPlayers m={m} c={c} />}
           <PlannedSub c={c} m={m} />
           <Hint c={c} m={m} />
+          {!padRight && <>
           <Pad m={m} c={c} setA={setA} mA={mA} record={record} />
           <div className="legend"><span><span className="sw" style={{ background: "var(--us)" }} />Point to {names.us}</span><span><span className="sw" style={{ background: "var(--them)" }} />Point to {names.them}</span><span><span className="sw" style={{ background: "var(--line)" }} />No point, rally continues</span></div>
+          </>}
         </div>
         {!focus && <div className="stack">
+          {padRight && <>
+          <Pad m={m} c={c} setA={setA} mA={mA} record={record} side />
+          <div className="legend"><span><span className="sw" style={{ background: "var(--us)" }} />Point to {names.us}</span><span><span className="sw" style={{ background: "var(--them)" }} />Point to {names.them}</span><span><span className="sw" style={{ background: "var(--line)" }} />No point, rally continues</span></div>
+          </>}
           {scr ? <ScrimSummary m={m} c={c} /> : <SetSummary c={c} setA={setA} />}
           {!scr && <FlagsCard R={R} m={m} />}
           <DoublesCard m={m} R={R} />
@@ -164,6 +173,13 @@ export function Tracker({ m }: { m: Match }) {
       {keyHelp && <KeyHelp onClose={() => setKeyHelp(false)} />}
     </div>
   );
+}
+
+/** True while the window is at least this wide. */
+function useWide(px: number) {
+  const q = `(min-width: ${px}px)`, [on, setOn] = useState(() => typeof matchMedia !== "undefined" && matchMedia(q).matches);
+  useEffect(() => { if (typeof matchMedia === "undefined") return; const mq = matchMedia(q), f = () => setOn(mq.matches); mq.addEventListener("change", f); return () => mq.removeEventListener("change", f); }, [q]);
+  return on;
 }
 
 /* ---------- a parent's livestream, on the bench ---------- */
@@ -423,12 +439,42 @@ function TeamsPanel({ m }: { m: Match }) {
 }
 
 /* ---------- players ---------- */
+/** Swipe shortcuts (Settings): set by the tracker while they're on, so a court player can be swiped up (attack attempt) or down (dig). */
+let swipeRec: null | ((k: ActionCode, id: string) => boolean) = null;
+const SWIPE_PX = 34;
+let x0 = 0, y0 = 0, lx = 0, ly = 0, fired = false; // one finger at a time
+function swipeProps(id: string) {
+  if (!swipeRec) return {};
+  return {
+    "data-swipe": "1",
+    // follow the finger on the window, not the tile: it usually ends the swipe over another tile or off the court
+    onPointerDown: (e: { clientX: number; clientY: number; button: number }) => {
+      if (e.button > 0) return;
+      x0 = lx = e.clientX; y0 = ly = e.clientY; fired = false;
+      const move = (ev: PointerEvent | MouseEvent) => { lx = ev.clientX; ly = ev.clientY; };
+      const done = (ev?: PointerEvent | MouseEvent) => {
+        if (ev && ev.type !== "pointercancel") { lx = ev.clientX; ly = ev.clientY; }
+        removeEventListener("pointermove", move, true); removeEventListener("mousemove", move, true);
+        removeEventListener("pointerup", done, true); removeEventListener("mouseup", done, true); removeEventListener("pointercancel", done, true);
+        const dx = lx - x0, dy = ly - y0;
+        if (fired || Math.abs(dy) < SWIPE_PX || Math.abs(dy) < Math.abs(dx) * 1.4 || !swipeRec) return;
+        fired = true; swipeRec(dy < 0 ? "TA" : "D", id);
+        setTimeout(() => { fired = false; }, 350); // swallow the click that follows the swipe, then forget it
+      };
+      addEventListener("pointermove", move, true); addEventListener("mousemove", move, true);
+      addEventListener("pointerup", done, true); addEventListener("mouseup", done, true); addEventListener("pointercancel", done, true);
+    },
+    onDragStart: (e: { preventDefault(): void }) => e.preventDefault(),
+    onClickCapture: (e: { preventDefault(): void; stopPropagation(): void }) => { if (fired) { e.preventDefault(); e.stopPropagation(); } }, // the swipe already recorded; don't also select
+  };
+}
+
 function PlayerButton({ id, cls = "", server, drag, drop }: { id: string; cls?: string; server?: boolean; drag?: boolean; drop?: boolean }) {
   const p = player(id);
   if (!p) return <button className="pl" disabled><span className="n">?</span><span className="nm">Removed</span></button>;
   const isLib = cls.includes("lib");
   return <button className={"pl " + cls} aria-pressed={ui.sel === id} onClick={() => setUi({ sel: ui.sel === id ? null : id })}
-    {...(drag ? { "data-drag": "bench", "data-drag-id": id } : {})} {...(drop ? { "data-drop": "court", "data-drop-id": id } : {})}>
+    {...(drag ? { "data-drag": "bench", "data-drag-id": id } : {})} {...(drop ? { "data-drop": "court", "data-drop-id": id } : {})} {...(drop || cls.includes("lib") ? swipeProps(id) : {})}>
     {server && <span className="srv"><Ball /></span>}{isLib && <span className="lb">L</span>}
     <span className="n">{p.num}</span><span className="nm">{p.first || p.last}</span><span className="ps">{p.pos}</span>
   </button>;
@@ -451,8 +497,8 @@ function CourtPlayers({ m, c }: { m: Match; c: SetState }) {
       </div>
       <Liberos m={m} c={c} bench={bench.map((p) => p.id)} libServing={libServing} />
     </div>
-    <div className="row between"><span className="label">Bench</span><span className="small muted">Drag a bench player onto a court player to sub</span></div>
-    <div className="players">
+    <div className="row between bench-head"><span className="label">Bench</span><span className="small muted">Drag a bench player onto a court player to sub</span></div>
+    <div className="players bench-row">
       {libServing && <PlayerButton id={L[0]} cls="bench" />}
       {bench.map((p) => <PlayerButton key={p.id} id={p.id} cls="bench" drag />)}
     </div>
@@ -500,23 +546,24 @@ function PlannedSub({ c, m }: { c: SetState; m: Match }) {
 
 function Hint({ c, m }: { c: SetState; m: Match }) {
   const srv = serverOf(c), job = jobOf(m);
+  const sw = swipeRec ? <span className="swipe-tip"> Swipe a player up for an attempt, down for a dig.</span> : null;
   if (job === "stats") return <div className="hint job-note"><b>Stats only.</b> What you enter here counts for players but never changes the score; another coach keeps score. {ui.sel ? <>Recording for <b>{playerName(ui.sel, "full")}</b>.</> : "Tap a player, then what they did."} <button className="linkish" onClick={() => setUi({ panel: "job" })}>Change</button>
     <label className="row small" style={{ gap: 6, marginTop: 6 }}><input type="checkbox" checked={ui.prevRally} onChange={(e) => setUi({ prevRally: e.target.checked })} /> Next entry belongs to the rally that just ended{c.rallies.length ? ` (${c.rallies[c.rallies.length - 1].w === "us" ? "our" : "their"} point)` : ""}</label></div>;
   if (job === "score") return <p className="hint job-note"><b>Score only.</b> Tap who won each rally; other coaches add the player stats. <button className="linkish" onClick={() => setUi({ panel: "job" })}>Change</button></p>;
   if (ui.sel) return <p className="hint">Recording for <b>{playerName(ui.sel, "full")}</b>{m.scrim ? ` (${m.scrim.b.ids.includes(ui.sel) ? m.scrim.b.name : m.scrim.a.name})` : ""}. Tap again to deselect.</p>;
   if (m.scrim) return <p className="hint">Tap a player from either team, then what they did. Points go to the right team automatically.</p>;
-  if (srv) return <p className="hint">Tap a player, then what they did. Serve buttons go to <b>{playerName(srv)}</b>{srv === c.lib ? " (libero)" : ""}, who's serving. <span className="kbd-tip muted">Laptop? Press <kbd>?</kbd> for keyboard entry.</span></p>;
-  return <p className="hint">{trackMode(m) === "points" ? "Tap who won each point. " : trackMode(m) === "basic" ? "Tap a player, then what they did. Opponent works without a player. " : "Tap a player, then what they did. Misc, Transition and Opponent work without a player. "}<span className="kbd-tip muted">Laptop? Press <kbd>?</kbd> for keyboard entry.</span></p>;
+  if (srv) return <p className="hint">{sw}{sw && " "}Tap a player, then what they did. Serve buttons go to <b>{playerName(srv)}</b>{srv === c.lib ? " (libero)" : ""}, who's serving. <span className="kbd-tip muted">Laptop? Press <kbd>?</kbd> for keyboard entry.</span> <a className="guide-link" href="#/help/faster">Faster ways to stat</a></p>;
+  return <p className="hint">{sw}{sw && " "}{trackMode(m) === "points" ? "Tap who won each point. " : trackMode(m) === "basic" ? "Tap a player, then what they did. Opponent works without a player. " : "Tap a player, then what they did. Misc, Transition and Opponent work without a player. "}<span className="kbd-tip muted">Laptop? Press <kbd>?</kbd> for keyboard entry.</span></p>;
 }
 
 /* ---------- pad ---------- */
-function Pad({ m, c, setA, mA, record }: { m: Match; c: SetState; setA: ReturnType<typeof aggregate>; mA: ReturnType<typeof aggregate>; record: (k: ActionCode) => boolean | void }) {
+function Pad({ m, c, setA, mA, record, side }: { m: Match; c: SetState; setA: ReturnType<typeof aggregate>; mA: ReturnType<typeof aggregate>; record: (k: ActionCode) => boolean | void; side?: boolean }) {
   const scr = m.scrim, sel = ui.sel, srv = serverOf(c);
   const selSide = scr && sel ? (scr.b.ids.includes(sel) ? "b" : "a") : null;
   const job = jobOf(m);
   const groups: [string, ActionCode[]][] = scr ? GROUPS.filter((g) => g[0] !== "Opponent").map(([g, ks]) => [g, ks.filter((k) => k !== "REF")] as [string, ActionCode[]]).concat([["Points", ["UP", "TP"]]]) : jobGroups(m);
   const srvSrc = sel ? mA.ps[sel] : setA.T, srvN = sel ? mA.srv[sel]?.n || 0 : setA.psc.n;
-  return <div className="pad">{groups.map(([g, ks]) => <div className="grp" key={g}><div className="label">{g}</div><div className="acts">
+  return <div className={"pad" + (side ? " side" : "")}>{groups.map(([g, ks]) => <div className="grp" key={g}><div className="label">{g}</div><div className="acts">
     {ks.map((k) => {
       const a: any = ACTIONS[k];
       let label = a.label, cls = a.point || "";
@@ -654,7 +701,8 @@ function ActionSheet({ m, c, record }: { m: Match; c: SetState; record: (k: Acti
     <div className="as-grid">{groups.map(([g, ks]) => <div className="as-row" key={g}><span className="as-l">{g}</span><div className="as-b">{ks.map((k) => {
       const a: any = ACTIONS[k]; let cls = job === "stats" ? "" : a.point || ""; if (flip && cls) cls = cls === "us" ? "them" : "us";
       const label = ({ CE: "Comms", PE: "Position", TA: "Att." } as Record<string, string>)[k] || a.label.replace(/^Error · /, "Err ");
-      return <button key={k} className={"act " + cls} onClick={() => tap(k)}>{label}</button>;
+      const short = (k === "BS" || k === "BA") ? a.short : null; // the row already says Block; "Block as…" was cut off on phones
+      return <button key={k} className={"act " + cls} aria-label={short ? label : undefined} onClick={() => tap(k)}>{short || label}</button>;
     })}</div></div>)}</div>
   </div>;
 }
