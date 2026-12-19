@@ -224,6 +224,7 @@ async function shareRecap(m: import("../../data/model").Match, R: import("../../
 const NEWS_ID = "2026-12-19";
 const NEWS: [string, string, string][] = [
   ["Built for the iPad", "Held sideways, every stat button sits beside the court. No scrolling mid-rally.", "track"],
+  ["Their points in one tap", "On phones, Their error, kill, ace and point stay at the bottom of the screen.", "track"],
   ["Block covers", "A Cover button: counts as a dig, and Stats shows how many blocked swings you kept alive.", "stats"],
   ["Swipe shortcuts", "Turn them on in Settings: swipe a player up for an attempt, down for a dig.", "help/faster"],
   ["Sub back", "When a DS rotates to the front row, one tap brings back the player they replaced.", "help/first-match"],
