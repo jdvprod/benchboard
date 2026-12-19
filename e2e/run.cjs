@@ -599,6 +599,9 @@ const scenarios = {
     ok("opp bar: picking a player swaps it for that player's sheet", (await bar.count()) === 0 && (await p.locator(".actsheet").count()) === 1);
     await p.locator(".actsheet").getByRole("button", { name: "Close" }).click(); await p.waitForTimeout(150);
     ok("opp bar: and it comes back after", (await bar.count()) === 1);
+    // keeping only the score: the bar is who won the point
+    await p.locator("button.ctrl", { hasText: /^Tracking/ }).click(); await p.getByRole("button", { name: /^Score only/ }).click(); await p.getByRole("button", { name: "Done", exact: true }).click(); await p.waitForTimeout(250);
+    ok("opp bar: keeping score, it's Our point and Their point", /Our point/.test(await bar.innerText()) && /Their point/.test(await bar.innerText()) && (await bar.getByRole("button").count()) === 2, await bar.innerText().catch(() => "none"));
     const d = await newPage(browser, {}); await go(d, "sample"); await d.waitForTimeout(500); await go(d, "track"); await d.waitForTimeout(300);
     ok("opp bar: not on a wide screen (the buttons are beside the court there)", !(await d.locator(".oppbar").isVisible().catch(() => false))); await d.context().close();
     ok("opp bar: no page errors", !p.errors.length, p.errors.slice(0, 2).join(" | ")); await p.context().close();

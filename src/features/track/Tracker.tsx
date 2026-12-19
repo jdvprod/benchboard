@@ -744,7 +744,7 @@ function ActionSheet({ m, c, record }: { m: Match; c: SetState; record: (k: Acti
 
 /** Phones: with nobody picked, how the other side scored (or erred) sits above the tabs, so half of all points don't need
  * a scroll past the whole pad. Picking a player swaps it for that player's sheet. */
-const barGroup = (m: Match) => { const gs = jobGroups(m); return gs.find((x) => x[0] === "Opponent") || gs.find((x) => x[0] === "How they scored or erred") || gs.find((x) => x[0] === "Who won the point" || x[0] === "Score"); };
+const barGroup = (m: Match) => { const gs = jobGroups(m); return gs.find((x) => x[0] === "Opponent") || gs.find((x) => x[1].includes("UP") && x[1].includes("TP")); }; // full pad: their side; score-keeping: who won the point
 function OppBar({ m, record }: { m: Match; record: (k: ActionCode) => boolean | void }) {
   if (jobOf(m) === "stats") return null;
   const g = barGroup(m);
