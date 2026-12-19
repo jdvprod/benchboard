@@ -475,6 +475,7 @@ const scenarios = {
       else ok(`pad reach ${size.width}x${size.height}: the buttons come before the bench`, kill.y < (await p.locator(".bench-row").boundingBox()).y);
       // still works: pick a player, tap a button beside the court
       await p.locator(".pl", { hasText: "Maya" }).first().click(); await p.locator(".pad").getByRole("button", { name: "Dig", exact: true }).click(); await p.waitForTimeout(250);
+      if (size.width > size.height) ok(`pad reach ${size.width}x${size.height}: the last play shows by the court, with Undo`, /Maya[^\n]*Dig/.test(await p.locator(".lastline").innerText()) && (await p.locator(".lastline").getByRole("button", { name: "Undo" }).count()) === 1);
       ok(`pad reach ${size.width}x${size.height}: a tap beside the court records the play`, /Maya[^\n]*Dig/.test(await p.locator(".card", { hasText: "Recent" }).first().innerText()));
       ok("pad reach: no page errors", !p.errors.length, p.errors.slice(0, 2).join(" | ")); await p.context().close();
     }

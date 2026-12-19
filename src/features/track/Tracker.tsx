@@ -120,6 +120,7 @@ export function Tracker({ m }: { m: Match }) {
       }
     }
     const e = appendEvents(m.id, [ev]); if (!e) return false;
+    try { navigator.vibrate?.(10); } catch { /* not allowed */ } // a tick under the thumb: the stat landed, eyes stay on the court (Android; iPhones ignore it)
     if (o.op && !m.oppPlayers.includes(o.op)) patch("matches", m.id, { oppPlayers: m.oppPlayers.concat(o.op) });
     if (o.quiet) return true;
     let half = asksLoc(t.settings, code) ? LOCATION_HALF[code] || null : null;
@@ -152,6 +153,7 @@ export function Tracker({ m }: { m: Match }) {
           {scr ? <ScrimPlayers m={m} /> : <CourtPlayers m={m} c={c} />}
           <PlannedSub c={c} m={m} />
           <Hint c={c} m={m} />
+          {padRight && <LastEntry m={m} R={R} />}
           {!padRight && <>
           <Pad m={m} c={c} setA={setA} mA={mA} record={record} />
           <div className="legend"><span><span className="sw" style={{ background: "var(--us)" }} />Point to {names.us}</span><span><span className="sw" style={{ background: "var(--them)" }} />Point to {names.them}</span><span><span className="sw" style={{ background: "var(--line)" }} />No point, rally continues</span></div>
@@ -257,7 +259,7 @@ function ControlBar({ m, c, names }: { m: Match; c: SetState; names: { us: strin
       {m.scrim && <button className="ctrl" onClick={() => panel("teams")}>Edit teams<small>move players</small></button>}
       <button className="ctrl" onClick={() => panel("fix")}>Fix score<small>{c.us}–{c.them}</small></button>
       <button className="ctrl" onClick={() => panel("tag")}>Film tag<small>bookmark a moment</small></button>
-      <button className="ctrl" onClick={undo}>Undo<small>your last entry</small></button>
+      <button className="ctrl ctrl-undo" onClick={undo}>Undo<small>your last entry</small></button>
       <FocusToggle />
     </div>);
   return (<>
@@ -271,7 +273,7 @@ function ControlBar({ m, c, names }: { m: Match; c: SetState; names: { us: strin
       <button className="ctrl" onClick={() => panel("plan")}>Game plan<small>keys & threats</small></button>
       <button className={"ctrl" + (jobOf(m) !== "all" || trackMode(m) !== "full" || pickedGroups().length < STAT_GROUP_NAMES.length ? " on" : "")} onClick={() => panel("job")}>Tracking<small>{trackMode(m) === "points" ? "points only" : (trackMode(m) === "basic" ? "basic · " : "") + (jobOf(m) !== "score" && pickedGroups().length < STAT_GROUP_NAMES.length ? `${jobOf(m) === "all" ? "score + " : ""}${pickedGroups().length} of ${STAT_GROUP_NAMES.length}` : ({ all: "everything", score: "score only", stats: "stats only" } as const)[jobOf(m)])}</small></button>
       <button className="ctrl" onClick={() => panel("tag")}>Film tag<small>bookmark</small></button>
-      <button className="ctrl" onClick={undo}>Undo<small>your last entry</small></button>
+      <button className="ctrl ctrl-undo" onClick={undo}>Undo<small>your last entry</small></button>
       <FocusToggle />
       <EndMatch m={m} />
     </div></>);
@@ -616,6 +618,14 @@ export function logText(l: LogEntry, m: Match, teamName: string): string {
     case "sub": return `Sub: ${playerName(l.in)} in for ${playerName(l.out)}`;
     case "tag": return "Tag: " + l.note + (l.p ? " (" + playerName(l.p) + ")" : "");
   }
+}
+
+/** Beside the court (wide screens) the Recent list sits below the fold, so the last play stays in view under the buttons, with its undo. */
+function LastEntry({ m, R }: { m: Match; R: Replay }) {
+  const t = team()!, last = R.log.slice().reverse().find((l) => l.kind === "stat");
+  if (!last) return null;
+  return <div className="lastline" aria-live="polite"><span className="small muted">Last</span> <b>{logText(last, m, t.name)}</b>
+    {isMine(last.id) && <button className="btn sm ghost" onClick={() => { const u = undoLast(m.id); if (u) toast("Undid " + describe(u as any)); }}>Undo</button>}</div>;
 }
 
 function RecentCard({ m, R }: { m: Match; R: Replay }) {

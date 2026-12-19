@@ -1920,3 +1920,8 @@ body.nav-mini .qs-open kbd{display:none}
   .ptbl thead tr:first-child th:nth-child(-n+2){background:var(--surface)}
   .ptbl tr:nth-child(even) td:nth-child(-n+2){background:color-mix(in srgb,var(--surface) 94%,var(--ink))}
 }
+/* phones: the toolbar scrolls sideways, so Undo leads it instead of hiding past End match */
+@media (max-width:760px){ .ctrlbar .ctrl-undo{order:-1} }
+
+.lastline{display:flex;align-items:center;gap:8px;min-height:36px;padding:4px 10px;border:1px solid var(--line);border-radius:10px;background:var(--surface);font-size:14px}
+.lastline b{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
