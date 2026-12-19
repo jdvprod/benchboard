@@ -585,6 +585,23 @@ const scenarios = {
     await p.reload(); await p.waitForTimeout(700); await go(p, "home"); ok("whats new: and it stays away", (await p.locator(".whatsnew").count()) === 0);
     ok("whats new: no page errors", !p.errors.length, p.errors.slice(0, 2).join(" | ")); await p.context().close();
   },
+  /** Phones: their-side buttons stay pinned above the tabs while nobody is picked. */
+  async oppbar(browser) {
+    const p = await newPage(browser, { phone: true }); await go(p, "sample"); await p.waitForTimeout(600); await go(p, "track"); await p.waitForTimeout(400);
+    const bar = p.locator(".oppbar");
+    ok("opp bar: four their-side buttons, on screen without scrolling", (await bar.getByRole("button").count()) === 4 && (await bar.boundingBox()).y + 40 < 844);
+    ok("opp bar: the pad doesn't show the same buttons twice", (await p.getByRole("button", { name: "Their error", exact: true }).count()) === 1);
+    const before = (await score(p)); await bar.getByRole("button", { name: "Their error" }).click(); await p.waitForTimeout(250);
+    for (let i = 0; i < 2; i++) { const sk = p.getByRole("button", { name: "Skip", exact: true }); if (await sk.count()) { await sk.first().click(); await p.waitForTimeout(150); } }
+    ok("opp bar: Their error scores for us", (await score(p)) !== before && /14 SET 2/.test(await score(p)), await score(p));
+    await p.locator(".pl", { hasText: "Maya" }).first().click(); await p.waitForTimeout(200);
+    ok("opp bar: picking a player swaps it for that player's sheet", (await bar.count()) === 0 && (await p.locator(".actsheet").count()) === 1);
+    await p.locator(".actsheet").getByRole("button", { name: "Close" }).click(); await p.waitForTimeout(150);
+    ok("opp bar: and it comes back after", (await bar.count()) === 1);
+    const d = await newPage(browser, {}); await go(d, "sample"); await d.waitForTimeout(500); await go(d, "track"); await d.waitForTimeout(300);
+    ok("opp bar: not on a wide screen (the buttons are beside the court there)", !(await d.locator(".oppbar").isVisible().catch(() => false))); await d.context().close();
+    ok("opp bar: no page errors", !p.errors.length, p.errors.slice(0, 2).join(" | ")); await p.context().close();
+  },
   async tour(browser) {
     for (const opts of [{}, { phone: true }, { phone: true, dark: true }, { tablet: true }]) {
       const tag = opts.phone ? (opts.dark ? "phone dark" : "phone") : opts.tablet ? "tablet" : "desktop", p = await newPage(browser, opts);

@@ -1956,3 +1956,13 @@ body.nav-mini .qs-open kbd{display:none}
 
 .whatsnew .wn-list{margin:10px 0 0;padding-left:18px;display:grid;gap:6px;line-height:1.4}
 .whatsnew .wn-list a{color:inherit}
+
+/* phones: their-side buttons pinned above the tabs while nobody is picked */
+.oppbar{display:none}
+@media (max-width:760px){
+  .oppbar{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:5px;position:fixed;left:0;right:0;bottom:calc(var(--navh) + env(safe-area-inset-bottom,0px));z-index:44;background:var(--surface);border-top:1px solid var(--line);padding:6px 8px;box-shadow:0 -6px 18px rgba(0,0,0,.18)}
+  .oppbar .act{min-height:44px;padding:6px 2px;font-size:13.5px;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .stack:has(.oppbar){padding-bottom:62px}
+  .stack:has(.oppbar) ~ .toast,body:has(.oppbar) .toast{bottom:calc(var(--navh) + 70px + env(safe-area-inset-bottom,0px))}
+}
+@media (max-width:760px){ body:has(.oppbar) .pad .grp-inbar{display:none} }

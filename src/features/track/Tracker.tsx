@@ -174,6 +174,7 @@ export function Tracker({ m }: { m: Match }) {
       </div>
       <FollowSheet m={m} />
       {!ui.follow && <ActionSheet m={m} c={c} record={record} />}
+      {!ui.follow && !ui.sel && !scr && <OppBar m={m} record={record} />}
       {keyHelp && <KeyHelp onClose={() => setKeyHelp(false)} />}
     </div>
   );
@@ -588,7 +589,8 @@ function Pad({ m, c, setA, mA, record, side }: { m: Match; c: SetState; setA: Re
   const job = jobOf(m);
   const groups: [string, ActionCode[]][] = scr ? GROUPS.filter((g) => g[0] !== "Opponent").map(([g, ks]) => [g, ks.filter((k) => k !== "REF")] as [string, ActionCode[]]).concat([["Points", ["UP", "TP"]]]) : jobGroups(m);
   const srvSrc = sel ? mA.ps[sel] : setA.T, srvN = sel ? mA.srv[sel]?.n || 0 : setA.psc.n;
-  return <div className={"pad" + (side ? " side" : "")}>{groups.map(([g, ks]) => <div className="grp" key={g}><div className="label">{g}</div><div className="acts">
+  const inBar = !scr && job !== "stats" ? barGroup(m)?.[0] : null; // on phones these move to the bar above the tabs
+  return <div className={"pad" + (side ? " side" : "")}>{groups.map(([g, ks]) => <div className={"grp" + (g === inBar ? " grp-inbar" : "")} key={g}><div className="label">{g}</div><div className="acts">
     {ks.map((k) => {
       const a: any = ACTIONS[k];
       let label = a.label, cls = a.point || "";
@@ -738,6 +740,17 @@ function ActionSheet({ m, c, record }: { m: Match; c: SetState; record: (k: Acti
       return <button key={k} className={"act " + cls} aria-label={short ? label : undefined} onClick={() => tap(k)}>{short || label}</button>;
     })}</div></div>)}</div>
   </div>;
+}
+
+/** Phones: with nobody picked, how the other side scored (or erred) sits above the tabs, so half of all points don't need
+ * a scroll past the whole pad. Picking a player swaps it for that player's sheet. */
+const barGroup = (m: Match) => { const gs = jobGroups(m); return gs.find((x) => x[0] === "Opponent") || gs.find((x) => x[0] === "How they scored or erred") || gs.find((x) => x[0] === "Who won the point" || x[0] === "Score"); };
+function OppBar({ m, record }: { m: Match; record: (k: ActionCode) => boolean | void }) {
+  if (jobOf(m) === "stats") return null;
+  const g = barGroup(m);
+  if (!g) return null;
+  return <div className="oppbar" role="group" aria-label="Their side, no player needed">{g[1].map((k) => { const a: any = ACTIONS[k];
+    return <button key={k} className={"act " + (a.point || "")} onClick={() => record(k)}>{a.label}</button>; })}</div>;
 }
 
 /* ---------- keyboard help ---------- */
