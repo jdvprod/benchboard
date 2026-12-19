@@ -26,7 +26,9 @@ export function SettingsPage() {
   const counts = { teams: all("teams").length, players: all("players").length, matches: all("matches").length, events: all("logs").reduce((n, l) => n + l.events.length, 0) };
   return <div className="page" style={{ maxWidth: 820 }}>
     <div className="pagehead"><h1>Settings</h1></div>
-    <Card title="Look">
+    <nav className="set-jump" aria-label="Settings sections">{([["set-look", "Look"], ...(isViewer(t.id) ? [] : [["set-tracking", "Tracking"], ["set-families", "Families"]]), ["set-data", "Your data"], ["set-ai", "AI"], ["set-help", "Help"], ["set-privacy", "Privacy"]] as [string, string][]).map(([id, l]) =>
+      <button key={id} className="chip-btn" onClick={() => document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" })}>{l}</button>)}</nav>
+    <Card title="Look" id="set-look">
       <SetRow title="Theme"><Seg value={p.theme} onChange={(v) => setPrefs({ theme: v })} options={[["light", "Light"], ["dark", "Dark"]]} label="Theme" /></SetRow>
       <SetRow title="Text and button size" sub="Large is easier to hit on a tablet courtside."><Seg value={p.size} onChange={(v) => setPrefs({ size: v })} options={[["normal", "Normal"], ["large", "Large"]]} label="Size" /></SetRow>
       {!isViewer(t.id) && <SetRow title="Team color" sub="Lights up the scoreboard, the main buttons and your team's Live pages.">
@@ -35,7 +37,7 @@ export function SettingsPage() {
           <label className="swatch-own" title="Your own color"><input type="color" value={/^#[0-9a-f]{6}$/i.test(t.color || "") ? t.color : "#2A78AE"} onChange={(e) => patch("teams", t.id, { color: e.target.value })} aria-label="Your own team color" /></label>
         </div></SetRow>}
     </Card>
-    {!isViewer(t.id) && <Card title={`Tracking · ${t.name}`}>
+    {!isViewer(t.id) && <Card title={`Tracking · ${t.name}`} id="set-tracking">
       <SetRow title="What to track" sub="Full stats has every button. Basic stats is the box score: kills, attempts, errors, aces, serve errors, assists, blocks and digs. Points only just keeps score, rally by rally. You can also switch on the Track screen."><Seg value={can("fullStats") ? s.trackMode || "full" : s.trackMode === "points" ? "points" : "basic"} onChange={(v) => setSettings({ trackMode: v })} options={TRACK_MODES.filter(([k]) => k !== "full" || can("fullStats")).map(([k, l]) => [k, l] as [typeof k, string])} label="What to track" /></SetRow>
       <div className="setgroup">
         <div className="setgroup-hd"><b>Ask where the ball landed</b><span>After the play, tap the court. Feeds the tendency court and the Live court. Choose for each kind of play.</span></div>
@@ -56,7 +58,7 @@ export function SettingsPage() {
     </Card>}
     <PlanCard />
     <InstallCard />
-    {t && !isViewer(t.id) && <Card title="Families">
+    {t && !isViewer(t.id) && <Card title="Families" id="set-families">
       <SetRow title="Wait rule for playing-time talks" sub="Many clubs ask families to wait a day or two after a match before talking with a coach about playing time or decisions. If you have one, it shows on your team page on FloorCall Live, next to the family guide.">
         <Seg value={t.settings.waitRule || 0} onChange={(v) => setSettings({ waitRule: v || undefined })} options={[[0, "None"], [24, "24 hours"], [48, "48 hours"]]} label="Wait rule" />
       </SetRow>
@@ -76,7 +78,7 @@ export function SettingsPage() {
       <SetupCheck />
     </section>}
     {AI_MODE !== "off" && (admin || (t && !isViewer(t.id))) && <AiKey admin={admin} />}
-    <Card title="Your data">
+    <Card title="Your data" id="set-data">
       <p className="small">Saved on this device: {counts.teams} {counts.teams === 1 ? "team" : "teams"}, {counts.players} {counts.players === 1 ? "player" : "players"}, {counts.matches} {counts.matches === 1 ? "match or practice" : "matches and practices"}, {counts.events.toLocaleString()} recorded plays.</p>
       <p className="small muted" style={{ marginTop: 6 }}>{state.persistent ? "Your browser has agreed to keep this data." : "Your browser may clear this data if space runs low."} Save a backup from Team → Backup to move data to another device or keep a copy.</p>
       <div className="row" style={{ marginTop: 8 }}><button className="btn sm" onClick={() => go("team")}>Backup & restore</button><button className="btn sm" onClick={() => { location.reload(); toast("Reloaded"); }}>Reload app</button></div>
@@ -141,7 +143,7 @@ function AiKey(_: { admin: boolean }) {
     setTesting(false);
   };
   const off = !!state.prefs.noAi, limit = me?.limit ?? AI_DAILY_DEFAULT, mayKey = AI_MODE === "own-key" || !!me?.own_key || !!getKey();
-  return <Card title="AI features">
+  return <Card title="AI features" id="set-ai">
         <div className="stack">
           <SetRow title="Show AI buttons" sub="Match, practice and season reports, scouting reports, timeout talking points, player report cards, the film summary, and lineup and practice suggestions. Your stats, charts and clip searches never need AI. Saved on this device.">
             <Switch checked={!off} onChange={(v) => { setPrefs({ noAi: !v }); bump((x) => x + 1); }} label="Show AI buttons" /></SetRow>
@@ -272,7 +274,7 @@ export function diagnostics(): string {
 
 function HelpCard() {
   const report = () => window.open(contactUrl("app", "bug", diagnostics()), "_blank", "noopener");
-  return <Card title="Help and feedback">
+  return <Card title="Help and feedback" id="set-help">
     <div className="row">
       <a className="btn sm primary" href="#/help">Quick guides</a>
       <a className="btn sm" href={placeUrl("home")} target="_blank" rel="noopener">Everything FloorCall does</a>
@@ -289,7 +291,7 @@ function PrivacyCard() {
   const user = currentUser(), t = team();
   const [step, setStep] = useState<"idle" | "confirm" | "busy" | "deleted">("idle"), [typed, setTyped] = useState(""), [err, setErr] = useState("");
   const erase = async () => { await eraseDevice(); location.replace(location.pathname); };
-  return <Card title="Privacy and your data">
+  return <Card title="Privacy and your data" id="set-privacy">
     <div className="stack">
       <div className="row"><a className="btn sm" href={LEGAL.privacy} target="_blank" rel="noopener">Privacy Policy</a><a className="btn sm" href={LEGAL.terms} target="_blank" rel="noopener">Terms of Service</a>
         <a className="btn sm" href={LEGAL.consent + (t ? "#team=" + encodeURIComponent(t.name) : "")} target="_blank" rel="noopener">Parent and guardian form</a>

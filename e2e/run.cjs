@@ -524,6 +524,8 @@ const scenarios = {
       ok(`guides ${tag}: no page errors`, !p.errors.length, p.errors.slice(0, 2).join(" | ")); await p.context().close();
     }
     const s = await newPage(browser, {}); await go(s, "sample"); await s.waitForTimeout(500); await go(s, "settings");
+    await s.getByRole("navigation", { name: "Settings sections" }).getByRole("button", { name: "Help" }).click(); await s.waitForTimeout(700);
+    { const r = await s.locator("#set-help").boundingBox(); ok("settings: the section chips jump to a section", !!r && r.y >= 0 && r.y + 60 < 900 && (await s.evaluate(() => scrollY)) > 200, String(r && r.y)); }
     await s.locator(".card", { hasText: "Help and feedback" }).getByRole("link", { name: "Quick guides" }).click(); await s.waitForTimeout(300); ok("guides: Settings links to them", /#\/help/.test(s.url())); await s.context().close();
   },
   /** Sub back: a DS who rotates into the front row brings an offer to sub the player they replaced back in. */
