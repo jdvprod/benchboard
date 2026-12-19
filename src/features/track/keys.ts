@@ -5,7 +5,7 @@ import { ActionCode } from "../../sports/volleyball/actions";
 export const KEYMAP: [string, ActionCode, string][] = [
   ["k", "K", "Kill"], ["w", "KT", "Kill off the block (tool)"], ["t", "TA", "Attack attempt"], ["e", "AE", "Attack error"], ["r", "AB", "Attack blocked"],
   ["s", "SA", "Ace"], ["i", "SI", "Serve in"], ["n", "SEN", "Serve error, net"], ["o", "SEO", "Serve error, out"],
-  ["d", "D", "Dig"], ["x", "DE", "Dig error"],
+  ["d", "D", "Dig"], ["c", "CV", "Block cover"], ["x", "DE", "Dig error"],
   ["h", "AST", "Assist"], ["g", "SATT", "Set attempt"], ["l", "BHE", "Setting error"],
   ["b", "BS", "Solo block"], ["v", "BA", "Block assist"], ["u", "BT", "Block touch"], ["m", "BE", "Block / net error"],
   ["f", "FBR", "Free ball to us"],

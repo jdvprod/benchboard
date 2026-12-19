@@ -498,6 +498,8 @@ const scenarios = {
       ok(`swipe ${tag}: nobody is left selected after a swipe`, (await p.locator('.pl[aria-pressed="true"]').count()) === 0 && (await p.locator(".actsheet").count()) === 0);
       await p.locator(".courtgrid .pl", { hasText: "Kenzie" }).first().click(); await p.waitForTimeout(200);
       ok(`swipe ${tag}: a tap still just selects`, (await p.locator('.pl[aria-pressed="true"]').count()) === 1);
+      if (!opts.phone) { await p.keyboard.type("3"); await p.keyboard.press("c"); await p.waitForTimeout(250);
+        ok("keyboard: 3 then c is #3's block cover", /Lily[^\n]*Block cover/.test((await recent()).split("\n").slice(0, 6).join("\n")), JSON.stringify((await recent()).slice(0, 120))); }
       // tapping a tab opens that screen at the top, even after scrolling far down another one
       await go(p, "settings"); await p.evaluate(() => scrollTo(0, document.body.scrollHeight)); await p.waitForTimeout(150);
       await p.locator('nav.nav a[href="#/track"]:visible').first().click(); await p.waitForTimeout(300);

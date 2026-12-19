@@ -23,7 +23,7 @@ export const GUIDES: Guide[] = [
       "Swipes: turn on Swipe shortcuts in Settings. Swipe a player on the court up for an attack attempt, down for a dig. You get an Undo right after.",
       "Keyboard: turn on Type-in stat codes in Settings. 7k is #7 kill, 12ace is #12 ace, 4p3 is #4 passed a 3, 3cv is #3 block cover, ok11 is their #11 kill. Several on one line work too.",
       "Voice: with type-in codes on, tap the microphone and say plays like \"seven kill\" or \"their error\".",
-      "On a laptop, press ? on the Track screen for every keyboard shortcut.",
+      "On a laptop, type a jersey number then a letter (7 then k is a kill, 3 then c a block cover); press ? on the Track screen for every shortcut.",
     ], to: ["settings", "Open Settings"], words: "speed quick codes shortcuts gestures microphone" },
   { id: "bench", title: "Live stats on the bench for the other coaches", when: "One person stats, the staff watches the numbers.",
     steps: [
