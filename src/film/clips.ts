@@ -55,7 +55,7 @@ export const videoTime = (T: FilmTiming, id: string) => T.vt?.get(id) ?? (T.rall
 export const rallyTime = (T: FilmTiming, id: string) => T.rally?.get(id) || null;
 
 const HIGHLIGHT: Record<string, number> = { K: 5, KT: 5, SA: 5, BS: 5, BA: 4, BT: 2, D: 2, AST: 1, P3: 1 };
-const NAMES: Record<string, string> = { K: "Kill", KT: "Kill off the block", SA: "Ace", BS: "Solo block", BA: "Block", BT: "Block touch", D: "Dig", AST: "Set for a kill", P3: "Perfect pass", AE: "Attack error", AB: "Blocked", SEN: "Serve error", SEO: "Serve error", P0: "Shanked pass", DE: "Dig error", OK: "Their kill", OA: "Their ace", OE: "Their error" };
+const NAMES: Record<string, string> = { K: "Kill", KT: "Kill off the block", SA: "Ace", BS: "Solo block", BA: "Block", BT: "Block touch", D: "Dig", CV: "Block cover", AST: "Set for a kill", P3: "Perfect pass", AE: "Attack error", AB: "Blocked", SEN: "Serve error", SEO: "Serve error", P0: "Shanked pass", DE: "Dig error", OK: "Their kill", OA: "Their ace", OE: "Their error" };
 export const playName = (t: string, long?: string) => NAMES[t] || long || t;
 
 /** Clips for the plays in `log` that pass `keep`, against the match video. lead/tail in seconds.

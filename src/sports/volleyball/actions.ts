@@ -33,7 +33,7 @@ export const ACTIONS = {
   P1: { label: "1", long: "Pass 1" },
   P0: { label: "0", long: "Pass 0 (reception error)", point: "them" },
   D: { label: "Dig", long: "Dig" },
-  CV: { label: "Cover", long: "Block cover (kept our blocked attack alive)", short: "Cover" },
+  CV: { label: "Cover", long: "Block cover", short: "Cover" },
   DE: { label: "Dig error", long: "Dig error", point: "them" },
   FBR: { label: "Free ball to us", long: "Free ball received", team: true, short: "Free ball" },
   OVP: { label: "Overpass", long: "Overpass", optionalPlayer: true },
