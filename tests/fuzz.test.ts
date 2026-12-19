@@ -191,3 +191,16 @@ test("lineup fixes mid-set (rotation, serve, positions, libero) keep the lineup 
     aggregate(R.sets); situations(R.sets);
   }
 });
+
+import { hittingByRow } from "../src/sports/volleyball/splits";
+import { coverRate, digSuccess } from "../src/sports/volleyball/metrics";
+test("random matches: covers sit inside digs, rows inside swings, rates stay in range", () => {
+  for (let seed = 7000; seed < 7400; seed++) {
+    const { events } = randomMatch(seed), R = replay(events), A = aggregate(R.sets);
+    for (const [id, s] of Object.entries(A.ps)) assert.ok((s.D || 0) >= (s.CV || 0), `seed ${seed}: ${id} has more covers than digs`);
+    const rows = hittingByRow([R.log]);
+    assert.ok(rows.front.TA + rows.back.TA <= A.T.TA, `seed ${seed}: row splits count more swings than were taken`);
+    for (const L of [rows.front, rows.back]) assert.ok(L.K + L.AE <= L.TA, `seed ${seed}: a row line has more results than swings`);
+    for (const v of [coverRate(A), digSuccess(A)]) assert.ok(v == null || (v >= 0 && v <= 1), `seed ${seed}: a rate out of range: ${v}`);
+  }
+});
