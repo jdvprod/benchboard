@@ -290,8 +290,8 @@ export function analyze(raw: PoseFrame[], skill: Skill, opt: { /** net height in
     } else {
       const v0 = [fppa(ic, "l"), fppa(ic, "r")].filter((x): x is number => x != null), vmax = after.flatMap((i) => [fppa(i, "l"), fppa(i, "r")]).filter((x): x is number => x != null);
       const vi = v0.length ? Math.round(Math.max(...v0)) : null, vm = vmax.length ? Math.round(Math.max(...vmax)) : null;
-      metrics.push(metric("valgus-ic", "Knees over the feet as she lands", vi, vi != null ? (vi > 2 ? `Caving in ${vi}°` : "Over the feet") : "", "Under 8° in", band(vi, -90, 8, -90, 13), "Knees should land straight over the middle of the feet. Knees falling inward is the movement most tied to ACL tears in volleyball players."));
-      metrics.push(metric("valgus", "Knees stay out as she sinks", vm, vm != null ? (vm > 2 ? `Caving in up to ${vm}°` : "Stay out") : "", "Under 10° in", band(vm, -90, 10, -90, 15), "Push the knees out over the toes all the way down. Strong hips (side planks, banded walks) fix this more than reminders do."));
+      metrics.push(metric("valgus-ic", "Knees over the feet on landing", vi, vi != null ? (vi > 2 ? `Caving in ${vi}°` : "Over the feet") : "", "Under 8° in", band(vi, -90, 8, -90, 13), "Knees should land straight over the middle of the feet. Knees falling inward is the movement most tied to ACL tears in volleyball players."));
+      metrics.push(metric("valgus", "Knees stay out through the landing", vm, vm != null ? (vm > 2 ? `Caving in up to ${vm}°` : "Stay out") : "", "Under 10° in", band(vm, -90, 10, -90, 15), "Push the knees out over the toes all the way down. Strong hips (side planks, banded walks) fix this more than reminders do."));
       const k0 = [at(ic, L.lKn), at(ic, L.rKn)], a0 = [at(ic, L.lAn), at(ic, L.rAn)];
       const sep = ok(k0[0]) && ok(k0[1]) && ok(a0[0]) && ok(a0[1]) ? Math.abs(k0[0][0] - k0[1][0]) / Math.max(1, Math.abs(a0[0][0] - a0[1][0])) : null;
       if (sep != null) metrics.push(metric("sep", "Knee to ankle width", sep, `${Math.round(sep * 100)}%`, "100% or more", "info", "Knee width divided by ankle width at landing, a second measure of knees caving in. Under about 80% is a flag."));
@@ -367,13 +367,13 @@ export function analyze(raw: PoseFrame[], skill: Skill, opt: { /** net height in
         if (m >= 2) add("Approach", metric("steps", "Approach steps", m, `${m} steps`, "3 or 4", "info", "Counted from the feet touching down. Most hitters use three or four; the last two (the long step and the close) matter most."));
         if (pen && prior && pen.sd !== prior.sd) {
           const bh = Math.abs(pen.x - prior.x) / bodyPx;
-          add("Approach", metric("orient-step", "Long second-to-last step", bh, `${(bh * heightM).toFixed(2)} m, ${bh.toFixed(2)}× her height`, "About ¾ of her height", band(bh, 0.6, 1.15, 0.45, 1.3), "Make the second-to-last step the big one: long and fast, reaching out with the heel. In elite women its length was one of the two best predictors of jump height."));
+          add("Approach", metric("orient-step", "Long second-to-last step", bh, `${(bh * heightM).toFixed(2)} m, ${bh.toFixed(2)}× their height`, "About ¾ of their height", band(bh, 0.6, 1.15, 0.45, 1.3), "Make the second-to-last step the big one: long and fast, reaching out with the heel. In elite women its length was one of the two best predictors of jump height."));
         }
         if (pen && last && pen.sd !== last.sd) { const ct = last.t - pen.t; add("Approach", metric("close-time", "Quick closing step", ct, `${Math.round(ct * 1000)} ms between feet`, "Quick: the second foot right after the first", "info", "After the big step, snap the other foot down beside it. A quick close keeps the speed the approach built.")); }
         // the drop: how fast the body's center sinks into the plant, and how quickly it turns around and rises
         const vy = range(Math.max(1, plant - secs(0.35)), Math.min(n - 2, takeoff)).map((i) => { const a0 = COM[i - 1], a1 = COM[i + 1]; return { i, v: a0 && a1 ? ((a1[1] - a0[1]) * scale) / (T[i + 1] - T[i - 1]) : NaN }; }).filter((x) => Number.isFinite(x.v));
         if (vy.length > 3) { const dn = vy.reduce((a, b) => (b.v > a.v ? b : a)), up = vy.find((x) => x.i > dn.i && x.v < 0);
-          if (dn.v > 0.1 && up) add("Approach", metric("com-drop", "Drop and turn", dn.v, `Drops at ${dn.v.toFixed(1)} m/s, turns up in ${Math.round((T[up.i] - T[dn.i]) * 1000)} ms`, "Fast down, fast turn", "info", "How fast her center of mass sinks into the plant and how quickly it turns around. Researchers found the faster both happen, the higher the jump.")); }
+          if (dn.v > 0.1 && up) add("Approach", metric("com-drop", "Drop and turn", dn.v, `Drops at ${dn.v.toFixed(1)} m/s, turns up in ${Math.round((T[up.i] - T[dn.i]) * 1000)} ms`, "Fast down, fast turn", "info", "How fast the center of mass sinks into the plant and how quickly it turns around. Researchers found the faster both happen, the higher the jump.")); }
       }
       add("Approach", metric("extend", "Full extension at takeoff", ktv, `${ktv}°`, "160° or straighter", band(ktv, 160, 181, 150, 181), "Push all the way through the floor: ankles, knees and hips straight as you leave the ground."));
     }
@@ -444,7 +444,7 @@ export function analyze(raw: PoseFrame[], skill: Skill, opt: { /** net height in
         }
       }
       const gr = ok(wr) ? (ground - wr[1]) * scale : null;
-      add("Contact", metric("contact-height", "Contact height", gr, gr != null ? ftIn(gr) : "", "Higher every month", "info", `Height of the hand at contact, scaled from ${opt.heightM ? "the player's height" : "an average height (add hers on the Team page for better numbers)"}.`));
+      add("Contact", metric("contact-height", "Contact height", gr, gr != null ? ftIn(gr) : "", "Higher every month", "info", `Height of the hand at contact, scaled from ${opt.heightM ? "the player's height" : "an average height (add theirs on the Team page for better numbers)"}.`));
       // which of the five arm swings the world's best use is this
       const sw = range(takeoff, contact), minEl = Math.min(...sw.map((i) => elbowAt(i) ?? 999)), maxBack = Math.max(...sw.map(elBack).filter(Number.isFinite), -1);
       const circ = sw.some((i) => { const w = at(i, S.wr), s0 = at(i, S.sh); return i > takeoff! + secs(0.05) && ok(w) && ok(s0) && w[1] > s0[1] + 0.05 * bodyPx && (w[0] - s0[0]) * dir < 0; });
@@ -486,7 +486,7 @@ export function analyze(raw: PoseFrame[], skill: Skill, opt: { /** net height in
     landingMetrics();
     for (const m of metrics) if (!m.group) m.group = "Landing";
     const t0 = hip(takeoff), t1 = hip(landing!), drift = t0 && t1 ? Math.abs(t1[0] - t0[0]) * scale : null;
-    add("Landing", metric("drift", "Lands near where she took off", drift, `${Math.round((drift || 0) * 100)} cm forward`, "Under 60 cm", band(drift, 0, 0.6, 0, 1), "Jump up, not forward. Floating into the net is a violation and lands you on the blocker's feet."));
+    add("Landing", metric("drift", "Lands near the takeoff", drift, `${Math.round((drift || 0) * 100)} cm forward`, "Under 60 cm", band(drift, 0, 0.6, 0, 1), "Jump up, not forward. Floating into the net is a violation and lands you on the blocker's feet."));
   } else if (skill === "jump") {
     // ---------- jump tests: a countermovement jump, a drop jump (RSI), or the tuck jump assessment ----------
     const jumps = runs.filter((r) => !r.fromStart && r.fl >= 0.12 && r.fl <= 1.3);
@@ -507,7 +507,7 @@ export function analyze(raw: PoseFrame[], skill: Skill, opt: { /** net height in
         const boxH = Math.max(0.05, (ground - pct(range(0, Math.min(box.b - 1, secs(0.2))).map((i) => feet[i]), 0.5)) * scale);
         const gct = Math.max(0.05, r.tT - box.tL - thrM / Math.sqrt(2 * G * boxH) - thrM / ((G * r.fl) / 2)), rsi = r.h / gct;
         metrics.push(metric("gct", "Ground contact", gct, `${Math.round(gct * 1000)} ms`, "Under 250 ms", band(gct, 0, 0.25, 0, 0.32), "Spend as little time on the floor as you can: land and bounce, like the floor is hot. Over a quarter second and it's two movements, not one."));
-        metrics.push(metric("rsi", "Reactive strength (RSI)", rsi, rsi.toFixed(2), "1.5 or more", band(rsi, 1.5, 9, 0.9, 9), "Jump height divided by contact time: how springy she is. Trained athletes average about 1.8 off a 30 cm box. It climbs with plyometrics."));
+        metrics.push(metric("rsi", "Reactive strength (RSI)", rsi, rsi.toFixed(2), "1.5 or more", band(rsi, 1.5, 9, 0.9, 9), "Jump height divided by contact time: how springy they are. Trained athletes average about 1.8 off a 30 cm box. It climbs with plyometrics."));
       } else {
         // time to takeoff: from the first dip of the hips to leaving the floor; RSI-modified = jump height ÷ that time
         const tk = r.a, base = pct(range(0, Math.min(tk - 1, secs(0.3))).map((i) => hip(i)?.[1] ?? NaN), 0.5), low = argBy(range(Math.max(0, tk - secs(1.2)), tk), (i) => hip(i)?.[1] ?? NaN, "max");
@@ -516,13 +516,13 @@ export function analyze(raw: PoseFrame[], skill: Skill, opt: { /** net height in
         if (ttt) metrics.push(metric("ttt", "Time to takeoff", ttt, `${Math.round(ttt * 1000)} ms`, "Quicker is better", "info", "From the first dip to leaving the floor. A shorter time at the same height means a more explosive jump."));
         if (rsim) metrics.push(metric("rsimod", "Explosiveness (RSI-modified)", rsim, rsim.toFixed(2), "Track it over time", "info", "Jump height divided by time to takeoff, the force-plate labs' favorite explosiveness number. Compare it rep to rep and month to month."));
         const dip = low != null && Number.isFinite(base) ? ((hip(low)![1] - base) * scale) : null;
-        if (dip != null) metrics.push(metric("dip", "How deep she dips", dip, `${Math.round(dip * 100)} cm`, "Comfortable depth", "info", "How far the hips drop before the jump. Too shallow and the legs can't push for long; too deep and it gets slow."));
+        if (dip != null) metrics.push(metric("dip", "How deep the dip goes", dip, `${Math.round(dip * 100)} cm`, "Comfortable depth", "info", "How far the hips drop before the jump. Too shallow and the legs can't push for long; too deep and it gets slow."));
         const w1 = at(tk, L.lWr), w2 = at(tk, L.rWr), s1 = mid(at(tk, L.lSh), at(tk, L.rSh));
         const arms = ok(w1) && ok(w2) && s1 ? (s1[1] - (w1[1] + w2[1]) / 2) / bodyPx : null;
         metrics.push(metric("arm-swing", "Arms swing up through takeoff", arms, arms != null ? (arms > 0 ? "Above the shoulders" : "Low") : "", "Hands above the shoulders as the feet leave", band(arms, 0, 2, -0.1, 2), "Swing the arms back as you dip and drive them up hard as you push. A full arm swing adds about 8–9 cm to a jump."));
       }
       const cv = COM.slice(r.a, r.b).filter((c): c is Pt => !!c), c0 = COM[Math.max(0, r.a - 1)];
-      if (cv.length && c0) { const rise = (c0[1] - Math.min(...cv.map((c) => c[1]))) * scale; metrics.push(metric("com-rise", "Body center rise (check)", rise, `${Math.round(rise * 100)} cm`, "Close to the jump height", "info", "The rise of her center of mass, from the segment model and her height: a second, independent read of the jump. If it's far from the hang-time number, the camera angle or scale is off.")); }
+      if (cv.length && c0) { const rise = (c0[1] - Math.min(...cv.map((c) => c[1]))) * scale; metrics.push(metric("com-rise", "Body center rise (check)", rise, `${Math.round(rise * 100)} cm`, "Close to the jump height", "info", "The rise of the center of mass, from the segment model and the player's height: a second, independent read of the jump. If it's far from the hang-time number, the camera angle or scale is off.")); }
       // one leg or two: on a single-leg jump the free foot stays well off the floor through the takeoff and landing
       const upFoot = (i: number, sd: "l" | "r") => { const y = footOf(i, sd); return Number.isFinite(y) && y < ground - 0.08 * bodyPx; };
       const probe = [Math.max(0, r.a - secs(0.1)), Math.min(n - 1, r.b + secs(0.1))];
@@ -530,7 +530,7 @@ export function analyze(raw: PoseFrame[], skill: Skill, opt: { /** net height in
       landingMetrics();
       if (leg) {
         for (let k = metrics.length - 1; k >= 0; k--) if (["two-feet", "asym", "stance", "landing-screen"].includes(metrics[k].id)) metrics.splice(k, 1);
-        metrics.unshift({ ...metric("one-leg", "Single-leg jump", 1, leg === "L" ? "Left leg" : "Right leg", "Test both legs", "info", "Film the other leg the same way and save both: her progress shows the limb symmetry, the number physios use for return to play (90% or better)."), group: "Jump" });
+        metrics.unshift({ ...metric("one-leg", "Single-leg jump", 1, leg === "L" ? "Left leg" : "Right leg", "Test both legs", "info", "Film the other leg the same way and save both: their progress shows the limb symmetry, the number physios use for return to play (90% or better)."), group: "Jump" });
       }
       test = { kind, leg, jumps: [{ t0: r.tT, t1: r.tL, h: r.h, contact: box ? metrics.find((m) => m.id === "gct")?.value ?? null : null, flags: [] }] };
     } else {
@@ -558,14 +558,14 @@ export function analyze(raw: PoseFrame[], skill: Skill, opt: { /** net height in
       });
       per.forEach((p, k) => ph(`j${k + 1}`, `Jump ${k + 1}`, p.pk));
       const ITEMS: [string, string, string, boolean][] = [
-        ["valgus", "Knees stay out on every landing", "Knees caving in as she lands. Push the knees out over the toes; strengthen the hips (side planks, banded walks).", front],
+        ["valgus", "Knees stay out on every landing", "Knees caving in on landing. Push the knees out over the toes; strengthen the hips (side planks, banded walks).", front],
         ["thighs", "Thighs reach level at the top", "Pull the knees up until the thighs are level with the floor at the top of each jump.", true],
         ["uneven", "Both thighs come up together", "One knee comes up higher than the other: the weaker side often lags. Drive both knees up evenly.", front],
         ["width", "Feet land shoulder width apart", "Land with the feet shoulder width apart every time; narrow landings let the knees cave.", front],
         ["stagger", "Feet land side by side", "One foot lands ahead of the other. Land with the feet even, side by side.", !front],
         ["timing", "Both feet land at the same time", "One foot lands first. Land on both feet at once so both legs share the load.", true],
-        ["pause", "No pause between jumps", "She stops between jumps. Bounce straight back up: the jumps should be continuous.", true],
-        ["spot", "Lands on the same spot", "She drifts across the floor. Land in the same footprint each time; mark a spot with tape.", true],
+        ["pause", "No pause between jumps", "Stops between jumps. Bounce straight back up: the jumps should be continuous.", true],
+        ["spot", "Lands on the same spot", "Drifts across the floor. Land in the same footprint each time; mark a spot with tape.", true],
       ];
       let flagged = 0, total = 0;
       for (const [id, label, cue, seen] of ITEMS) {
@@ -578,12 +578,12 @@ export function analyze(raw: PoseFrame[], skill: Skill, opt: { /** net height in
       const half = Math.floor(per.length / 2), cnt = (ps: typeof per) => ps.reduce((s, p) => s + Object.keys(p.f).length, 0) / Math.max(1, ps.length), hgt = (ps: typeof per) => ps.reduce((s, p) => s + p.r.h, 0) / Math.max(1, ps.length);
       const worse = cnt(per.slice(half)) - cnt(per.slice(0, half)), lower = 1 - hgt(per.slice(half)) / Math.max(1e-6, hgt(per.slice(0, half)));
       const dec = per.length >= 4 && (worse >= 1 || lower > 0.15) ? (worse >= 2 || lower > 0.3 ? 2 : 1) : 0; if (dec) flagged++; total += dec;
-      metrics.push({ ...metric("tj-decline", "Holds her form to the end", dec, dec ? (lower > 0.15 ? `Jumps ${Math.round(lower * 100)}% lower by the end` : "More flaws by the end") : "Steady", "Same form start to finish", dec === 0 ? "good" : dec === 1 ? "ok" : "work", "Form falls apart as she tires. Fatigue is when knees cave; build the endurance with shorter sets first, then go longer."), group: "Tuck jumps" });
+      metrics.push({ ...metric("tj-decline", "Holds form to the end", dec, dec ? (lower > 0.15 ? `Jumps ${Math.round(lower * 100)}% lower by the end` : "More flaws by the end") : "Steady", "Same form start to finish", dec === 0 ? "good" : dec === 1 ? "ok" : "work", "Form falls apart with fatigue. Fatigue is when knees cave; build the endurance with shorter sets first, then go longer."), group: "Tuck jumps" });
       const items = ITEMS.filter((x) => x[3]).length + 1;
       metrics.unshift({ ...metric("tj-score", "Tuck jump assessment", flagged, `${flagged} of ${items} flaws`, "Fewer than 6 flaws", flagged <= 3 ? "good" : flagged <= 5 ? "ok" : "work", `Total ${total} of ${items * 2} on the modified 0–2 scale. Six or more flaws marks an athlete for landing technique training. From ${front ? "the front this checks knees, width and evenness; film the side too for foot placement" : "the side this checks foot placement; film the front too for knees caving in"}. Landing noise needs a listen: soft, quiet landings are the goal.`), group: "Tuck jumps" });
       const hs = per.map((p) => p.r.h), cs = per.map((p) => p.contact).filter((c): c is number => c != null);
       const dur = jumps[jumps.length - 1].tL - jumps[0].tT;
-      metrics.push({ ...metric("tj-count", "Jumps", per.length, `${per.length} in ${dur.toFixed(1)} s`, "As many as she can in 10 s", "info", "Each jump is marked on the timeline; tap one to see it."), group: "Tuck jumps" });
+      metrics.push({ ...metric("tj-count", "Jumps", per.length, `${per.length} in ${dur.toFixed(1)} s`, "As many as possible in 10 s", "info", "Each jump is marked on the timeline; tap one to see it."), group: "Tuck jumps" });
       metrics.push({ ...metric("tj-height", "Average jump height", hs.reduce((a, b) => a + b, 0) / hs.length, `${inches(hs.reduce((a, b) => a + b, 0) / hs.length)} in`, "Steady through the set", "info", "From each jump's hang time."), group: "Tuck jumps" });
       if (cs.length) { const ca = cs.reduce((a, b) => a + b, 0) / cs.length, rsi = (hs.reduce((a, b) => a + b, 0) / hs.length) / ca; metrics.push({ ...metric("tj-rsi", "Reactive strength (RSI)", rsi, `${rsi.toFixed(2)} (${Math.round(ca * 1000)} ms on the floor)`, "Track it over time", "info", "Average jump height divided by average floor time between jumps: how springy the repeated jumps are."), group: "Tuck jumps" }); }
       const best = jumps.reduce((a, b) => (b.fl > a.fl ? b : a)); takeoff = best.a; landing = best.b; flight = best.fl; jump = best.h;
@@ -619,7 +619,7 @@ export function analyze(raw: PoseFrame[], skill: Skill, opt: { /** net height in
       const sh = at(contact, S.sh), wr = at(contact, S.wr), fwd = ok(sh) && ok(wr) ? ((wr[0] - sh[0]) * dir) / bodyPx : null;
       metrics.push(metric("in-front", "Contact in front of the shoulder", fwd, fwd != null ? (fwd >= 0 ? `${Math.round(fwd * heightM * 100)} cm in front` : `${Math.round(-fwd * heightM * 100)} cm behind`) : "", "A little in front", band(fwd, 0, 0.18, -0.04, 0.26), "Hit the ball in front of the hitting shoulder. Behind the head and the shot goes long; too far out front and it goes into the net."));
       const gr = ok(wr) ? (ground - wr[1]) * scale : null;
-      metrics.push(metric("contact-height", "Contact height", gr, gr != null ? ftIn(gr) : "", "Higher every month", "info", `Height of the hand at contact, scaled from ${opt.heightM ? "the player's height" : "an average height (add hers on the Team page for better numbers)"}.`));
+      metrics.push(metric("contact-height", "Contact height", gr, gr != null ? ftIn(gr) : "", "Higher every month", "info", `Height of the hand at contact, scaled from ${opt.heightM ? "the player's height" : "an average height (add theirs on the Team page for better numbers)"}.`));
       const cocked = argBy(range(takeoff, contact), (i) => { const s = at(i, S.sh), e = at(i, S.el); return ok(s) && ok(e) ? (s[1] - e[1]) / bodyPx : NaN; }, "max");
       const elev = cocked != null ? (() => { const s = at(cocked, S.sh), e = at(cocked, S.el); return ok(s) && ok(e) ? (s[1] - e[1]) / bodyPx : null; })() : null;
       metrics.push(metric("bow", "Elbow high on the draw back", elev, elev != null ? (elev >= 0 ? "Above the shoulder" : "Below the shoulder") : "", "Elbow at or above the shoulder", band(elev, 0, 1, -0.04, 1), "Bow and arrow: draw the hitting elbow back high, at ear level, before you swing. A low elbow means a slow, low arm."));
@@ -656,7 +656,7 @@ export function analyze(raw: PoseFrame[], skill: Skill, opt: { /** net height in
         const lat = best;
         if (lat > 0.4) {
           const top = Math.max(...range(st, mvEnd).map((i) => Math.abs(vxAt(i))));
-          metrics.push({ ...metric("block-move", "Move along the net", lat, `${lat.toFixed(1)} m in ${(T[tk] - T[st]).toFixed(2)} s, top speed ${top.toFixed(1)} m/s`, "Quick, then square and up", "info", "From her first move to leaving the floor. Studies of blocking measure exactly this: how far, how fast, and how soon she's in the air."), group: "Footwork" });
+          metrics.push({ ...metric("block-move", "Move along the net", lat, `${lat.toFixed(1)} m in ${(T[tk] - T[st]).toFixed(2)} s, top speed ${top.toFixed(1)} m/s`, "Quick, then square and up", "info", "From the first move to leaving the floor. Studies of blocking measure exactly this: how far, how fast, and how soon they're in the air."), group: "Footwork" });
           // a crossover: the trailing foot passes the lead foot (seen from the front, the ankles swap sides)
           let flips = 0, prev = 0; for (const i of range(st, mvEnd)) { const a = at(i, L.lAn), b = at(i, L.rAn); if (!ok(a) || !ok(b)) continue; const sg = Math.sign(a[0] - b[0]); if (prev && sg && sg !== prev) flips++; if (sg) prev = sg; }
           metrics.push({ ...metric("footwork", "Footwork", flips, flips ? "Crossover" : "Slide step", lat > 1.8 ? "Crossover for long moves" : "Slide or crossover", "info", flips ? "A crossover: the trailing foot crosses in front. It covers ground faster on long moves; make sure the hips and shoulders turn back square before the jump." : "A slide (step-close). Good for short moves; on a move of more than a couple of meters, a crossover gets there sooner."), group: "Footwork" });
@@ -666,9 +666,9 @@ export function analyze(raw: PoseFrame[], skill: Skill, opt: { /** net height in
         const tipH = (i: number) => (ground - tipY(i)) * scale + 0.03;
         if (peak != null && Number.isFinite(tipH(peak))) {
           const over = tipH(peak) - NET;
-          metrics.push({ ...metric("over-net", "Hands over the net", over, over >= 0 ? `${Math.round(over * 100)} cm over a ${NET.toFixed(2)} m net` : `${Math.round(-over * 100)} cm short of a ${NET.toFixed(2)} m net`, "Well over, to press across", band(over, 0.15, 9, 0, 9), over < 0 ? "The fingertips don't clear the net at the top. A deeper, quicker load and a full arm reach add height; so does getting there early enough to jump straight up." : "Fingertips over the tape at the top. The higher over, the more she can press across and take away the angle."), group: "Hands" });
+          metrics.push({ ...metric("over-net", "Hands over the net", over, over >= 0 ? `${Math.round(over * 100)} cm over a ${NET.toFixed(2)} m net` : `${Math.round(-over * 100)} cm short of a ${NET.toFixed(2)} m net`, "Well over, to press across", band(over, 0.15, 9, 0, 9), over < 0 ? "The fingertips don't clear the net at the top. A deeper, quicker load and a full arm reach add height; so does getting there early enough to jump straight up." : "Fingertips over the tape at the top. The higher over, the more they can press across and take away the angle."), group: "Hands" });
           const first = range(Math.max(st, tk - secs(1)), peak).find((i) => tipH(i) >= NET);
-          if (first != null) metrics.push({ ...metric("hands-time", "Time to hands over the net", T[first] - T[st], `${(T[first] - T[st]).toFixed(2)} s from the first move`, "As soon as possible", "info", "How long from her first move until both hands are above the net. Blocking research treats this as a key number: the hitter won't wait."), group: "Hands" });
+          if (first != null) metrics.push({ ...metric("hands-time", "Time to hands over the net", T[first] - T[st], `${(T[first] - T[st]).toFixed(2)} s from the first move`, "As soon as possible", "info", "How long from the first move until both hands are above the net. Blocking research treats this as a key number: the hitter won't wait."), group: "Hands" });
         }
         // square to the net at takeoff: shoulders as wide to the camera as they get
         const shw = (i: number) => { const a = at(i, L.lSh), b = at(i, L.rSh); return ok(a) && ok(b) ? Math.abs(a[0] - b[0]) : NaN; };
@@ -676,7 +676,7 @@ export function analyze(raw: PoseFrame[], skill: Skill, opt: { /** net height in
         if (Number.isFinite(sqr)) metrics.push({ ...metric("square", "Square to the net at takeoff", sqr, sqr >= 0.88 ? "Square" : `Turned (${Math.round(sqr * 100)}% of square)`, "Shoulders and hips parallel to the net", band(sqr, 0.88, 2, 0.78, 2), "Turn the hips and shoulders back parallel to the net before the jump, so both hands go up over it and the block isn't angled out of bounds."), group: "Hands" });
         // drifting sideways in the air: into the hitter, the antenna or a teammate
         if (landing != null) { const a = cxAt(tk), b = cxAt(landing), d = a != null && b != null ? Math.abs(b - a) * scale : null;
-          metrics.push({ ...metric("block-drift", "Jumps straight up", d, d != null ? `${Math.round(d * 100)} cm sideways in the air` : "", "Under 20 cm", band(d, 0, 0.2, 0, 0.35), "Stop the sideways momentum in the plant and jump straight up. Drifting carries the hands off the hitter and lands her on a teammate or into the net, and the sideways landing loads the knee."), group: "Footwork" }); }
+          metrics.push({ ...metric("block-drift", "Jumps straight up", d, d != null ? `${Math.round(d * 100)} cm sideways in the air` : "", "Under 20 cm", band(d, 0, 0.2, 0, 0.35), "Stop the sideways momentum in the plant and jump straight up. Drifting carries the hands off the hitter and lands the blocker on a teammate or into the net, and the sideways landing loads the knee."), group: "Footwork" }); }
         // swing block or traditional: did the arms drop and swing up through the jump
         const swing = range(Math.max(0, pl - secs(0.35)), tk).some((i) => { const w = mid(at(i, L.lWr), at(i, L.rWr)), h = hip(i); return !!w && !!h && w[1] > h[1] - 0.05 * bodyPx; });
         metrics.push({ ...metric("block-style", "Arm action", swing ? 1 : 0, swing ? "Swing block" : "Hands up the whole way", "Either; the swing jumps higher", "info", swing ? "A swing block: the arms swing down and up through the jump. In one study it gave the most jump height and hand penetration of the techniques tested." : "Traditional: the hands stay up in front. Quick to the net; a swing block with running footwork jumped higher and pressed further in one study."), group: "Hands" });

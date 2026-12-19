@@ -616,7 +616,7 @@ const scenarios = {
       const rows = await p.locator(".clutch-table tbody tr").allInnerTexts(), sum = rows.length;
       ok("clutch: win chance added for each player, her plays and on court, beside the plain +/-", sum >= 3 && rows.every((r) => /\t([+−]\d+\.\d|0\.0)\t/.test(r)) && (await p.locator(".clutch-plays li").count()) >= 3, rows.join(" | "));
       await p.locator(".clutch-table tbody tr").first().click(); await p.waitForTimeout(500);
-      const pc = p.locator(".card", { hasText: "Her plays" }).first();
+      const pc = p.locator(".card", { hasText: "Own plays" }).first();
       ok("clutch: her player page has her clutch line", (await pc.count()) === 1 && /[+−]\d+\.\d|0\.0/.test(await pc.innerText()));
       await pc.getByRole("button", { name: "The whole team" }).click(); await p.waitForTimeout(700);
       ok("clutch: and opens the team's Clutch tab", (await p.getByRole("button", { name: "Clutch", exact: true }).getAttribute("aria-pressed")) === "true");
@@ -1598,7 +1598,7 @@ const scenarios = {
       }
       const p = await newPage(browser, opts); await go(p, "sample"); await p.waitForTimeout(900);
       if (process.env.LIGHT) { await go(p, "settings"); await p.getByRole("group", { name: "Theme" }).getByRole("button", { name: "Light" }).click(); await p.waitForTimeout(150); }
-      for (const r of routes) { const [route, tab] = r.split(":"); await go(p, route); await p.waitForTimeout(500); if (tab) { await p.getByRole("button", { name: tab, exact: true }).first().click(); await p.waitForTimeout(400); } await p.screenshot({ path: `${dir}/${tag}-${r.replace(/[^\w]+/g, "_")}.png`, fullPage: !!process.env.FULL }); }
+      for (const r of routes) { const [route, tab] = r.split(":"); if (route === "player") { await go(p, "team"); await p.getByRole("button", { name: "View" }).nth(3).click(); } else await go(p, route); await p.waitForTimeout(500); if (tab) { await p.getByRole("button", { name: tab, exact: true }).first().click(); await p.waitForTimeout(400); } await p.screenshot({ path: `${dir}/${tag}-${r.replace(/[^\w]+/g, "_")}.png`, fullPage: !!process.env.FULL }); }
       ok("shots: no page errors " + tag, !p.errors.length, p.errors.slice(0, 3).join(" | ")); await p.context().close();
     }
   },
@@ -2945,7 +2945,7 @@ const scenarios = {
     await p.locator(".mo-results").waitFor({ timeout: 20000 });
     { const t = await p.locator(".mo-results").innerText();
       ok("motion: reads a front-on camera by itself", /front view/i.test(await p.locator(".mo-viewnote").innerText()));
-      ok("motion: knees caving in on the landing are flagged", /Knees stay out as she sinks\s*Work on it\s*Caving in/.test(t), t.slice(0, 300));
+      ok("motion: knees caving in on the landing are flagged", /Knees stay out through the landing\s*Work on it\s*Caving in/.test(t), t.slice(0, 300));
       ok("motion: a landing screen sums up the checks", /Landing screen/.test(t) && !/Knee bend before the jump/.test(t)); }
     // jump tests: ten seconds of tuck jumps scored like the tuck jump assessment, and a drop jump's reactive strength
     await p.getByRole("button", { name: "Sample tuck jumps" }).click(); await p.getByRole("button", { name: "Analyze the rep" }).click();

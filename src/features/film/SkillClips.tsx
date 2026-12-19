@@ -68,7 +68,7 @@ export function SkillClips({ m, T, log, onAdded, onRead }: { m: Match; T?: FilmT
     {rallies && <label className="row small" style={{ gap: 6 }}><input type="checkbox" checked={whole} onChange={(e) => setWhole(e.target.checked)} /> Whole rally, whistle to whistle</label>}
     <div className="row"><button className="btn primary" disabled={!items.length} onClick={() => { const s = addToSession(m, "new", items, title); toast(`Made “${s.title}” with ${items.length} clips`); onAdded(s.id); }}>Make {items.length} clip{items.length === 1 ? "" : "s"}</button>
       {who && m.video && <button className="btn" disabled={!items.length} aria-expanded={reel} onClick={() => setReel((x) => !x)}>Make {playerName(who)}'s highlight video</button>}</div>
-    {!who && m.video && <p className="small muted" style={{ margin: 0 }}>Pick a player to turn her clips into a highlight video (title card, captions, her numbers) for college coaches.</p>}
+    {!who && m.video && <p className="small muted" style={{ margin: 0 }}>Pick a player to turn their clips into a highlight video (title card, captions, their numbers) for college coaches.</p>}
     {reel && who && m.video && <ReelMaker id={who} pool={reelPool(m, items, who)} onClose={() => setReel(false)} />}
     <FilmLines touches={touches} side={side} who={who} set={set} />
   </section>;

@@ -185,7 +185,7 @@ export function Court3D({ pegs, label, ball, tool = "move", onMove, onRoute }: {
     </svg>
     <div className="c3d-views" role="group" aria-label="Camera">
       {VIEWS.map(([l, a, e]) => <button key={l} aria-pressed={Math.abs(az - a) < 1 && Math.abs(el - e) < 1} onClick={() => { setAz(a); setEl(e); }}>{l}</button>)}
-      <span>{edit ? (tool === "move" ? "Drag a player to move her. Drag the floor to turn the court." : "Drag from a player to draw her route; curve the drag to bend it. Tap her to clear it.") : "Drag the court to turn it"}</span>
+      <span>{edit ? (tool === "move" ? "Drag a player to move them. Drag the floor to turn the court." : "Drag from a player to draw their route; curve the drag to bend it. Tap them to clear it.") : "Drag the court to turn it"}</span>
     </div>
   </div>;
 }

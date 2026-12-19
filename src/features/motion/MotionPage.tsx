@@ -67,15 +67,15 @@ function Session({ reps, cur, onShow, onSaveAll, saved, name, onClose }: { reps:
       <tbody>{reps.map((r) => { const w = work(r.an); return <tr key={r.n} className={(r === best ? "best " : "") + (cur === r.an ? "on" : "")} onClick={() => onShow(r)} tabIndex={0} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onShow(r); } }} aria-label={`Show rep ${r.n}`}>
         <td>{r.n}{r === best && <span className="mo-best">Best</span>}</td><td className="num">{r.an.score ?? "—"}</td>{jumps.length > 0 && <td className="num">{r.an.jump != null ? `${inches(r.an.jump)} in` : "—"}</td>}<td>{w.length ? w.slice(0, 2).join(", ") + (w.length > 2 ? ` +${w.length - 2}` : "") : "Nothing"}</td></tr>; })}</tbody></table>
     {(wander.length > 0 || steady.length > 0 || always.length > 0) && <div className="mo-session-grid">
-      {wander.length > 0 && <div><h4>Comes and goes</h4><ul>{wander.map((r) => <li key={r.id}><b>{r.label}</b> <span className="muted">{/\d/.test(r.lo + r.hi) ? `${r.lo} to ${r.hi}, good` : "Good"} on {r.good} of {r.n}</span></li>)}</ul><p className="small muted">She can do these; the work is doing them every time.</p></div>}
+      {wander.length > 0 && <div><h4>Comes and goes</h4><ul>{wander.map((r) => <li key={r.id}><b>{r.label}</b> <span className="muted">{/\d/.test(r.lo + r.hi) ? `${r.lo} to ${r.hi}, good` : "Good"} on {r.good} of {r.n}</span></li>)}</ul><p className="small muted">They can do these; the work is doing them every time.</p></div>}
       {always.length > 0 && <div><h4>Every rep</h4><ul>{always.map((r) => <li key={r.id}><b>{r.label}</b> <span className="muted">{r.lo === r.hi ? r.lo : `${r.lo} to ${r.hi}`}</span></li>)}</ul><p className="small muted">A habit, not a bad rep: the first thing to fix.</p></div>}
       {steady.length > 0 && <div><h4>Locked in</h4><ul>{steady.map((r) => <li key={r.id}><b>{r.label}</b> <span className="muted">{r.lo === r.hi ? r.lo : `${r.lo} to ${r.hi}`}</span></li>)}</ul></div>}
     </div>}
-    {onSaveAll && <div className="row"><button className="btn" disabled={saved} onClick={onSaveAll}>{saved ? `Saved to ${name || "her"} history` : `Save all ${reps.length} to ${name ? name + "'s" : "her"} history`}</button></div>}
+    {onSaveAll && <div className="row"><button className="btn" disabled={saved} onClick={onSaveAll}>{saved ? `Saved to ${name ? name + "'s" : "their"} history` : `Save all ${reps.length} to ${name ? name + "'s" : "their"} history`}</button></div>}
   </section>;
 }
 const TIPS: Record<Skill | "move", string> = {
-  attack: "From the side, level with the hitter, about 6 m away. Whole body in frame from the approach to the landing, with room above her reach so the ball stays in the picture.",
+  attack: "From the side, level with the hitter, about 6 m away. Whole body in frame from the approach to the landing, with room above their reach so the ball stays in the picture.",
   serve: "From the side of the server, whole body in frame, from the toss to the follow-through. Leave room above and in front so the toss and the first meter of the ball's flight are in the picture.",
   block: "From the side or from behind the blocker's antenna. Feet in frame for the takeoff and landing.",
   set: "From the side of the setter, whole body in frame, from before the ball arrives until it leaves the hands.",
@@ -172,7 +172,7 @@ export function MotionPage() {
       const src = demo ? await testSource(demoKind, 1) : await videoSource(vid.current!, 1, "full");
       const raw = await readPoses(src, { fps: 10, onProgress: (f) => setScan(f), stop: () => stopRef.current });
       const found = findReps(raw.map((r) => ({ t: r.t, k: r.poses[0] || [] })));
-      setReps(found); if (!found.length) setErr("No reps found: no jumps and no hand over the head. Mark the rep by hand, or try a clip where she's in full view.");
+      setReps(found); if (!found.length) setErr("No reps found: no jumps and no hand over the head. Mark the rep by hand, or try a clip where they're in full view.");
     } catch (e: any) { setErr("Couldn't scan the clip on this device" + (e?.message ? ` (${String(e.message).slice(0, 80)})` : "") + "."); }
     setScan(null);
   };
@@ -220,7 +220,7 @@ export function MotionPage() {
   return <div className="page motion">
     <div className="page-hd"><h1>Motion lab</h1><Seg value={mode} onChange={(v) => { setMode(v); reset(); }} options={[["technique", "Technique"], ["move", "Movement"], ["sensor", "Jump sensor"], ["team", "Team"]]} label="What to measure" /></div>
     {mode === "team" ? <TeamBoard /> : mode === "sensor" ? <SensorModes /> : <>
-    <p className="muted mo-lead">{mode === "technique" ? "Film one rep on a phone and see it broken down like a pro lab would: the phases, the angles, the jump, and what to fix first." : "Film a rally or drill from a tripod and see how far a player moved, how fast, and how many times she jumped."} The video stays on this device; only the numbers are saved.</p>
+    <p className="muted mo-lead">{mode === "technique" ? "Film one rep on a phone and see it broken down like a pro lab would: the phases, the angles, the jump, and what to fix first." : "Film a rally or drill from a tripod and see how far a player moved, how fast, and how many times they jumped."} The video stays on this device; only the numbers are saved.</p>
 
     <div className="grid2 mo-grid">
       <Card title="1. The rep">
@@ -241,7 +241,7 @@ export function MotionPage() {
           <div className="row">
             <label className="btn primary mo-file">Choose or film a video<input type="file" accept="video/*" onChange={pick} aria-label="Choose or film a video" /></label>
             <button className="btn" onClick={() => tryDemo()}>Try a sample rep</button>
-            {mode === "technique" && skill === "attack" && <button className="btn ghost" onClick={() => tryDemo("model")} title="The sample hitter after fixing her arm swing: save the first sample, then try this one to see before and after">Sample spike, after practice</button>}
+            {mode === "technique" && skill === "attack" && <button className="btn ghost" onClick={() => tryDemo("model")} title="The sample hitter after fixing their arm swing: save the first sample, then try this one to see before and after">Sample spike, after practice</button>}
             {mode === "technique" && skill === "attack" && <button className="btn ghost" onClick={() => tryDemo("line")}>Sample hitting line, 4 swings</button>}
             {mode === "technique" && <button className="btn ghost" onClick={() => tryDemo("front")}>Sample landing, from the front</button>}
             {mode === "technique" && <button className="btn ghost" onClick={() => tryDemo("tuck")}>Sample tuck jumps</button>}
@@ -251,7 +251,7 @@ export function MotionPage() {
             {mode === "technique" && skill === "jump" && <button className="btn ghost" onClick={() => tryDemo("hopL")}>Sample left-leg jump</button>}
             {mode === "technique" && skill === "jump" && <button className="btn ghost" onClick={() => tryDemo("hopR")}>Sample right-leg jump</button>}
           </div>
-          {p && !heightMeters(p.height) && mode === "technique" && <p className="small muted">Add {p.first ? p.first + "'s" : "her"} height on the Team page so speeds and reach are scaled to her.</p>}
+          {p && !heightMeters(p.height) && mode === "technique" && <p className="small muted">Add {p.first ? p.first + "'s" : "their"} height on the Team page so speeds and reach are scaled to them.</p>}
         </div>
       </Card>
 
@@ -260,7 +260,7 @@ export function MotionPage() {
           <Viewer url={url} vid={vid} dims={dims} frames={mode === "technique" ? frames : null} mframes={mframes} track={track} res={res} trim={url && !frames && !mframes && busy == null ? { range: trim, set: setTrim } : undefined}
             onTap={mode === "move" && mframes && (corners.length < 4 || !tap) ? (x, y, at) => { if (corners.length < 4) setCorners([...corners, [x, y]]); else { setTapT(at); setTap([x, y]); } }
               : mode === "technique" && url && !frames && busy == null ? (x, y, at) => setTechTap([x, y, at]) : undefined} corners={corners} tapAt={mode === "move" ? tap : techTap ? [techTap[0], techTap[1]] : null} onDims={setDims} />
-          {mode === "technique" && url && !frames && busy == null && <p className="small muted" style={{ margin: 0 }}>{techTap ? "Got her. Analyze when ready, or tap someone else." : "More than one player in view? Pause where she's easy to see and tap her."}{handed.current ? ` From the film: ${handed.current.label}.` : ""}</p>}
+          {mode === "technique" && url && !frames && busy == null && <p className="small muted" style={{ margin: 0 }}>{techTap ? "Got them. Analyze when ready, or tap someone else." : "More than one player in view? Pause where they're easy to see and tap them."}{handed.current ? ` From the film: ${handed.current.label}.` : ""}</p>}
           {mode === "technique" && (url || demoKind === "line") && !session && (busy == null || batch) && <RepFinder reps={reps} scan={scan} batch={batch} trim={trim} onFind={findTheReps} onPick={pickRep} onAll={analyzeAll} onStop={() => { stopRef.current = true; }} />}
           {session && session.length > 0 && <Session reps={session} cur={res} onShow={showRep} onSaveAll={p ? saveAll : undefined} saved={saved} name={p?.first || ""} onClose={() => setSession(null)} />}
           {busy == null && !frames && !mframes && <button className="btn primary" onClick={() => run()}>{mode === "technique" ? "Analyze the rep" : "Find the players"}</button>}
@@ -477,8 +477,8 @@ function Viewer({ url, vid, dims, frames, mframes, track, res, onTap, corners, t
         <input type="range" min={0} max={dur || 1} step={0.001} value={t} onChange={(e) => { setPlay(false); seekTo(+e.target.value); }} aria-label="Time" />
         <button className="btn sm ghost" onClick={() => step(1)} aria-label="Forward one frame">›</button>
         <button className="btn sm ghost" aria-pressed={slow} onClick={() => setSlow(!slow)}>Slow</button>
-        {res?.ok && res.skill === "attack" && <button className="btn sm ghost" aria-pressed={ghost} onClick={() => setGhost(!ghost)} title="The model swing, lined up with hers, drawn dashed in green">Model</button>}
-        {res?.ok && res.com && <button className="btn sm ghost" aria-pressed={showCom} onClick={() => setShowCom(!showCom)} title="Her center of mass (from a 14-segment body model) and the path it follows">Body center</button>}
+        {res?.ok && res.skill === "attack" && <button className="btn sm ghost" aria-pressed={ghost} onClick={() => setGhost(!ghost)} title="The model swing, lined up with theirs, drawn dashed in green">Model</button>}
+        {res?.ok && res.com && <button className="btn sm ghost" aria-pressed={showCom} onClick={() => setShowCom(!showCom)} title="Their center of mass (from a 14-segment body model) and the path it follows">Body center</button>}
         {res?.ok && frames && <button className="btn sm ghost" disabled={rec != null} onClick={() => saveVideo()} title="A video of the rep with the tracking drawn on, to send to the player">{rec != null ? `Recording… ${Math.round(rec * 100)}%` : "Save video"}</button>}
       </div>
       {res?.ok && frames && <div className="mo-tools" role="group" aria-label="Draw and measure">
@@ -486,7 +486,7 @@ function Viewer({ url, vid, dims, frames, mframes, track, res, onTap, corners, t
         <button className="btn sm ghost" disabled={!inks.length} onClick={() => setInks(inks.slice(0, -1))}>Undo</button>
         <button className="btn sm ghost" disabled={!inks.length} onClick={() => setInks([])}>Clear</button>
         <span className="mo-tsep" aria-hidden="true" />
-        <button className="btn sm ghost" disabled={seqBusy} onClick={() => sequenceShot()} title="The whole rep in one picture: her at each phase, side by side">{seqBusy ? "Building…" : "Sequence shot"}</button>
+        <button className="btn sm ghost" disabled={seqBusy} onClick={() => sequenceShot()} title="The whole rep in one picture: the player at each phase, side by side">{seqBusy ? "Building…" : "Sequence shot"}</button>
         <button className="btn sm ghost" disabled={rec != null} onClick={() => saveVideo(true)} title="Plays the rep while you talk through it; your voice goes into the saved video">Save with my voice</button>
         <span className="small muted mo-toolhint">{tool === "line" ? "Drag along anything to measure it." : tool === "angle" ? (cur?.pts.length === 3 ? "Now tap the other end." : cur ? "Tap the corner." : "Tap one end, then the corner, then the other end.") : tool === "pen" ? "Draw on the frame." : voiceNote || (rec != null && inks.length ? "Your marks are in the video." : "")}</span>
       </div>}
@@ -788,7 +788,7 @@ function SensorPanel() {
     a.href = url; a.download = `floorcall-jumps-${todayISO()}.csv`; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 4000);
   };
   return <>
-    <p className="muted mo-lead">Count every jump in a practice and time each one for height, with just this phone. Slip it into a snug running belt or the waistband at the small of her back, screen in, tap Start, and play. Hang time is measured the same way jump mats measure it.</p>
+    <p className="muted mo-lead">Count every jump in a practice and time each one for height, with just this phone. Slip it into a snug running belt or the waistband at the small of the back, screen in, tap Start, and play. Hang time is measured the same way jump mats measure it.</p>
     <div className="grid2 mo-grid">
       <Card title="Session">
         <div className="stack">
@@ -819,11 +819,11 @@ function SensorPanel() {
           <Kpi label="Hardest landing" value={hard ? hard.toFixed(1) + " g" : "—"} />
           <Kpi label="Time" value={mmss(secs)} />
         </div>
-        {ended && jumps.length > 0 && <div className="row">{p ? <button className="btn primary" disabled={saved} onClick={save}>{saved ? `Saved to ${p.first || "her"} history` : `Save to ${p.first || "the player"}'s history`}</button> : <span className="small muted">Pick a player to save this session; it adds to her jumps on the Workload card.</span>}</div>}
+        {ended && jumps.length > 0 && <div className="row">{p ? <button className="btn primary" disabled={saved} onClick={save}>{saved ? `Saved to ${p.first ? p.first + "'s" : "their"} history` : `Save to ${p.first || "the player"}'s history`}</button> : <span className="small muted">Pick a player to save this session; it adds to their jumps on the Workload card.</span>}</div>}
         {jumps.length > 0 && <ol className="sensor-list" reversed>{jumps.slice(-8).reverse().map((j, i) => <li key={jumps.length - i}><b>{inches(j.height)} in</b><span>{j.flight.toFixed(2)} s in the air</span><span>{j.impact.toFixed(1)} g landing</span></li>)}</ol>}
       </Card>
     </div>
-    <p className="keys">Height from hang time (h = g·t²/8). Tucking the legs before landing adds a little hang time, so compare a player with herself over time. A hard landing is over about 6 g at the hips; lots of them in a session is worth a look on the Workload card.</p>
+    <p className="keys">Height from hang time (h = g·t²/8). Tucking the legs before landing adds a little hang time, so compare a player with themselves over time. A hard landing is over about 6 g at the hips; lots of them in a session is worth a look on the Workload card.</p>
   </>;
 }
 
@@ -864,13 +864,13 @@ function ModelCompare({ res, strip }: { res: Analysis; strip: { id: string; labe
   useEffect(() => { const M = model(); phaseStrip(M.fr, M.an, null, [3200, 1100], true).then(setM); }, []);
   const byId = Object.fromEntries(res.metrics.map((m) => [m.id, m]));
   return <div className="mo-compare">
-    <div className="mo-compare-hd"><h3>Her swing next to the model</h3><span className="small muted">Left: her rep. Right: the model swing, at the same phase.</span></div>
+    <div className="mo-compare-hd"><h3>Their swing next to the model</h3><span className="small muted">Left: their rep. Right: the model swing, at the same phase.</span></div>
     {GUIDE.map((g) => {
       const mine = strip.find((f) => f.id === g.id), theirs = mstrip.find((f) => f.id === g.id), checks = g.checks.map((c) => byId[c]).filter((m): m is NonNullable<typeof m> => !!m && m.value != null);
       const worst = checks.some((m) => m.status === "work") ? "work" : checks.some((m) => m.status === "ok") ? "ok" : checks.length ? "good" : "info";
       return <section key={g.id} className={"mo-phase " + worst}>
         <div className="mo-pics">
-          <figure>{mine ? <img src={mine.img} alt={`Her ${g.title.toLowerCase()} at ${mine.t.toFixed(2)} s`} /> : <div className="mo-noimg" />}<figcaption>Her{mine ? ` · ${mine.t.toFixed(2)} s` : ""}</figcaption></figure>
+          <figure>{mine ? <img src={mine.img} alt={`Their ${g.title.toLowerCase()} at ${mine.t.toFixed(2)} s`} /> : <div className="mo-noimg" />}<figcaption>Theirs{mine ? ` · ${mine.t.toFixed(2)} s` : ""}</figcaption></figure>
           <figure>{theirs ? <img src={theirs.img} alt={`The model ${g.title.toLowerCase()}`} /> : <div className="mo-noimg" />}<figcaption>Model</figcaption></figure>
         </div>
         <div className="mo-phase-txt">
@@ -926,7 +926,7 @@ function BeforeAfter({ res, frames, past, name }: { res: Analysis; frames: PoseF
     if (tk) { x.save(); if (!side) { x.globalAlpha = 0.95; x.setLineDash([lw * 2.4, lw * 1.2]); } drawSkeleton(x, move(tk, side ? band.sh : 0)!, true, hand, lw * (side ? 1 : 0.9), THEN_COLOR); x.restore(); }
     drawSkeleton(x, move(frames[ii].k, side ? -band.sh : 0)!, true, hand, lw);
   });
-  if (!kept.length) return past.length ? null : <p className="small muted mo-ba-hint">Save this rep to {name ? `${name}'s` : "her"} history and the next one can be laid right over it, before and after.</p>;
+  if (!kept.length) return past.length ? null : <p className="small muted mo-ba-hint">Save this rep to {name ? `${name}'s` : "their"} history and the next one can be laid right over it, before and after.</p>;
   const diff = then ? metricDiff(res.metrics.filter((m) => m.status !== "info" || m.value != null), then.metrics) : [];
   const better = diff.filter((d) => d.move === "better").length, worse = diff.filter((d) => d.move === "worse").length, other = diff.filter((d) => d.move === "changed").length;
   // what moved first: better, then worse, then other changes; the unchanged ones only on request
@@ -965,13 +965,13 @@ function Results({ res, reach, prev, canSave, saved, onSave, name, fps, strip, f
     <div className="mo-hero">
       {res.score != null && <div className="mo-score" style={{ ["--s" as any]: res.score }}><b>{res.score}</b><span>Mechanics</span></div>}
       {res.jump != null && <div className="mo-big"><b>{inches(res.jump)}<small> in</small></b><span>Jump height · {Math.round(res.jump * 100)} cm · {res.flight!.toFixed(2)} s in the air</span>
-        {(res.skill === "attack" || res.skill === "block" || res.skill === "jump") && (reach ? <span className="mo-touch">Touch height about <b>{feetInches(reach + res.jump)}</b> ({feetInches(reach)} reach + jump)</span> : <span className="small muted mo-touch-hint">Add her standing reach on her player page to see touch height.</span>)}
+        {(res.skill === "attack" || res.skill === "block" || res.skill === "jump") && (reach ? <span className="mo-touch">Touch height about <b>{feetInches(reach + res.jump)}</b> ({feetInches(reach)} reach + jump)</span> : <span className="small muted mo-touch-hint">Add their standing reach on their player page to see touch height.</span>)}
         {prev?.jump != null && <em className={res.jump >= prev.jump ? "up" : "down"}>{res.jump >= prev.jump ? "+" : "−"}{Math.abs(inches(res.jump) - inches(prev.jump))} in vs last saved</em>}</div>}
       {res.cues.length > 0 && <div className="mo-fix"><h3>Fix first</h3><ol>{res.cues.map((c, i) => <li key={i}>{c}</li>)}</ol></div>}
       {res.cues.length === 0 && <div className="mo-fix"><h3>Clean rep</h3><p className="small">Everything measured is in range. Save it as a reference to compare later reps against.</p></div>}
     </div>
     {res.tracker && <p className="small muted mo-tracker">Tracked with {res.tracker.name}{res.tracker.conf != null ? `, ${Math.round(Math.min(1, res.tracker.conf) * 100)}% average joint confidence` : ""}.{res.tracker.note ? " " + res.tracker.note : ""}</p>}
-    {res.quality != null && <p className={"mo-quality " + (res.quality >= 0.9 ? "good" : res.quality >= 0.7 ? "ok" : "work")}><b>Tracking: {Math.round(res.quality * 100)}% of frames clear.</b> {res.quality >= 0.9 ? "Every joint was seen clearly through the rep." : res.quality >= 0.7 ? "A few frames were filled in; the numbers are close." : "Parts of her body were hidden or blurry for much of the rep, so some numbers may be off. Film from the side with her whole body in frame, in good light, in slow motion if you can."}</p>}
+    {res.quality != null && <p className={"mo-quality " + (res.quality >= 0.9 ? "good" : res.quality >= 0.7 ? "ok" : "work")}><b>Tracking: {Math.round(res.quality * 100)}% of frames clear.</b> {res.quality >= 0.9 ? "Every joint was seen clearly through the rep." : res.quality >= 0.7 ? "A few frames were filled in; the numbers are close." : "Parts of the body were hidden or blurry for much of the rep, so some numbers may be off. Film from the side with the whole body in frame, in good light, in slow motion if you can."}</p>}
     {res.style && <div className="mo-style"><span className="small muted">Arm swing</span><b>{res.style.name}</b><p className="small">{res.style.note} Textbooks teach bow and arrow; a study of Olympic hitters found most actually swing circular or snap. Any of them can work: what matters is a high, fast, in-front contact.</p></div>}
     {ballMs.length > 0 && <BallCard res={res} ms={ballMs} />}
     {res.test?.kind === "tuck" && <JumpBars res={res} />}
@@ -997,7 +997,7 @@ function Results({ res, reach, prev, canSave, saved, onSave, name, fps, strip, f
       <button className="btn sm" onClick={() => download(mot(res), "floorcall-rep.mot")} title="Angles for OpenSim">Angles (.mot)</button></div>}
     <div className="row">
       <button className="btn" onClick={() => { document.body.classList.add("print-motion"); const done = () => { document.body.classList.remove("print-motion"); window.removeEventListener("afterprint", done); }; window.addEventListener("afterprint", done); window.print(); setTimeout(done, 1500); }} title="A one-page report of this rep for the player, a parent or a trainer">Print report</button>
-      {canSave ? <button className="btn primary" disabled={saved} onClick={onSave}>{saved ? `Saved to ${name || "her"} history` : `Save to ${name || "the player"}'s history`}</button> : <span className="small muted">Pick a player above to save this rep and track it over time.</span>}</div>
+      {canSave ? <button className="btn primary" disabled={saved} onClick={onSave}>{saved ? `Saved to ${name ? name + "'s" : "their"} history` : `Save to ${name || "the player"}'s history`}</button> : <span className="small muted">Pick a player above to save this rep and track it over time.</span>}</div>
     <p className="mo-print-hd" aria-hidden="true">{name ? `${name} · ` : ""}{SKILLS.find((x) => x[0] === res.skill)?.[1]} · {new Date().toLocaleDateString()} · FloorCall motion lab</p>
     {fps != null && fps < 50 && <p className="banner mo-fps">This clip was filmed at about {fps} frames a second, so jump height is good to about {fps <= 30 ? 2 : 1} inches and fast arms blur. Filming in slow motion (120 or 240) sharpens every number.</p>}
     <p className="keys">Measured from the video with a body-tracking model, {res.view === "side" ? "side view" : "front view"}, {res.hand === "L" ? "left" : "right"} hand. Jump height comes from hang time; speeds and reach are scaled from the player's height. Use it to compare reps and track progress, alongside your own eye.</p>
@@ -1070,15 +1070,15 @@ function MoveResults({ mv, canSave, saved, onSave }: { mv: MoveStats; canSave: b
       <div className="mo-big"><b>{Math.round(mv.distance)}<small> m</small></b><span>Court covered · {Math.round(mv.distance * 3.281)} ft</span></div>
       <div className="mo-big"><b>{mv.top.toFixed(1)}<small> m/s</small></b><span>Top speed · {(mv.top * 2.237).toFixed(1)} mph</span></div>
       <div className="mo-big"><b>{mv.jumps.length}</b><span>Jumps{best != null ? ` · highest ${inches(best)} in` : ""}</span></div>
-      <svg className="mo-path" viewBox="-10 -10 200 200" role="img" aria-label="Where she moved on the half court">
+      <svg className="mo-path" viewBox="-10 -10 200 200" role="img" aria-label="Where the player moved on the half court">
                 <rect x={0} y={0} width={180} height={180} className="mo-court" /><line x1={0} y1={60} x2={180} y2={60} className="mo-line" /><line x1={-6} y1={0} x2={186} y2={0} className="mo-net" />
         {d && <path d={d} className="mo-trail" />}
       </svg>
     </div>
     <div className="row">
       <button className="btn" onClick={() => { document.body.classList.add("print-motion"); const done = () => { document.body.classList.remove("print-motion"); window.removeEventListener("afterprint", done); }; window.addEventListener("afterprint", done); window.print(); setTimeout(done, 1500); }} title="A one-page report of this rep for the player, a parent or a trainer">Print report</button>
-      {canSave ? <button className="btn primary" disabled={saved} onClick={onSave}>{saved ? "Saved" : "Save to her history"}</button> : <span className="small muted">Pick a player above to save this and track it over time.</span>}</div>
-    <p className="keys">Beta. From one camera, feet are mapped onto the half court you tapped; when other players block her, the count pauses ({Math.round((100 * mv.lost) / Math.max(1, mv.seen + mv.lost))}% of this clip). Jump height is from hang time. Wearables measure every jump; this counts the ones the camera sees clearly.</p>
+      {canSave ? <button className="btn primary" disabled={saved} onClick={onSave}>{saved ? "Saved" : "Save to their history"}</button> : <span className="small muted">Pick a player above to save this and track it over time.</span>}</div>
+    <p className="keys">Beta. From one camera, feet are mapped onto the half court you tapped; when other players block them, the count pauses ({Math.round((100 * mv.lost) / Math.max(1, mv.seen + mv.lost))}% of this clip). Jump height is from hang time. Wearables measure every jump; this counts the ones the camera sees clearly.</p>
   </div>;
 }
 

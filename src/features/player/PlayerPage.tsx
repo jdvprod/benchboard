@@ -47,11 +47,11 @@ function PlayerClutch({ pid, rows }: { pid: string; rows: Row[] }) {
   const b = x.best && x.best.swing >= 0.01 ? x.best : null, bm = b ? games[b.match]?.m : null;
   return <Card title="Clutch" actions={<button className="btn sm ghost" onClick={() => { setUi({ statsView: "clutch" }); go("stats"); }}>The whole team</button>}>
     <div className="kpis">
-      <Kpi label={per ? "Her plays, per match" : "Her plays"} value={pts(avg(x.plays))} sub={per ? `${pts(x.plays)} over ${played} matches` : "win chance her points added"} />
-      <Kpi label="Big points" value={x.big ? `${x.bigWon} of ${x.big}` : "—"} sub="won, of those she ended" />
-      {x.nCourt > 0 && <Kpi label={per ? "On court, per match" : "On court"} value={pts(avg(x.court))} sub={per ? `team's swing while she played; ${pts(x.court)} in all` : "team's swing while she played"} />}
+      <Kpi label={per ? "Own plays, per match" : "Own plays"} value={pts(avg(x.plays))} sub={per ? `${pts(x.plays)} over ${played} matches` : "win chance their points added"} />
+      <Kpi label="Big points" value={x.big ? `${x.bigWon} of ${x.big}` : "—"} sub="won, of those they ended" />
+      {x.nCourt > 0 && <Kpi label={per ? "On court, per match" : "On court"} value={pts(avg(x.court))} sub={per ? `team's swing while they played; ${pts(x.court)} in all` : "team's swing while they played"} />}
     </div>
-    {b && bm && <p className="small" style={{ marginTop: 8 }}>Her biggest point: {b.w === "them" ? oppPlay(b.end, bm.opp || "Opponent") || playName(b.end) : playName(b.end)}, set {b.set} at {b.us}–{b.them} vs {bm.opp}, {fmtDate(bm.date)} <b>{pts(b.swing)}</b></p>}
+    {b && bm && <p className="small" style={{ marginTop: 8 }}>Biggest point: {b.w === "them" ? oppPlay(b.end, bm.opp || "Opponent") || playName(b.end) : playName(b.end)}, set {b.set} at {b.us}–{b.them} vs {bm.opp}, {fmtDate(bm.date)} <b>{pts(b.swing)}</b></p>}
     <p className="small muted" style={{ marginTop: 6 }}>Each point counts by how much it moved the chance to win the match: a kill at 23–23 is worth far more than one at 3–1. In percentage points; a whole match won from even is +50.</p>
   </Card>;
 }
@@ -413,12 +413,12 @@ function MotionCard({ p }: { p: Player }) {
   const reps = p.motion || [], jumps = reps.filter((r) => r.jump != null), best = jumps.length ? Math.max(...jumps.map((r) => r.jump!)) : null;
   const last = reps[0], inch = (m: number) => Math.round(m * 39.37);
   return <Card title="Jumps and motion" actions={<button className="btn sm" onClick={() => go("motion")}>{reps.length ? "Film another rep" : "Film a rep"}</button>}>
-    <SetRow title="Jump serves" sub="Counts her serves toward her jumps on the Playing time and Workload cards."><Switch checked={!!p.jumpServe} onChange={(v) => patch("players", p.id, { jumpServe: v })} label={`${p.first || "#" + p.num} jump serves`} /></SetRow>
+    <SetRow title="Jump serves" sub="Counts their serves toward their jumps on the Playing time and Workload cards."><Switch checked={!!p.jumpServe} onChange={(v) => patch("players", p.id, { jumpServe: v })} label={`${p.first || "#" + p.num} jump serves`} /></SetRow>
     {reps.length ? <div className="kpis">
       {best != null && <Kpi label="Best jump" value={inch(best) + " in"} />}
       {jumps[0] && <Kpi label="Last jump" value={inch(jumps[0].jump!) + " in"} />}
       {last && last.score != null && <Kpi label={"Last " + (last.skill === "move" ? "movement" : last.skill) + " score"} value={String(last.score)} />}
       <Kpi label="Reps saved" value={String(reps.length)} />
-    </div> : <p className="small muted" style={{ margin: 0 }}>Film one rep on a phone to measure {p.first || "her"} jump and see the hitting, serving or passing mechanics broken down. The video stays on your device.</p>}
+    </div> : <p className="small muted" style={{ margin: 0 }}>Film one rep on a phone to measure {p.first ? p.first + "'s" : "their"} jump and see the hitting, serving or passing mechanics broken down. The video stays on your device.</p>}
   </Card>;
 }

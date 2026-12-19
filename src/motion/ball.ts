@@ -84,7 +84,7 @@ export function ballStats(track: (BallPt | null)[], fr: PoseFrame[], res: Analys
     if (!v0 || !v1) continue;
     const j = Math.hypot(v1[0] - v0[0], v1[1] - v0[1]); if (j > bestJ) { bestJ = j; contact = i; }
   }
-  if (contact == null) return { ...none, scaleFromBall: useBall, metrics: [m("ball-seen", "Ball", seen.length, `Seen in ${seen.length} frames`, "Contact in view", "The ball was found, but not at the hand at contact. Frame the shot so the ball and her hitting hand are both in view as she hits it.")] };
+  if (contact == null) return { ...none, scaleFromBall: useBall, metrics: [m("ball-seen", "Ball", seen.length, `Seen in ${seen.length} frames`, "Contact in view", "The ball was found, but not at the hand at contact. Frame the shot so the ball and the hitting hand are both in view at contact.")] };
   // speed and launch angle: a straight line across, a gravity arc up and down, over the first tenth of a second or so
   const after: number[] = []; for (let i = contact + 1; i < n && T[i] - T[contact] <= 0.16; i++) if (track[i] && !track[i]!.filled) after.push(i);
   let speed: number | null = null, angle: number | null = null;
@@ -115,6 +115,6 @@ export function ballStats(track: (BallPt | null)[], fr: PoseFrame[], res: Analys
   if (angle != null) metrics.push(m("launch", "Launch angle", angle, angle >= 0 ? `${Math.round(angle)}° up` : `${Math.round(-angle)}° down`, res.skill === "serve" ? "Just over the net: a few degrees up" : "Down into the court", res.skill === "serve" ? "A float serve should leave nearly flat, just high enough to clear the net. Too steep up and it sits up for the passer; down and it finds the net." : "The angle the ball leaves the hand. A higher contact lets a hitter drive the ball down at a steeper angle."));
   }
   if (toss != null) metrics.push(m("toss", "Toss height above contact", toss, `${Math.round(toss * 100)} cm${tossTime ? `, ${(tossTime).toFixed(2)} s from the top to contact` : ""}`, "Low and the same every time", "How far above the contact point the toss went. A float toss is low and steady so the timing stays simple: the higher the toss, the faster the ball is falling when it's hit, and the harder it is to meet it in the same spot. Save serves and watch this number hold steady."));
-  metrics.push(m("ball-scale", "Scale", useBall ? 1 : 0, useBall ? "Set from the ball (21 cm)" : "Set from her height, checked against the ball", "", useBall ? "No height was saved for her (or it didn't match), so the ball's own size set the scale." : "Her height set the scale; the ball's size agreed."));
+  metrics.push(m("ball-scale", "Scale", useBall ? 1 : 0, useBall ? "Set from the ball (21 cm)" : "Set from their height, checked against the ball", "", useBall ? "No height was saved for them (or it didn't match), so the ball's own size set the scale." : "Their height set the scale; the ball's size agreed."));
   return { contact, speed, angle, toss, drop, tossTime, scaleFromBall: useBall, metrics };
 }

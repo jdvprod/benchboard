@@ -111,7 +111,7 @@ function Compose({ players, edit, to, onDone }: { players: Player[]; edit: Note 
         <div className="nt-groups" role="group" aria-label="Position groups">{GROUPS.map(([name, f]) => { const g = players.filter(f).map((p) => p.id); if (g.length < 2) return null; const on = group === name;
           return <button key={name} type="button" aria-pressed={on} onClick={() => setIds(on ? [] : g)}>{name} <small>{g.length}</small></button>; })}</div>
         <ul className="nt-players">{players.map((p) => <li key={p.id}><label><input type="checkbox" checked={ids.includes(p.id)} onChange={() => toggle(p.id)} /><b className="num">#{p.num}</b> {p.first} {p.last} <small className="muted">{p.pos}</small></label></li>)}</ul>
-        <p className="small muted">{ids.length ? `${ids.length} selected${group ? ` (${group})` : ""}.` : "Pick a group or players."} Each player's note reaches the accounts you link to her below.</p>
+        <p className="small muted">{ids.length ? `${ids.length} selected${group ? ` (${group})` : ""}.` : "Pick a group or players."} Each player's note reaches the accounts you link to them below.</p>
       </div>}
       <label className="field"><span className="label">Title <span className="muted">(optional)</span></span><input className="input" value={title} maxLength={120} onChange={(e) => setTitle(e.target.value)} placeholder="Serve receive" /></label>
       <label className="field"><span className="label">Note</span><textarea className="input" rows={5} maxLength={4000} value={body} onChange={(e) => setBody(e.target.value)} placeholder={kind === "film" ? "What we saw on film: their 4 swings line when the set is tight. Block line, dig cross." : "What went well, what to work on, one thing to focus on next time."} /></label>

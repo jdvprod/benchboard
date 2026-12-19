@@ -67,7 +67,7 @@ export function movement(frames: MFrame[], track: ((Pt | null)[] | null)[], h: H
   const n = frames.length, seen = track.filter(Boolean).length;
   const none = (reason: string): MoveStats => ({ ok: false, reason, distance: 0, top: 0, avg: 0, jumps: [], seen, path: [], lost: n - seen });
   if (n < 10) return none("The clip is too short.");
-  if (seen / n < 0.5) return none("Lost the player for most of the clip. Pick a clip where she stays in view, or tap her again.");
+  if (seen / n < 0.5) return none("Lost the player for most of the clip. Pick a clip where they stay in view, or tap them again.");
   const T = frames.map((f) => f.t), fps = (n - 1) / Math.max(1e-6, T[n - 1] - T[0]);
   const footY = track.map((k) => { if (!k) return NaN; let y = -Infinity; for (const j of [L.lAn, L.rAn, L.lHeel, L.rHeel, L.lToe, L.rToe]) { const p = k[j]; if (vis(p)) y = Math.max(y, p[1]); } return Number.isFinite(y) ? y : NaN; });
   const hipY = track.map((k) => { if (!k) return NaN; const a = k[L.lHip], b = k[L.rHip]; return vis(a) && vis(b) ? (a[1] + b[1]) / 2 : vis(a) ? a[1] : vis(b) ? b[1] : NaN; });

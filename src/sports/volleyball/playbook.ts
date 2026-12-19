@@ -77,17 +77,17 @@ export const LIBRARY: Play[] = [
   { id: "triple", kind: "block", name: "Triple block on the outside", note: "All three front-row players close on their best outside hitter. Use it on a high, slow set. The back row has to cover every tip.", spots: six(DR, BASE_D, [[8.3, 3], [8.2, 8.6], [7.4, 8.6], [6.6, 8.6], [2.4, 4.6], [5.4, 1.2]]), ball: LEFT },
 
   { id: "w", kind: "receive", name: "Five-player W", note: "Five passers in a W: three up, two back. It covers the whole court and suits younger teams. The setter waits at the net.", spots: six(RR, [[7.5, 5.6], [6.6, 8.5], [4.5, 6], [1.5, 5.6], [3, 2.6], [6, 2.6]]), ball: null },
-  { id: "u", kind: "receive", name: "Four-player U", note: "Four passers in a cup. The middle hides at the net so she can run her approach without passing.", spots: six(RR, [[7.6, 5], [6.6, 8.6], [4.4, 8.4], [1.4, 5], [3.2, 2.8], [5.8, 2.8]]), ball: null },
+  { id: "u", kind: "receive", name: "Four-player U", note: "Four passers in a cup. The middle hides at the net so they can run their approach without passing.", spots: six(RR, [[7.6, 5], [6.6, 8.6], [4.4, 8.4], [1.4, 5], [3.2, 2.8], [5.8, 2.8]]), ball: null },
   { id: "three", kind: "receive", name: "Three passers", note: "Your three best passers take every serve. Hitters stay out of the way and start their approach early. The standard at higher levels.", spots: six(RR, [[7.2, 3.4], [6.6, 8.6], [4, 8.4], [0.8, 6.6], [1.8, 3.4], [4.5, 3]]), ball: null },
 
   hit("go", "Go / hut (4)", "A fast set to the left antenna for your outside. The middle runs a quick to hold their middle blocker.", [null, BACK, ONE, GO, null, null]),
-  hit("one", "Quick (1)", "The middle is in the air as the setter touches the ball, right in front of her. Needs a good pass.", [null, null, ONE, null, null, null]),
+  hit("one", "Quick (1)", "The middle is in the air as the setter touches the ball, right in front of the setter. Needs a good pass.", [null, null, ONE, null, null, null]),
   hit("31", "31 / shoot", "A fast, low set to the middle in the gap between their middle and outside blockers.", [null, BACK, [3.2, 8.3], GO, null, null]),
   hit("slide", "Slide", "The middle runs behind the setter along the net and hits off one foot near the right antenna. Hard for their middle to follow.", [null, [5.2, 8.3], [8.2, 8.3], GO, null, null], [null, null, [6.4, 6.6], null, null, null]),
   hit("back-one", "Back quick (A)", "A quick set right behind the setter. Pairs well with a go to keep blockers apart.", [null, null, [7.1, 8.3], GO, null, null]),
-  hit("x", "X (cross)", "The middle goes up for a quick. The right side crosses behind her and hits a second-tempo ball in the middle. The blocker has to pick one.", [null, [4.6, 8.2], ONE, GO, null, null], [null, [6.4, 6.2], null, null, null, null]),
+  hit("x", "X (cross)", "The middle goes up for a quick. The right side crosses behind the middle and hits a second-tempo ball in the middle. The blocker has to pick one.", [null, [4.6, 8.2], ONE, GO, null, null], [null, [6.4, 6.2], null, null, null, null]),
   hit("tandem", "Tandem", "The outside comes inside and hits right behind the middle's quick. Two hitters, one blocker.", [null, BACK, ONE, [5, 7.9], null, null]),
-  hit("double-quick", "Double quick", "Quicks in front of and behind the setter at the same time. The setter chooses after she sees their middle move.", [null, [7.1, 8.3], ONE, GO, null, null]),
+  hit("double-quick", "Double quick", "Quicks in front of and behind the setter at the same time. The setter chooses after seeing their middle move.", [null, [7.1, 8.3], ONE, GO, null, null]),
   hit("pipe", "Pipe / bic", "A back-row attack through the middle, taking off behind the attack line. The middle's quick pulls the block up first. A bic is the same play, set faster and lower.", [null, BACK, ONE, GO, null, [4.8, 6.3]]),
   hit("red", "Back set (5 / red)", "A set behind the setter to the right antenna for your right side.", [null, BACK, ONE, null, null, null]),
 ];
@@ -97,7 +97,7 @@ export const LIBRARY: Play[] = [
 LIBRARY.push(
   def("vs-pipe", "Perimeter vs the pipe", "Their back-row hitter attacks through the middle. Your middle and right front double block in the middle; the left front drops for the tip, and the back row spreads along the deep line.", [[7.8, 2.4], [5.4, 8.6], [4.4, 8.6], [1.6, 6], [1.2, 2.4], [4.5, 0.9]], [4.5, 12.5, 3]),
   def("down-ball", "Down ball", "They can't jump and swing, so they'll hit a standing ball. Nobody blocks: the front row drops back to the attack line and the back row goes deep. Call \"down\".", [[8, 2.6], [7.8, 6.6], [4.5, 6.8], [1.2, 6.6], [1, 2.6], [4.5, 1.2]], [4.5, 11, 2.2]),
-  def("vs-dump", "Defending the setter dump", "Their setter is front row and can attack the second ball. Your left front blocks her (\"setter's up\"); the left back creeps forward for the tip; the rest stay in base.", [[7.4, 3.2], [7.4, 7.6], [3.6, 8.6], [2.7, 8.6], [1.8, 6], [4.5, 4]], [2.7, 9.6, 2.7]),
+  def("vs-dump", "Defending the setter dump", "Their setter is front row and can attack the second ball. Your left front blocks the setter (\"setter's up\"); the left back creeps forward for the tip; the rest stay in base.", [[7.4, 3.2], [7.4, 7.6], [3.6, 8.6], [2.7, 8.6], [1.8, 6], [4.5, 4]], [2.7, 9.6, 2.7]),
   { id: "swing", kind: "block", name: "Swing block start", note: "Blockers start a step off the net and swing their arms as they move, like a hitter's approach. Higher and faster to the pins than the step-close footwork; most college and older club teams block this way.", spots: six(DR, [[7.5, 4], [7.2, 7.9], [4.5, 7.9], [1.8, 7.9], [1.5, 4], [4.5, 2.2]], [null, [8.2, 8.6], [7.4, 8.6], null, null, null]), ball: LEFT },
 );
 
@@ -117,10 +117,10 @@ const ROTS: Play[] = [
 const ROT_NOTES = [
   "The setter starts in the right-back corner and runs to the target as the ball is served. Your right side starts at left front, hidden at the net, and switches to the right after the serve.",
   "The easiest rotation: the setter is already at the net. Three passers cover the court; the outside in the middle front passes and then hits from the left.",
-  "The setter is middle front, so she only has to slide right. The opposite hides deep in the middle back behind her, out of the passers' way.",
-  "The setter is left front and has the longest run along the net. The middle hides at the net in front of her so the overlap is legal.",
-  "The setter starts behind the left-front middle and cuts across the court behind the passers. Passers should leave her a lane.",
-  "The setter hides behind the opposite in the middle and releases straight up to the target. Watch the overlap with the libero to her left.",
+  "The setter is middle front, so they only have to slide right. The opposite hides deep in the middle back behind the setter, out of the passers' way.",
+  "The setter is left front and has the longest run along the net. The middle hides at the net in front of the setter so the overlap is legal.",
+  "The setter starts behind the left-front middle and cuts across the court behind the passers. Passers should leave the setter a lane.",
+  "The setter hides behind the opposite in the middle and releases straight up to the target. Watch the overlap with the libero to the setter's left.",
 ];
 ROTS.forEach((r, i) => { r.note = ROT_NOTES[i] + " Overlap is checked at the serve: front players in front of the back player behind them, and in order left to right."; });
 LIBRARY.push(...ROTS);
@@ -162,8 +162,8 @@ function rally(id: string, name: string, note: string, o: { runs: (Run | null)[]
 LIBRARY.push(
   rally("r-go", "Pass, set the outside", "The bread-and-butter play: a good pass, the middle runs a quick to freeze their middle blocker, and the setter puts up a go to the outside. Libero and setter cover the hitter.", { runs: [null, RS_RED, MB_1, OH_GO, null, PIPE], set: 3, arc: 0.9, land: [7.2, 15.6] }),
   rally("r-quick", "Pass, quick to the middle", "When the pass is perfect, the fastest kill in volleyball: the middle is in the air as the setter touches the ball.", { runs: [null, RS_RED, MB_1, OH_GO, null, null], set: 2, arc: 0.22, land: [3.2, 12.4] }),
-  rally("r-red", "Back set to the right side", "The middle's quick holds their blockers in the middle, then the setter sets behind her to the right side.", { runs: [null, RS_RED, MB_1, OH_GO, null, null], set: 1, arc: 1, land: [1.6, 16] }),
-  rally("r-slide", "Slide behind the setter", "The middle runs along the net behind the setter and hits off one foot. Their middle has to chase her.", { runs: [null, null, MB_SLIDE, OH_GO, null, PIPE], set: 2, arc: 0.5, land: [2.2, 14.8] }),
+  rally("r-red", "Back set to the right side", "The middle's quick holds their blockers in the middle, then the setter sets behind to the right side.", { runs: [null, RS_RED, MB_1, OH_GO, null, null], set: 1, arc: 1, land: [1.6, 16] }),
+  rally("r-slide", "Slide behind the setter", "The middle runs along the net behind the setter and hits off one foot. Their middle has to chase.", { runs: [null, null, MB_SLIDE, OH_GO, null, PIPE], set: 2, arc: 0.5, land: [2.2, 14.8] }),
   rally("r-31", "31 in the gap", "The middle hits a fast set between their middle and outside blockers while the outside runs a go.", { runs: [null, RS_RED, MB_31, OH_GO, null, null], set: 2, arc: 0.45, land: [6, 14.6] }),
   rally("r-pipe", "Pipe off the quick", "The middle's quick pulls their middle blocker up; the back-row outside takes off behind the attack line and hits the pipe through the middle.", { runs: [null, RS_RED, MB_1, OH_GO, null, PIPE], set: 5, arc: 1.1, land: [4, 16.4] }),
   rally("r-a", "Back quick with a go", "A quick behind the setter while the outside runs a go: two hitters as far apart as possible.", { runs: [null, null, MB_A, OH_GO, null, null], set: 2, arc: 0.25, land: [5.8, 12.8] }),
@@ -181,10 +181,10 @@ LIBRARY.push(
   { id: "two-pass", kind: "receive", name: "Two passers", note: "Only the libero and one outside pass; everyone else gets out of the way and into their approach. For strong passers against a weaker serving team.", spots: six(RR, [[8.6, 7.2], [6.6, 8.5], [4.4, 8.4], [2.6, 3.6], [6, 3.4], [8.8, 5.6]]), ball: null },
   { id: "four-pass", kind: "receive", name: "Four passers with the libero", note: "Two outsides, the libero and the right side share the court. A good middle ground for teams still building passers.", spots: six(RR, [[7.4, 3.8], [6.6, 8.5], [4.4, 8.4], [1.2, 4.6], [3.4, 3.6], [5.6, 3.9]]), ball: null },
   def("rotation-rs", "Rotation vs right side", "The rotation defense mirrored for an attack from their right side: the left back comes up behind the block for tips and the middle back rotates to the line.", [[6.4, 1.4], [6.6, 5.2], [1.7, 8.6], [0.9, 8.6], [1.3, 6.3], [1, 1.8]], RIGHT),
-  { id: "commit", kind: "block", name: "Commit on the quick", note: "Your middle jumps with their quick hitter whether she gets the ball or not. Use it against a team that kills you with the quick; the pins have to help on everything else.", spots: six(DR, BASE_D, [null, null, [4, 8.6], null, null, null]), ball: MID },
+  { id: "commit", kind: "block", name: "Commit on the quick", note: "Your middle jumps with their quick hitter whether the ball goes there or not. Use it against a team that kills you with the quick; the pins have to help on everything else.", spots: six(DR, BASE_D, [null, null, [4, 8.6], null, null, null]), ball: MID },
   { id: "triple-rs", kind: "block", name: "Triple block on the right side", note: "All three close on their right-side hitter. The back row spreads deep and someone owns the tip.", spots: six(DR, BASE_D, [[6.6, 4.6], [2.4, 8.6], [1.6, 8.6], [0.8, 8.6], [0.8, 3], [3.6, 1.2]]), ball: RIGHT },
-  rally("r-x", "X play", "The middle goes up for a quick in front of the setter; the right side crosses behind her and hits the second ball in the middle. Their middle blocker can only take one.", { runs: [null, { pre: [7.4, 6], take: [4.6, 8], tc: 0.58 }, MB_1, OH_GO, null, null], set: 1, arc: 0.6, land: [7.8, 14] }),
-  rally("r-double", "Double quick", "Two quicks at once, in front of and behind the setter. She picks the hitter their middle didn't follow.", { runs: [null, { pre: [7.6, 6.4], take: [7.2, 8], tc: 0.5 }, MB_1, OH_GO, null, null], set: 1, arc: 0.25, land: [6.5, 12.8] }),
+  rally("r-x", "X play", "The middle goes up for a quick in front of the setter; the right side crosses behind the middle and hits the second ball in the middle. Their middle blocker can only take one.", { runs: [null, { pre: [7.4, 6], take: [4.6, 8], tc: 0.58 }, MB_1, OH_GO, null, null], set: 1, arc: 0.6, land: [7.8, 14] }),
+  rally("r-double", "Double quick", "Two quicks at once, in front of and behind the setter. The setter picks the hitter their middle didn't follow.", { runs: [null, { pre: [7.6, 6.4], take: [7.2, 8], tc: 0.5 }, MB_1, OH_GO, null, null], set: 1, arc: 0.25, land: [6.5, 12.8] }),
   rally("r-dball", "Back-row D off the quick", "The quick holds their middle; the back-row outside hits from right back behind the attack line.", { runs: [null, null, MB_1, OH_GO, null, { pre: [8.4, 3.4], take: [7.6, 5.6], tc: 0.62 }], set: 5, arc: 1.1, land: [1.8, 15.8] }),
 );
 { // out of system: the pass is off the net, so the setter chases it
