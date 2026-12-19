@@ -1678,6 +1678,18 @@ const scenarios = {
     for (const [k, n] of seen) console.log(`    ${n}× ${k}`);
     ok("console: no warnings or errors on any screen", !seen.size, [...seen.keys()].slice(0, 4).join(" | "));
   },
+  /** The marketing hero screenshots (getfloorcall.com): the iPad tracking screen and the laptop stats screen. (node e2e/run.cjs _hero) */
+  async _hero(browser) {
+    const out = process.env.HERO || "/tmp/hero"; fs.mkdirSync(out, { recursive: true });
+    const clean = (pg) => pg.evaluate(() => document.querySelectorAll(".banner").forEach((b) => { if (/Sample team\./.test(b.textContent || "")) b.remove(); }));
+    const T = await newPage(browser, { size: { width: 1366, height: 1024 }, scale: 1.5 }); await go(T, "sample"); await T.waitForTimeout(900); await go(T, "track"); await T.waitForTimeout(700);
+    await T.addStyleTag({ content: ".toast{display:none!important}" }); await clean(T); await T.locator(".pl", { hasText: "Maya" }).first().click(); await T.waitForTimeout(400);
+    await T.screenshot({ path: path.join(out, "hero-tablet.png") }); await T.context().close();
+    const L = await newPage(browser, { size: { width: 1440, height: 900 }, scale: 1.5 }); await go(L, "sample"); await L.waitForTimeout(900); await go(L, "stats"); await L.waitForTimeout(500);
+    await L.getByRole("button", { name: /^Season/ }).first().click(); await L.waitForTimeout(700); await L.addStyleTag({ content: ".toast{display:none!important}" });
+    await L.screenshot({ path: path.join(out, "hero-laptop.png") }); await L.context().close();
+    ok("hero shots made", fs.existsSync(path.join(out, "hero-tablet.png")) && fs.existsSync(path.join(out, "hero-laptop.png")));
+  },
   async _longfilm(browser) {
     const file = process.env.LONGFILM, truth = process.env.LONGTRUTH ? JSON.parse(require("fs").readFileSync(process.env.LONGTRUTH, "utf8")) : null;
     if (!file) { ok("set LONGFILM to a video file", false); return; }
