@@ -593,6 +593,7 @@ const scenarios = {
     ok("opp bar: the pad doesn't show the same buttons twice", (await p.getByRole("button", { name: "Their error", exact: true }).count()) === 1);
     const before = (await score(p)); await bar.getByRole("button", { name: "Their error" }).click(); await p.waitForTimeout(250);
     for (let i = 0; i < 2; i++) { const sk = p.getByRole("button", { name: "Skip", exact: true }); if (await sk.count()) { await sk.first().click(); await p.waitForTimeout(150); } }
+    if (process.env.SHOTS) await p.screenshot({ path: path.join(process.env.SHOTS, "oppbar.png") });
     ok("opp bar: Their error scores for us", (await score(p)) !== before && /14 SET 2/.test(await score(p)), await score(p));
     await p.locator(".pl", { hasText: "Maya" }).first().click(); await p.waitForTimeout(200);
     ok("opp bar: picking a player swaps it for that player's sheet", (await bar.count()) === 0 && (await p.locator(".actsheet").count()) === 1);
