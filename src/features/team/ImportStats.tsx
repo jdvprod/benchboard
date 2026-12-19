@@ -8,6 +8,7 @@ import { localISO } from "../../lib/dates";
 import { Field, FIELD_LABEL, FIELDS, formatFrom, guessFields, Line, linesOf, matchEvents, oppFromFileName, plansFrom, readText, Table, toTable } from "../../import/statsImport";
 import { positionCell } from "./parseRoster";
 import { Dvw, parseDvw, toFloorCall } from "../../import/dvw";
+import { TypeBoxScore } from "./TypeBoxScore";
 
 /** A DataVolley file waiting to come in: which of its two teams is ours. */
 interface PendingDv { id: string; name: string; d: Dvw; us: "home" | "vis" }
@@ -21,7 +22,7 @@ const sameNum = (a: string, b: string) => !!a && !!b && (a === b || (/^\d+$/.tes
 
 export function ImportStats() {
   const t = team()!, [files, setFiles] = useState<Pending[]>([]), [addNew, setAddNew] = useState(true), [busy, setBusy] = useState(false);
-  const roster = teamPlayers(), [dvs, setDvs] = useState<PendingDv[]>([]);
+  const roster = teamPlayers(), [dvs, setDvs] = useState<PendingDv[]>([]), [typing, setTyping] = useState(false);
   const find = (l: Line): Player | undefined => roster.find((p) => sameNum(p.num, l.num)) || (l.first || l.last ? roster.find((p) => p.first.toLowerCase() === l.first.toLowerCase() && (!l.last || p.last.toLowerCase().startsWith(l.last.toLowerCase().slice(0, 3)))) : undefined);
 
   const read = async (list: FileList | null) => {
@@ -108,7 +109,9 @@ export function ImportStats() {
 
   return <Card title="Import stats from another app">
     <p className="small" style={{ marginTop: 0 }}>Bring last season (or this one) over from <b>Hudl</b> or <b>SoloStats</b> (export each match's MaxPreps file, a .txt), from <b>MaxPreps</b>, or from any spreadsheet (.xlsx or .csv, one row per player). <b>DataVolley</b> scouting files (.dvw, also from VolleyStation and Click&amp;Scout) come in rally by rally. GameChanger doesn't export volleyball stats yet.</p>
-    <label className="btn sm primary" style={{ cursor: "pointer" }}>{busy ? "Reading…" : files.length ? "Add more files" : "Choose files"}<input type="file" multiple accept=".txt,.csv,.tsv,.xlsx,.dvw,text/plain,text/csv" hidden onChange={(e) => { read(e.target.files); e.target.value = ""; }} /></label>
+    <div className="row"><label className="btn sm primary" style={{ cursor: "pointer" }}>{busy ? "Reading…" : files.length ? "Add more files" : "Choose files"}<input type="file" multiple accept=".txt,.csv,.tsv,.xlsx,.dvw,text/plain,text/csv" hidden onChange={(e) => { read(e.target.files); e.target.value = ""; }} /></label>
+      <button className="btn sm" aria-expanded={typing} onClick={() => setTyping(!typing)}>Type in a box score</button></div>
+    {typing && <TypeBoxScore onDone={() => setTyping(false)} />}
     {dvs.map((x) => { const c = toFloorCall(x.d, x.us, (n) => roster.find((r) => sameNum(r.num, n))?.id || null), ours = x.us === "home" ? x.d.teams.home : x.d.teams.vis;
       return <div key={x.id} className="imp-file">
         <div className="row between"><div><b>{x.name}</b><div className="small muted">DataVolley scouting file · {x.d.teams.home} vs {x.d.teams.vis}{x.d.date ? ` · ${x.d.date}` : ""} · {c.rallies} rallies, {c.plays} plays{c.hasVideo ? " · with video times" : ""}</div></div>

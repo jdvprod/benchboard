@@ -541,6 +541,28 @@ const scenarios = {
     ok("sub back: Make sub puts them back, and the offer goes away", (await p.locator(".subback").count()) === 0 && (await p.locator(".courtgrid .pl", { hasText: "Riley" }).count()) === 1 && (await p.locator(".courtgrid .pl", { hasText: "Emma" }).count()) === 0);
     ok("sub back: no page errors", !p.errors.length, p.errors.slice(0, 2).join(" | ")); await p.context().close();
   },
+  /** Type in a box score from paper: checked as you type, saved as a stats-only match that counts everywhere. */
+  async typebox(browser) {
+    for (const opts of [{}, { phone: true }]) {
+      const tag = opts.phone ? "phone" : "desktop", p = await newPage(browser, opts); await go(p, "sample"); await p.waitForTimeout(600); await go(p, "team"); await p.waitForTimeout(300);
+      const card = p.locator(".card", { hasText: "Import stats from another app" }); await card.getByRole("button", { name: "Type in a box score" }).click();
+      await card.getByLabel("Opponent").fill("Paper Prep"); await card.getByLabel("Set scores, ours first").fill("25-20, 22-25, 15-11");
+      await card.getByLabel("Kills, #7 Maya", { exact: true }).fill("6"); await card.getByLabel("Attack errors, #7 Maya", { exact: true }).fill("2"); await card.getByLabel("Attack attempts (all swings), #7 Maya", { exact: true }).fill("7");
+      ok(`typebox ${tag}: attempts fewer than kills plus errors are flagged and block saving`, /#7 Maya: attempts \(7\) are fewer than kills plus errors \(8\)/.test(await card.locator(".banner.warn").innerText()) && await card.getByRole("button", { name: "Save the box score" }).isDisabled());
+      await card.getByLabel("Attack attempts (all swings), #7 Maya", { exact: true }).fill("15"); await card.getByLabel("Assists, #1 Ava", { exact: true }).fill("12"); await card.getByLabel("Digs, #3 Lily", { exact: true }).fill("9");
+      ok(`typebox ${tag}: the summary counts players and sets`, /3 players with stats · 3 sets/.test(await card.innerText()));
+      await card.getByRole("button", { name: "Save the box score" }).click(); await p.waitForTimeout(400);
+      ok(`typebox ${tag}: saved, with a message saying where it counts`, /Saved: Sample Team vs Paper Prep, 3 players/.test(await p.locator(".toast").last().innerText().catch(() => "")));
+      await go(p, "stats"); await p.waitForTimeout(300);
+      const pick = p.locator("select").filter({ hasText: "Paper Prep" }).first();
+      if (await pick.count()) { const v = await pick.locator("option", { hasText: "Paper Prep" }).first().getAttribute("value"); await pick.selectOption(v); }
+      else { await p.getByRole("button", { name: "One match", exact: true }).click(); await p.waitForTimeout(200); const s2 = p.locator("select").filter({ hasText: "Paper Prep" }).first(); await s2.selectOption((await s2.locator("option", { hasText: "Paper Prep" }).first().getAttribute("value"))); }
+      await p.waitForTimeout(300); await p.getByRole("button", { name: "Players", exact: true }).first().click(); await p.waitForTimeout(300);
+      const row = (await p.locator(".ptbl tr", { hasText: "Maya" }).first().innerText()).replace(/\s+/g, " ");
+      ok(`typebox ${tag}: the match's stats are exactly what was typed`, /Maya Chen OH 6 15 2 \.267/.test(row), row);
+      ok(`typebox ${tag}: no page errors`, !p.errors.length, p.errors.slice(0, 2).join(" | ")); await p.context().close();
+    }
+  },
   async tour(browser) {
     for (const opts of [{}, { phone: true }, { phone: true, dark: true }, { tablet: true }]) {
       const tag = opts.phone ? (opts.dark ? "phone dark" : "phone") : opts.tablet ? "tablet" : "desktop", p = await newPage(browser, opts);
