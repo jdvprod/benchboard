@@ -2367,7 +2367,12 @@ const scenarios = {
       const j = JSON.parse(f.text());
       ok("ai stats: a check file holds frames, the court and the read, and no pictures", j.kind === "floorcall-film-check" && j.seen.length >= 1 && j.seen[0].length > 50 && j.corners.length === 4 && j.read.length === 2 && /we dug/.test(j.note) && !/data:image|base64/.test(f.text()), `${f.size} bytes`);
       const tmp = path.join(require("os").tmpdir(), "fc-check.json"); require("fs").writeFileSync(tmp, f.text());
-      const out = require("child_process").execFileSync("/opt/npm-tools/node_modules/.bin/tsx", [path.join(__dirname, "..", "scripts", "filmcheck.ts"), tmp], { encoding: "utf8", env: { ...process.env, NODE_PATH: "/opt/npm-tools/node_modules" } }).toString();
+      const out = (() => { // bundle the replay script with esbuild (a dependency everywhere, unlike tsx) and run it with node
+        const js = path.join(require("os").tmpdir(), "filmcheck-" + process.pid + ".cjs");
+        let eb; try { eb = require("esbuild"); } catch { eb = require("/opt/npm-tools/node_modules/esbuild"); }
+        eb.buildSync({ entryPoints: [path.join(__dirname, "..", "scripts", "filmcheck.ts")], bundle: true, platform: "node", format: "cjs", outfile: js, logLevel: "silent" });
+        return require("child_process").execFileSync(process.execPath, [js, tmp], { encoding: "utf8" });
+      })().toString();
       const now = out.split("\n").filter((l) => l.trim().startsWith("now:")), then = out.split("\n").filter((l) => l.trim().startsWith("then:"));
       ok("ai stats: replaying the check file reads the same rallies", now.length === 2 && now.every((l, i) => l.replace("now:", "").trim() === then[i].replace("then:", "").trim()), out.slice(0, 600)); }
     // jersey numbers: close looks at our players go to Claude as pictures; every number reads 7
