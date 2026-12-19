@@ -10,7 +10,7 @@ export const CODE_MAP: Record<string, ActionCode> = {
   set: "SATT", st: "SATT", ast: "AST", as: "AST", bh: "BHE", bhe: "BHE", ste: "BHE",
   ace: "SA", sa: "SA", in: "SI", si: "SI", sn: "SEN", sen: "SEN", so: "SEO", seo: "SEO", se: "SE",
   p3: "P3", p2: "P2", p1: "P1", p0: "P0", r3: "P3", r2: "P2", r1: "P1", r0: "P0",
-  d: "D", dig: "D", de: "DE", b: "BS", bs: "BS", ba: "BA", bt: "BT", touch: "BT", be: "BE", bn: "BE",
+  d: "D", dig: "D", cv: "CV", cover: "CV", de: "DE", b: "BS", bs: "BS", ba: "BA", bt: "BT", touch: "BT", be: "BE", bn: "BE",
   ce: "CE", ee: "EE", pe: "PE", fb: "FBR", fbr: "FBR", ovp: "OVP", ov: "OVP", fbs: "FBS",
   oe: "OE", ok: "OK", oa: "OA", tp: "TP", up: "UP", ref: "REF",
 };

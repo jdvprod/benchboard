@@ -177,8 +177,14 @@ const scenarios = {
     await p.locator(".pl", { hasText: "Ava" }).first().click(); await p.getByRole("button", { name: "Ace", exact: true }).click().catch(() => {}); await p.waitForTimeout(150);
     ok("attack details: a serve doesn't ask about the set", (await p.locator(".sheet").getByRole("group", { name: "The set" }).count()) === 0);
     if (await sheet.count()) await sheet.getByRole("button", { name: /Skip|Done/ }).click();
+    // a block cover (AVCA / NCAA: kept our blocked attack alive): its own button, counted as a dig too
+    await p.locator(".pl", { hasText: "Zoe" }).first().click(); await p.getByRole("button", { name: "Attempt", exact: true }).first().click(); await p.waitForTimeout(100); if (await sheet.count()) await sheet.getByRole("button", { name: /Skip|Done/ }).click();
+    await p.locator(".pl", { hasText: "Ava" }).first().click(); await p.getByRole("button", { name: "Cover", exact: true }).first().click(); await p.waitForTimeout(150); if (await sheet.count()) await sheet.getByRole("button", { name: /Skip|Done/ }).click();
+    ok("cover: on the pad, in the play log, and the rally goes on", /Block cover/.test(await p.locator(".log").first().innerText()));
+    { const [dl] = await Promise.all([p.waitForEvent("download"), (async () => { await go(p, "stats"); await p.getByRole("button", { name: "Spreadsheet" }).click(); })()]); const x = await dl.path();
+      ok("cover: the spreadsheet has block covers", !!x); }
     await go(p, "stats"); await p.getByRole("button", { name: "Offense", exact: true }).click(); await p.waitForTimeout(300);
-    { const t = await p.locator(".card", { hasText: "Attack details (set, block, shot)" }).innerText().catch(() => ""); ok("attack details: the tagged kill shows in Offense", /Pipe\s+1\s+1/.test(t) && /2 blockers\s+1/.test(t) && /1 of 2 swings tagged/.test(t), t); }
+    { const t = await p.locator(".card", { hasText: "Attack details (set, block, shot)" }).innerText().catch(() => ""); ok("attack details: the tagged kill shows in Offense", /Pipe\s+1\s+1/.test(t) && /2 blockers\s+1/.test(t) && /1 of 3 swings tagged/.test(t), t); }
     await go(p, "settings"); await p.getByLabel("Ask for attack details").uncheck(); await go(p, "track");
     await p.locator(".pl", { hasText: "Maya" }).first().click(); await p.getByRole("button", { name: "Kill", exact: true }).click(); await p.waitForTimeout(150);
     ok("attack details: off means no extra question", (await p.locator(".sheet").getByRole("group", { name: "The set" }).count()) === 0);

@@ -47,7 +47,7 @@ export function mergeLogs(logs: MatchEvent[][]): MatchEvent[] {
 
 /* ---------- stat lines ---------- */
 
-export const STAT_KEYS = ["K", "KT", "AE", "AB", "TA", "SATT", "AST", "BHE", "SA", "SE", "SEN", "SEO", "SI", "R", "RS", "R3", "R2", "R1", "P0", "D", "DE", "BS", "BA", "BT", "BE", "CE", "EE", "PE", "OVP", "FBS"] as const;
+export const STAT_KEYS = ["K", "KT", "AE", "AB", "TA", "SATT", "AST", "BHE", "SA", "SE", "SEN", "SEO", "SI", "R", "RS", "R3", "R2", "R1", "P0", "D", "DE", "BS", "BA", "BT", "BE", "CE", "EE", "PE", "OVP", "FBS", "CV"] as const;
 export type StatKey = (typeof STAT_KEYS)[number];
 export type Stat = Record<StatKey, number>;
 export const blank = (): Stat => Object.fromEntries(STAT_KEYS.map((k) => [k, 0])) as Stat;
@@ -63,6 +63,7 @@ export function bump(st: Stat, t: ActionCode) {
   else if (t === "AE") { st.AE++; st.TA++; }
   else if (t === "AB") { st.AE++; st.AB++; st.TA++; } // blocked counts as an attack error
   else if (t === "TA") st.TA++;
+  else if (t === "CV") { st.D++; st.CV++; } // a block cover is a dig (NCAA / AVCA), counted on its own too
   else if (t === "P3" || t === "P2" || t === "P1" || t === "P0") {
     st.R++; st.RS += +t[1];
     if (t === "P0") st.P0++; else st[("R" + t[1]) as "R3" | "R2" | "R1"]++;
@@ -242,7 +243,7 @@ export function replay(events: MatchEvent[], info: MatchInfo = {}): Replay {
       if (cur.serve === "them" && ev.p) { const rr = cur.rcvRot[cur.rot] || (cur.rcvRot[cur.rot] = {}), q = rr[ev.p] || (rr[ev.p] = { R: 0, RS: 0 }); q.R++; q.RS += +t[1]; }
     }
     if (t === "P3" || t === "P2" || t === "P1") rally.ctx = t;
-    else if (t === "D") rally.ctx = "DIG";
+    else if (t === "D" || t === "CV") rally.ctx = "DIG";
     else if (t === "FBR") { rally.ctx = "FREE"; rally.hasFBR = true; }
 
     if (t === "K" || t === "AE" || t === "TA") {

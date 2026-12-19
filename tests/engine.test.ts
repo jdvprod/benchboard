@@ -610,3 +610,15 @@ test("recruit: in-system and out-of-system hitting come from the pass before eac
   assert.deepEqual(sysOf(A, "m"), { inSys: { K: 6, E: 1, TA: 13 }, outSys: { K: 1, E: 3, TA: 10 } });
   assert.deepEqual(sysOf(A, "x"), {}, "a player with no swings gets neither");
 });
+
+import { digSuccess } from "../src/sports/volleyball/metrics";
+test("a block cover is a dig, counted on its own too; the next swing is in transition; dig success leaves it out", () => {
+  const R = replay([ev("NS", { serve: "them", lu: LU, lib: "lib" }), ev("P3", { p: "lib" }), ev("TA", { p: "oh1" }), ev("CV", { p: "lib" }), ev("K", { p: "oh2" }),
+    ev("D", { p: "lib" }), ev("OK"), ev("DE", { p: "oh1" })]);
+  const A = aggregate(R.sets);
+  assert.equal(A.ps.lib.D, 2, "the cover and the dig are both digs"); assert.equal(A.ps.lib.CV, 1);
+  assert.equal(R.cur!.us, 1, "a cover keeps the rally going");
+  const kill = R.log.find((l: any) => l.t === "K") as any; assert.equal(kill.cx, "DIG", "a swing after a cover is transition");
+  // dig success: 1 real dig of their attacks, against 1 dig error and 1 of their kills (the cover isn't one of their attacks)
+  assert.equal(digSuccess(A), 1 / 3);
+});

@@ -43,6 +43,7 @@ export const STATS: StatDef[] = [
   { key: "asps", label: "Assists per set", short: "Ast/S", group: "Set", fmt: "dec", get: (x) => per(x.s.AST, x) },
 
   { key: "D", label: "Digs", short: "Dig", group: "Defense", fmt: "int", get: ({ s }) => s.D },
+  { key: "CV", label: "Block covers", short: "Cover", group: "Defense", fmt: "int", get: ({ s }) => s.CV || 0, desc: "Kept our own blocked attack alive. Counted in digs too, as NCAA and AVCA scoring do" },
   { key: "DE", label: "Dig errors", short: "Dig E", group: "Defense", fmt: "int", get: ({ s }) => s.DE, lowIsGood: true },
   { key: "dps", label: "Digs per set", short: "Dig/S", group: "Defense", fmt: "dec", get: (x) => per(x.s.D, x) },
 

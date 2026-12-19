@@ -33,6 +33,7 @@ export const ACTIONS = {
   P1: { label: "1", long: "Pass 1" },
   P0: { label: "0", long: "Pass 0 (reception error)", point: "them" },
   D: { label: "Dig", long: "Dig" },
+  CV: { label: "Cover", long: "Block cover (kept our blocked attack alive)", short: "Cover" },
   DE: { label: "Dig error", long: "Dig error", point: "them" },
   FBR: { label: "Free ball to us", long: "Free ball received", team: true, short: "Free ball" },
   OVP: { label: "Overpass", long: "Overpass", optionalPlayer: true },
@@ -67,7 +68,7 @@ export const GROUPS: [string, ActionCode[]][] = [
   ["Hitting", ["K", "KT", "TA", "AE", "AB"]],
   ["Setting", ["SATT", "AST", "BHE"]],
   ["Serve receive", ["P3", "P2", "P1", "P0"]],
-  ["Defense", ["D", "DE"]],
+  ["Defense", ["D", "CV", "DE"]],
   ["Transition", ["FBR", "OVP", "FBS"]],
   ["Serve", ["SA", "SI", "SEN", "SEO"]],
   ["Block", ["BS", "BA", "BT", "BE"]],
@@ -88,7 +89,7 @@ export const TRACK_MODES = [["full", "Full stats", "every button"], ["basic", "B
 
 /** Which half of the court to show when asking where the ball landed. "them" = their side. */
 export const LOCATION_HALF: Partial<Record<ActionCode, Side>> = {
-  K: "them", KT: "them", TA: "them", SA: "them", SI: "them", OK: "us", OA: "us", P3: "us", P2: "us", P1: "us", P0: "us", D: "us",
+  K: "them", KT: "them", TA: "them", SA: "them", SI: "them", OK: "us", OA: "us", P3: "us", P2: "us", P1: "us", P0: "us", D: "us", CV: "us",
 };
 
 /** Opponent actions that can carry their jersey number. */

@@ -54,7 +54,7 @@ export function inSystemPct(A: Agg) {
 
 /** Opponent attacks we can count: their kills + our digs + our dig errors. */
 /** Digs ÷ attacks we had a chance at (digs, dig errors, their kills). Nothing when digs aren't being tracked at all. */
-export function digSuccess(A: Agg) { const T = A.T; return T.D + T.DE ? ratio(T.D, T.D + T.DE + A.team.OK) : null; }
+export function digSuccess(A: Agg) { const T = A.T, d = T.D - (T.CV || 0); return d + T.DE ? ratio(d, d + T.DE + A.team.OK) : null; } // covers are digs, but not of their attacks
 
 export interface TeamMetrics {
   hitting: number | null; killPct: number | null; errPct: number | null;
