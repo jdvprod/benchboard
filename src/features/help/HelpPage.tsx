@@ -75,7 +75,7 @@ export const GUIDES: Guide[] = [
       "FloorCall keeps working without the internet. Everything you track is saved on the device.",
       "It syncs on its own when the connection comes back.",
       "To share live with a second phone and no internet, use No internet? Link phones directly on Track.",
-      "Battery died and you kept it on paper? On the Team tab, Import stats from another app has Type in a box score: each player's totals and the set scores, and it counts in the season.",
+      "Battery died and you kept it on paper? On the Team tab, Import stats from another app has Type in a box score: each player's totals and the set scores, and it counts in the season. Print a blank sheet from there before the match for a backup clipboard.",
     ], to: ["track", "Go to Track"], words: "offline internet sync connection paper battery box score scorebook" },
 ];
 

@@ -553,6 +553,8 @@ const scenarios = {
       ok(`typebox ${tag}: attempts fewer than kills plus errors are flagged and block saving`, /#7 Maya: attempts \(7\) are fewer than kills plus errors \(8\)/.test(await card.locator(".banner.warn").innerText()) && await card.getByRole("button", { name: "Save the box score" }).isDisabled());
       await card.getByLabel("Attack attempts (all swings), #7 Maya", { exact: true }).fill("15"); await card.getByLabel("Assists, #1 Ava", { exact: true }).fill("12"); await card.getByLabel("Digs, #3 Lily", { exact: true }).fill("9");
       ok(`typebox ${tag}: the summary counts players and sets`, /3 players with stats · 3 sets/.test(await card.innerText()));
+      await card.getByRole("button", { name: "Print a blank sheet" }).click(); await p.waitForTimeout(400);
+      ok(`typebox ${tag}: a blank paper sheet goes to print, with the roster on it`, /#7 Maya Chen/.test(await p.locator("iframe[aria-hidden=true]").last().getAttribute("srcdoc") || ""));
       await card.getByRole("button", { name: "Save the box score" }).click(); await p.waitForTimeout(400);
       ok(`typebox ${tag}: saved, with a message saying where it counts`, /Saved: Sample Team vs Paper Prep, 3 players/.test(await p.locator(".toast").last().innerText().catch(() => "")));
       await go(p, "stats"); await p.waitForTimeout(300);

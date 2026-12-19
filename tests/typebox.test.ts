@@ -30,3 +30,11 @@ test("typed box score: pass ratings come through as a pass average", () => {
   const A = aggregate(replay(ev.map((e, i) => ({ id: "e" + i, ts: i, ...e })) as any, { bestOf: 3 }).sets);
   assert.equal(A.ps.lily.R, 11); assert.equal(A.ps.lily.RS, 6 * 3 + 3 * 2 + 1); assert.equal(A.ps.lily.P0, 1);
 });
+
+import { blankSheetHtml, BOX_COLS } from "../src/features/team/TypeBoxScore";
+test("blank paper sheet: every player, every column, names escaped, spare rows", () => {
+  const h = blankSheetHtml("Lakeside <16s>", [{ num: "7", first: "Maya", last: "Chen", pos: "OH" }, { num: "1", first: "Ava", last: "R&D", pos: "S" }]);
+  assert.ok(h.includes("Lakeside &lt;16s&gt; box score") && h.includes("#7 Maya Chen") && h.includes("Ava R&amp;D"));
+  for (const [, l] of BOX_COLS) assert.ok(h.includes(`>${l}</th>`), l);
+  assert.equal((h.match(/<tr><td/g) || []).length, 4, "two players plus two blank rows");
+});

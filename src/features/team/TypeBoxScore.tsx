@@ -6,6 +6,23 @@
 import { useState } from "react";
 import { importMatch, team, teamPlayers, toast, todayISO } from "../../data/store";
 import { Field, Line, matchEvents, parseSetScores, formatFrom } from "../../import/statsImport";
+import { esc, PRINT_CSS, printHtml } from "../../ui/print";
+import type { Player } from "../../data/model";
+
+/** A blank paper box score with the same columns, for a backup clipboard: fill it in by hand, type it in later. */
+export function blankSheetHtml(teamName: string, ps: Pick<Player, "num" | "first" | "last" | "pos">[]): string {
+  const cols = BOX_COLS.map(([, l, long]) => `<th title="${esc(long)}">${esc(l)}</th>`).join("");
+  const rows = ps.concat(Array.from({ length: 2 }, () => ({ num: "", first: "", last: "", pos: "" }))).map((p) => `<tr><td style="white-space:nowrap">${p.num ? "#" + esc(p.num) + " " : ""}${esc(p.first)} ${esc(p.last)}</td>${BOX_COLS.map(() => "<td></td>").join("")}</tr>`).join("");
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Box score · ${esc(teamName)}</title><style>${PRINT_CSS}
+table.bx td,table.bx th{border:1px solid #999;text-align:center;padding:6px 4px;height:26px}table.bx td:first-child{text-align:left;min-width:130px}
+.sets{display:flex;gap:10px;margin:8px 0 14px}.sets span{border:1px solid #999;padding:6px 10px;min-width:70px}@page{size:landscape}</style></head><body><main>
+<h1>${esc(teamName)} box score</h1>
+<p>Opponent ______________________ &nbsp; Date ____________ &nbsp; Kept by ______________</p>
+<div class="sets"><b>Set scores (ours first)</b>${[1, 2, 3, 4, 5].map((n) => `<span>S${n} &nbsp; ___–___</span>`).join("")}</div>
+<table class="bx"><thead><tr><th>Player</th>${cols}</tr></thead><tbody>${rows}</tbody></table>
+<p class="mut">K kills · E attack errors · TA all swings · Ast assists · SA aces · SE serve errors · P3–P0 passes by rating · Dig digs · BS solo blocks · BA block assists. Tally marks are fine. Type it in later: Team tab, Import stats, Type in a box score.</p>
+<footer>Made with FloorCall</footer></main></body></html>`;
+}
 
 /** The columns, in scorebook order. */
 export const BOX_COLS: [Field, string, string][] = [
@@ -56,6 +73,7 @@ export function TypeBoxScore({ onDone }: { onDone: () => void }) {
     <div className="row">
       <button className="btn primary" disabled={!filled.length || problems.length > 0} onClick={save}>Save the box score</button>
       <button className="btn" onClick={onDone}>Cancel</button>
+      <button className="btn" onClick={() => printHtml(blankSheetHtml(t.name, ps))}>Print a blank sheet</button>
       <span className="small muted">{filled.length ? `${filled.length} ${filled.length === 1 ? "player" : "players"} with stats` : "Nothing typed yet"}{sc.length ? ` · ${sc.length} ${sc.length === 1 ? "set" : "sets"}` : ""}</span>
     </div>
   </div>;
