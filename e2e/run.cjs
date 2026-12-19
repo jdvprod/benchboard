@@ -526,6 +526,21 @@ const scenarios = {
     const s = await newPage(browser, {}); await go(s, "sample"); await s.waitForTimeout(500); await go(s, "settings");
     await s.locator(".card", { hasText: "Help and feedback" }).getByRole("link", { name: "Quick guides" }).click(); await s.waitForTimeout(300); ok("guides: Settings links to them", /#\/help/.test(s.url())); await s.context().close();
   },
+  /** Sub back: a DS who rotates into the front row brings an offer to sub the player they replaced back in. */
+  async subback(browser) {
+    const p = await newPage(browser, {}); await go(p, "sample"); await p.waitForTimeout(600); await go(p, "track"); await p.waitForTimeout(400);
+    const pad = async (n) => { await p.locator(".pad").getByRole("button", { name: n, exact: true }).click(); await p.waitForTimeout(200); for (let i = 0; i < 3; i++) { const sk = p.getByRole("button", { name: "Skip", exact: true }); if (await sk.count()) { await sk.first().click(); await p.waitForTimeout(150); } else break; } };
+    await p.locator(".ctrlbar .ctrl", { hasText: /^Sub/ }).click(); const ed = p.locator(".editor", { hasText: "Substitution" });
+    await ed.locator(".pick").first().getByRole("button", { name: /Riley/ }).click(); await ed.locator(".pick").nth(1).getByRole("button", { name: /Emma/ }).click(); await p.waitForTimeout(300);
+    ok("sub back: nothing to offer while the DS is in the back row", (await p.locator(".subback").count()) === 0);
+    // two side-outs bring the DS from right back to left front
+    await pad("Their error"); await pad("Their kill"); await pad("Their error"); await p.waitForTimeout(200);
+    const b = p.locator(".subback");
+    ok("sub back: the DS in the front row brings the offer, paired with the player they replaced", (await b.count()) === 1 && /Emma[^.]*\(DS\) is in the front row\. Bring #9 Riley back in/.test(await b.innerText()), await b.innerText().catch(() => "none"));
+    await b.getByRole("button", { name: "Make sub" }).click(); await p.waitForTimeout(300);
+    ok("sub back: Make sub puts them back, and the offer goes away", (await p.locator(".subback").count()) === 0 && (await p.locator(".courtgrid .pl", { hasText: "Riley" }).count()) === 1 && (await p.locator(".courtgrid .pl", { hasText: "Emma" }).count()) === 0);
+    ok("sub back: no page errors", !p.errors.length, p.errors.slice(0, 2).join(" | ")); await p.context().close();
+  },
   async tour(browser) {
     for (const opts of [{}, { phone: true }, { phone: true, dark: true }, { tablet: true }]) {
       const tag = opts.phone ? (opts.dark ? "phone dark" : "phone") : opts.tablet ? "tablet" : "desktop", p = await newPage(browser, opts);
@@ -1624,6 +1639,20 @@ const scenarios = {
     const steps = process.env.STEPS ? JSON.parse(process.env.STEPS) : [];
     let i = 2; for (const st of steps) { if (st.click) await p.getByRole("button", { name: st.click, exact: !!st.exact }).first().click(); if (st.fill) await p.getByLabel(st.fill[0]).first().fill(st.fill[1]); if (st.go) await go(p, st.go); await p.waitForTimeout(600); await p.screenshot({ path: `${dir}/n${i++}.png`, fullPage: true }); }
     ok("new coach: no page errors", !p.errors.length, p.errors.slice(0, 2).join(" | ")); await p.context().close();
+  },
+  /** Console warnings and errors on every screen (React key warnings and the like), phone and desktop. (node e2e/run.cjs _console) */
+  async _console(browser) {
+    const seen = new Map();
+    for (const opts of [{}, { phone: true }]) {
+      const p = await newPage(browser, opts);
+      p.on("console", (m) => { if (m.type() === "warning" || m.type() === "error") { const k = m.text().slice(0, 160); if (!/agent-proxy|net::ERR|Failed to load resource|wikipedia|supabase\.co/.test(k)) seen.set(k, (seen.get(k) || 0) + 1); } });
+      await go(p, "sample"); await p.waitForTimeout(800);
+      for (const r of ["home", "track", "lineup", "formations", "matchup", "practice", "stats", "court", "team", "film", "tryouts", "settings", "live", "bench", "calendar", "notes", "motion", "beach", "lessons", "help", "club", "archive"]) { await go(p, r); await p.waitForTimeout(450); }
+      for (const tab of ["Players", "Offense", "Serve & pass", "Rotations", "Situations", "Clutch", "Opponent", "Self-scout", "Playing time", "Film", "Fix plays", "Errors", "Pick stats"]) { await go(p, "stats"); await p.waitForTimeout(250); const b = p.getByRole("button", { name: tab, exact: true }).first(); if (await b.count()) { await b.click(); await p.waitForTimeout(300); } }
+      await p.context().close();
+    }
+    for (const [k, n] of seen) console.log(`    ${n}× ${k}`);
+    ok("console: no warnings or errors on any screen", !seen.size, [...seen.keys()].slice(0, 4).join(" | "));
   },
   async _longfilm(browser) {
     const file = process.env.LONGFILM, truth = process.env.LONGTRUTH ? JSON.parse(require("fs").readFileSync(process.env.LONGTRUTH, "utf8")) : null;

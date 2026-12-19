@@ -152,6 +152,7 @@ export function Tracker({ m }: { m: Match }) {
           <Panels m={m} R={R} c={c} />
           {scr ? <ScrimPlayers m={m} /> : <CourtPlayers m={m} c={c} />}
           <PlannedSub c={c} m={m} />
+          <SubBack c={c} m={m} R={R} />
           <Hint c={c} m={m} />
           {padRight && <LastEntry m={m} R={R} />}
           {!padRight && <>
@@ -536,6 +537,26 @@ function ScrimPlayers({ m }: { m: Match }) {
     <div className="players" style={{ marginTop: 6 }}>{S[k].ids.filter((id) => player(id)).map((id) => <PlayerButton key={id} id={id} cls={k} />)}</div>
   </div>;
   return <div className="grid2">{col("a")}{col("b")}</div>;
+}
+
+/** A defensive specialist rotating into the front row usually means the player they replaced comes back. Offer that sub,
+ * with the right pairing (a starter can only come back for the player who replaced them). "Keep" hides it for this rotation. */
+const keptSubBack = new Set<string>();
+function SubBack({ c, m, R }: { c: SetState; m: Match; R: Replay }) {
+  const [, bump] = useState(0);
+  if (m.scrim || !c.lu || c.over) return null;
+  const lim = team()!.settings.subLimit;
+  const out: { ds: string; back: string; key: string }[] = [];
+  for (const id of c.lu.slice(1, 4)) {
+    if (player(id)?.pos !== "DS") continue;
+    const sub = R.log.slice().reverse().find((l) => l.kind === "sub" && l.set === c.n && l.in === id) as { out: string } | undefined;
+    if (!sub || c.lu.includes(sub.out) || sub.out === c.lib || sub.out === c.lib2 || !player(sub.out)) continue;
+    const key = [m.id, c.n, c.rot, id].join(":");
+    if (!keptSubBack.has(key)) out.push({ ds: id, back: sub.out, key });
+  }
+  return <>{out.map((x) => <div key={x.key} className="banner accent subback"><p><b>{playerName(x.ds)} (DS) is in the front row.</b> Bring {playerName(x.back)} back in for them?</p>
+    <div className="row"><button className="btn sm primary" disabled={!!lim && c.subs >= lim} onClick={() => { appendEvents(m.id, [{ t: "SUB", out: x.ds, in: x.back } as any]); toast(`${playerName(x.back)} in for ${playerName(x.ds)}`); }}>Make sub</button>
+      <button className="btn sm ghost" onClick={() => { keptSubBack.add(x.key); bump((n) => n + 1); }}>Keep {player(x.ds)?.first || "them"} in</button></div></div>)}</>;
 }
 
 function PlannedSub({ c, m }: { c: SetState; m: Match }) {
