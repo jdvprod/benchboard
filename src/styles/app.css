@@ -1991,3 +1991,8 @@ body.nav-mini .qs-open kbd{display:none}
 .mo-skill.all{background:var(--surface-2)}
 .mo-skill .up{color:var(--good)}.mo-skill .down{color:var(--bad)}
 .mo-coach{margin-top:14px}
+
+/* points added */
+.epa-table tfoot td{border-top:2px solid var(--line)}
+.epa-rates{list-style:none;margin:8px 0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:6px 18px}
+.epa-rates li{display:flex;justify-content:space-between;gap:10px;padding:6px 0;border-bottom:1px solid var(--line)}.epa-rates b{font-variant-numeric:tabular-nums}

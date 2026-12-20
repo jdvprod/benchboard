@@ -109,10 +109,25 @@ export function StreamBox({ code, matchId, live, R, us, them, nameOf, watchOnly,
     {sending ? <div className="row"><button className="btn" onClick={() => stopSending()}>{tr("Stop streaming")}</button><span className="small muted">{tr("Followers of the team are watching. Nothing is recorded.")}</span></div>
       : ck.live && !ck.whep ? (ck.watch === "sign-in" ? <MiniAuth kind="parent" title={tr("{name} is streaming this match. Sign in to watch.", { name: ck.by || tr("A parent") })} t={tr} onIn={() => { bump((x) => x + 1); check(); }} />
         : <p className="small muted">{ck.watch === "full" ? tr("This team's stream minutes are used up for the month.") : tr("This stream isn't available to this account.")}</p>)
-      : !ck.live && live && ck.stream === "ok" ? <div className="row"><button className="btn primary" disabled={busy} onClick={goLive}>{busy ? tr("Starting…") : tr("Go live from this phone")}</button><span className="small muted">{tr("Film the match for families following the team. Nothing is recorded.")}</span></div>
+      : !ck.live && live && ck.stream === "ok" ? <><PreCheck /><div className="row"><button className="btn primary" disabled={busy} onClick={goLive}>{busy ? tr("Starting…") : tr("Go live from this phone")}</button><span className="small muted">{tr("Film the match for families following the team. Nothing is recorded.")}</span></div></>
       : !ck.live && live && ck.stream === "guardian" ? (ck.asked ? <p className="small muted">{tr("You asked to stream. The coaches will approve you.")}</p>
         : <div className="row"><button className="btn" onClick={() => rpc("stream_guardian_ask", { code }).then(check).catch((e: any) => setErr(e?.message || ""))}>{tr("Ask the coaches to let me stream")}</button><span className="small muted">{tr("Parents can stream right away; other family members need the coaches' OK.")}</span></div>)
       : null}
     {err && <p className="small lv-err" role="alert">{err}</p>}
   </section>;
+}
+
+/** Before going live: the things that end a stream halfway through a set. Battery and connection where the browser
+ * says (not every phone does), and the two settings no web page can check. */
+function PreCheck() {
+  const [bat, setBat] = useState<{ level: number; charging: boolean } | null>(null);
+  const net: string | undefined = (navigator as any).connection?.effectiveType;
+  useEffect(() => { (navigator as any).getBattery?.().then((b: any) => setBat({ level: b.level, charging: b.charging })).catch(() => {}); }, []);
+  const low = bat && !bat.charging && bat.level < 0.5, slow = net === "2g" || net === "slow-2g" || net === "3g";
+  return <ul className="st-check" aria-label={tr("Before you go live")}>
+    {bat && <li className={low ? "warn" : "ok"}>{low ? tr("Battery {n}%: a match can take most of it. Plug in if you can.", { n: Math.round(bat.level * 100) }) : tr("Battery {n}%{c}", { n: Math.round(bat.level * 100), c: bat.charging ? " · " + tr("charging") : "" })}</li>}
+    {net && <li className={slow ? "warn" : "ok"}>{slow ? tr("Slow connection: the video will be choppy. Wi-Fi or a stronger signal helps.") : tr("Connection looks good")}</li>}
+    <li>{tr("Turn on Do Not Disturb so a call doesn't stop the stream")}</li>
+    <li>{tr("Hold the phone sideways, high and behind the end line if you can")}</li>
+  </ul>;
 }

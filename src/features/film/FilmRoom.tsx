@@ -1,6 +1,7 @@
 /** Film Room: stat a whole game from its video, find every rally from the referee's whistle, and pull any set of clips
  * by asking in plain words ("all solo blocks", "kills to area 1", "Maya's digs in set 2").
  * Every play statted here carries its exact video time, so every stat is a clip. */
+import { fmtPts, pointsAdded } from "../../sports/volleyball/epa";
 import { setHandoff } from "../../motion/handoff";
 import { Beta, BetaNote } from "../../ui/Beta";
 import { aiOn } from "../../ai/on";
@@ -349,7 +350,9 @@ function FindClips({ m, R, T, onSeek, onAdded }: { m: Match; R: Replay; T: Retur
   };
   const rows = q ? R.log.filter((l) => matchQuery(q.q, l)) : [];
   const [whole, setWhole] = useState(false), lined = T.rally?.size || 0;
-  const clips = q && m.video ? clipsFrom(m, T, rows, () => true, label, lead, tail, whole) : [];
+  const E = useMemo(() => pointsAdded([R.log]), [R.log.length]);
+  const named = (l: LogEntry) => { const v = E.touch.get(l.id)?.v; return label(l) + (v != null && Math.abs(v) >= 0.05 ? ` · ${fmtPts(v)} pts` : ""); };
+  const clips = q && m.video ? clipsFrom(m, T, rows, () => true, named, lead, tail, whole) : [];
   const playable = clips.filter((c) => resolve(c));
   const onePlayer = q && q.q.players.length === 1 ? q.q.players[0] : null;
   const title = text.trim() ? text.trim()[0].toUpperCase() + text.trim().slice(1) : "Clips";

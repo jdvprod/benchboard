@@ -549,3 +549,8 @@ body.sb-body{background:#05070b;color:#f5f7fa;margin:0}
 .sbq-setup .sbq-home{color:var(--muted);font-size:15px;justify-content:start;min-width:0}
 
 .sbq-sheet .btn:not(.primary){background:#1f2a36;color:#fff;border-color:#2a3644}
+
+.st-check{list-style:none;margin:0 0 8px;padding:0;display:grid;gap:4px;font-size:14px}
+.st-check li{padding-left:22px;position:relative;color:var(--muted)}
+.st-check li::before{content:"○";position:absolute;left:2px;color:var(--muted)}
+.st-check li.ok::before{content:"✓";color:var(--good)}.st-check li.warn{color:var(--ink);font-weight:600}.st-check li.warn::before{content:"!";color:#e0a100;font-weight:800}

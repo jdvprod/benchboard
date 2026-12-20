@@ -48,9 +48,9 @@ export function parseDvw(text: string): Dvw {
     if ((m = code.match(/^[*a]p(\d+):(\d+)/))) { lines.push({ kind: "point", team, home: +m[1], vis: +m[2], set, vt, clock }); return; }
     if ((m = code.match(/^[*a]z(\d)/))) { lines.push({ kind: "setter", team, zone: +m[1], set }); return; }
     if ((m = code.match(/^[*a]c(\d+):(\d+)/))) { lines.push({ kind: "sub", team, out: num2(m[1]), in: num2(m[2]), set }); return; }
-    if ((m = code.match(/^[*a](\d\d)([SREABDF])([HMQTUNO~]?)([#=+!/-]?)/))) {
+    if ((m = code.match(/^[*a](\d\d|\$\$)([SREABDF])([HMQTUNO~]?)([#=+!/-]?)/))) { // "$$": a player the scout didn't name
       const zs = code.slice(9, 10), ze = code.slice(10, 11), combo = code.slice(6, 8), bl = code.slice(13, 14);
-      lines.push({ kind: "play", p: { team, num: num2(m[1]), skill: m[2], type: m[3] || "", ev: m[4] || "", ...(/^[A-Z0-9]{2}$/.test(combo) ? { combo } : {}), ...(m[2] === "A" && /^[0-4]$/.test(bl) ? { blockers: +bl } : {}), start: /\d/.test(zs) ? +zs : null, end: /\d/.test(ze) ? +ze : null, set, vt, clock, homeSetter: +(f[10] || 0) || null, visSetter: +(f[11] || 0) || null, line: i } });
+      lines.push({ kind: "play", p: { team, num: m[1] === "$$" ? "" : num2(m[1]), skill: m[2], type: m[3] || "", ev: m[4] || "", ...(/^[A-Z0-9]{2}$/.test(combo) ? { combo } : {}), ...(m[2] === "A" && /^[0-4]$/.test(bl) ? { blockers: +bl } : {}), start: /\d/.test(zs) ? +zs : null, end: /\d/.test(ze) ? +ze : null, set, vt, clock, homeSetter: +(f[10] || 0) || null, visSetter: +(f[11] || 0) || null, line: i } });
       return;
     }
     if (/^[*a]\d\d[A-Z]/.test(code) && !SKILLS.has(code[3])) warnings.push(`Line ${i + 1}: skipped "${code}".`);

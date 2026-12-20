@@ -733,6 +733,10 @@ const scenarios = {
     const mr = await download(p, () => p.getByRole("button", { name: "Match report" }).click()); ok("match report has the box score", mr.text().includes("Box score") && mr.text().includes("Rival Prep"));
     const mp = await download(p, () => p.getByRole("button", { name: "MaxPreps sheet" }).click());
     { const h = mp.text(); ok("MaxPreps sheet has every category and Bea's tool kill counts as a kill", ["SP", "PTS", "ATT", "RE", "BHA", "DE"].every((c) => h.includes(`>${c}</th>`)) && /Bea Outside<\/td><td>\d+<\/td>/.test(h), mp.name); }
+    { const dv = await download(p, () => p.getByRole("button", { name: "DataVolley file" }).click()), t = dv.text();
+      ok("DataVolley export: a .dvw that DataVolley and VolleyStation open", dv.name.endsWith(".dvw") && t.includes("[3SCOUT]") && /Rival Prep/.test(t) && /^\*\d\dAH#/m.test(t) && /^\*p\d\d:\d\d/m.test(t), dv.name); }
+    await p.getByRole("button", { name: "Points added", exact: true }).click(); await p.waitForTimeout(300);
+    { const tx = await p.locator("body").innerText(); ok("points added: every player's touches valued, with what each moment is worth", (await p.locator(".epa-table tbody tr").count()) >= 1 && /After a 3 pass/.test(tx) && /Team/.test(await p.locator(".epa-table tfoot").innerText()), tx.slice(0, 200)); }
     const gfx = await download(p, () => p.getByRole("button", { name: "Share graphic" }).click()); ok("share graphic is a PNG", gfx.name.endsWith(".png") && gfx.size > 20000, gfx.size + " bytes");
     await p.getByRole("button", { name: "Recap video" }).click(); await p.waitForTimeout(900);
     ok("recap video opens a vertical preview that is drawing", await p.locator(".rv-cv").evaluate((c) => c.width === 1080 && c.height === 1920 && c.getContext("2d").getImageData(60, 70, 1, 1).data[0] > 200));
@@ -2818,6 +2822,7 @@ const scenarios = {
     const gameHref = await P.locator("a[href*='/m/']").first().getAttribute("href");
     await P.goto(new URL(gameHref, season).href); await P.waitForTimeout(1500);
     ok("livestream: a parent can go live during the match", (await P.getByRole("button", { name: "Go live from this phone" }).count()) === 1);
+    ok("livestream: a check before going live (Do Not Disturb, where to stand)", /Do Not Disturb/.test(await P.locator(".st-check").innerText().catch(() => "")) && /behind the end line/.test(await P.locator(".st-check").innerText().catch(() => "")));
     await P.getByRole("button", { name: "Go live from this phone" }).click(); await P.waitForTimeout(800);
     ok("livestream: the phone shows it's live, with the score over the picture", /You're live/.test(await P.locator(".st").innerText()) && (await P.locator(".st-bug").count()) === 1 && (await P.getByRole("button", { name: "Stop streaming" }).count()) === 1);
     // a follower who isn't signed in sees there's a stream, and signs in to watch it

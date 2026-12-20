@@ -1,8 +1,9 @@
 import { ATTACK_TYPES, BLOCKS, SHOTS } from "../../sports/volleyball/engine";
 import { useEffect, useState } from "react";
 import { aiOn } from "../../ai/on";
-import { patch, player, playerName, replayOf, seasonsOf, team, teamPlayers, toast, todayISO } from "../../data/store";
-import { aggregate, Agg, recordOf, Stat, type LogEntry } from "../../sports/volleyball/engine";
+import { eventsOf, patch, player, playerName, replayOf, seasonsOf, team, teamPlayers, toast, todayISO } from "../../data/store";
+import { aggregate, Agg, recordOf, Stat, type LogEntry, type Replay } from "../../sports/volleyball/engine";
+import type { Match } from "../../data/model";
 import { AttackContext, CONTEXT_LABEL } from "../../sports/volleyball/actions";
 import { teamPointsWon, errorsGiven, blocks, fmtAvg, fmtHit, fmtNum, fmtPct, fmtRatio, fmtSigned, hitting, passAvg, perfectPassPct, playerMetrics, ratio, serveAttempts, serveEfficiency, serveErrors, serveInPct, serves, teamMetrics, netPoints } from "../../sports/volleyball/metrics";
 import { flags } from "../../sports/volleyball/flags";
@@ -28,6 +29,9 @@ import { PlayingTime } from "./PlayingTime";
 import { WinChance } from "../../ui/WinChance";
 import { SeasonOptions } from "../../ui/SeasonOptions";
 import { ClutchView } from "./Clutch";
+import { PointsAddedView } from "./PointsAdded";
+import { toDvw } from "../../import/dvwWrite";
+import { filmTiming, videoTime } from "../../film/clips";
 import { selfScout } from "../../sports/volleyball/selfScout";
 import { oppPlay, playName } from "../../lib/i18n";
 import { isViewer } from "../../app/viewAs";
@@ -47,7 +51,7 @@ import { hittingByRow, hittingBySetter } from "../../sports/volleyball/splits";
 import { rotationMatchups } from "../../sports/volleyball/matchups";
 import { Benchmarks } from "./Benchmarks";
 
-type View = "overview" | "players" | "pick" | "errors" | "offense" | "servepass" | "rotations" | "situations" | "clutch" | "opponent" | "selfscout" | "film" | "fix" | "playtime";
+type View = "overview" | "players" | "pick" | "errors" | "offense" | "servepass" | "rotations" | "situations" | "clutch" | "value" | "opponent" | "selfscout" | "film" | "fix" | "playtime";
 
 export function StatsPage() {
   const t = team()!;
@@ -77,6 +81,7 @@ export function StatsPage() {
         {can("exports") && single && !isScrim && single.m.kind === "match" && <button className="btn sm" onClick={() => setRecap(true)}>Recap video</button>}
         {can("exports") && single && !isScrim && single.m.kind === "match" && <button className="btn sm" onClick={() => { download(`${t.name} vs ${single.m.opp} ${single.m.date} MaxPreps.html`.replace(/[^\w\- .]+/g, ""), maxprepsHtml(single.m, single.R), "text/html"); toast("MaxPreps sheet saved. Open it next to MaxPreps' stat entry."); }}>MaxPreps sheet</button>}
         {single && !isScrim && single.m.kind === "match" && maxprepsReady() && <button className="btn sm" title="In MaxPreps: Team Admin, Schedule, the pencil on this game, Enter Stats, Import Stats, then choose this file" onClick={() => { download(`${t.name} vs ${single.m.opp} ${single.m.date} MaxPreps import.txt`.replace(/[^\w\- .]+/g, ""), maxprepsTxt(single.R), "text/plain"); toast("Import file saved. In MaxPreps: Schedule, the pencil on this game, Enter Stats, Import Stats."); }}>MaxPreps import file</button>}
+        {can("exports") && single && !isScrim && single.m.kind === "match" && <button className="btn sm" title="A scouting file DataVolley and VolleyStation open, with film times when the match has film" onClick={() => saveDvw(single.m, single.R)}>DataVolley file</button>}
         {single && <button className="btn sm" onClick={() => copyText(snapshot(single.m)).then((ok) => toast(ok ? "Summary copied" : "Couldn't copy here"))}>Copy summary</button>}
       </div>
     </div>
@@ -94,7 +99,7 @@ export function StatsPage() {
       </div>
     </div>
     {!S.sets.length ? <Card><p className="empty">No stats recorded yet for this selection.</p></Card> : isScrim ? <ScrimStats S={S} A={A} /> : <>
-      <Seg value={vw} onChange={setView} options={[["overview", "Overview"], ["players", "Players"], ["pick", "Pick stats"], ["errors", "Errors"], ["offense", "Offense"], ["servepass", "Serve & pass"], ["rotations", "Rotations"], ["situations", "Situations"], ["clutch", "Clutch"], ["opponent", "Opponent"], ...(!isViewer() ? [["selfscout", "Self-scout"] as [View, string]] : []), ...(!isViewer() && S.kind !== "practice" ? [["playtime", "Playing time"] as [View, string]] : []), ...(single && single.m.kind === "match" ? [["film", "Film"] as [View, string]] : []), ...(single && !isScrim ? [["fix", "Fix plays"] as [View, string]] : [])]} label="Section" />
+      <Seg value={vw} onChange={setView} options={[["overview", "Overview"], ["players", "Players"], ["pick", "Pick stats"], ["errors", "Errors"], ["offense", "Offense"], ["servepass", "Serve & pass"], ["rotations", "Rotations"], ["situations", "Situations"], ["clutch", "Clutch"], ["value", "Points added"], ["opponent", "Opponent"], ...(!isViewer() ? [["selfscout", "Self-scout"] as [View, string]] : []), ...(!isViewer() && S.kind !== "practice" ? [["playtime", "Playing time"] as [View, string]] : []), ...(single && single.m.kind === "match" ? [["film", "Film"] as [View, string]] : []), ...(single && !isScrim ? [["fix", "Fix plays"] as [View, string]] : [])]} label="Section" />
       {vw === "overview" && S.event && <EventCard S={S} />}
       {vw === "overview" && <Overview S={S} A={A} />}
       {vw === "overview" && S.key === "season" && !S.event && ui.statsSeason !== "all" && <SeasonVsSeason seasonId={ui.statsSeason} />}
@@ -111,6 +116,7 @@ export function StatsPage() {
       {vw === "rotations" && <><Rotations A={A} S={S} /><RotationMatchups A={A} /><Units A={A} /></>}
       {vw === "situations" && <SituationsView S={S} />}
       {vw === "clutch" && <ClutchView S={S} A={A} />}
+      {vw === "value" && <PointsAddedView S={S} A={A} />}
       {vw === "selfscout" && !isViewer() && <SelfScout A={A} matches={S.items.length} />}
       {vw === "opponent" && <><Opponent A={A} /><TheirRotations A={A} /></>}
       </>}
@@ -722,4 +728,13 @@ function SelfScout({ A, matches }: { A: Agg; matches: number }) {
       <p className="keys">The top ones also show on <a href="#/practice">Practice</a> as focus areas, with drills for each.</p></>
       : <p className="empty">Nothing stands out yet. Patterns show up after a few matches with pass grades and ball locations tracked.</p>}
   </Card>;
+}
+
+/** the match as a DataVolley (.dvw) scouting file, with film times when it has film */
+function saveDvw(m: Match, R: Replay) {
+  const t = team()!, T = m.video ? filmTiming(m, R, eventsOf(m.id)) : null;
+  const text = toDvw({ date: m.date, team: t.name, opp: m.opp, video: m.video && !/^blob:/.test(m.video) ? m.video.split("/").pop() || null : null }, R,
+    (id) => { const p = player(id); return p ? { num: String(p.num), first: p.first, last: p.last, pos: p.pos } : null; }, T ? (id) => videoTime(T, id) : undefined);
+  download(`${t.name} vs ${m.opp} ${m.date}.dvw`.replace(/[^\w\- .]+/g, ""), text, "text/plain");
+  toast("DataVolley file saved. Open it in DataVolley or VolleyStation, or send it to a college staff.");
 }

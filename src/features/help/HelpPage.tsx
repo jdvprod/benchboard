@@ -49,8 +49,9 @@ export const GUIDES: Guide[] = [
       "Stats shows the match, any set, the tournament or the whole season. Overview has the numbers that decided it, and Self-scout shows what an opponent would see.",
       "Match report writes up what decided the match, standouts and practice priorities.",
       "MaxPreps sheet saves a file to open next to MaxPreps' stat entry. Download spreadsheet gives every number in Excel.",
+      "DataVolley file saves the match as a .dvw scouting file that DataVolley and VolleyStation open, with film times if the match has film. College staffs often ask for one.",
       "On phones, the share and export buttons sit in one row under Stats: swipe it sideways to see them all.",
-    ], to: ["stats", "Go to Stats"], words: "export excel maxpreps report recap graphic" },
+    ], to: ["stats", "Go to Stats"], words: "export excel maxpreps report recap graphic datavolley volleystation dvw college scout file" },
   { id: "film", title: "Turn game film into stats and clips", when: "You have video from a phone, a camera or Hudl.",
     steps: [
       "Film Room: choose the game video, type the opponent and press Start. FloorCall finds every rally from the whistle and skips the dead time.",
