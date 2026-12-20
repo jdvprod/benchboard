@@ -3052,6 +3052,43 @@ const scenarios = {
     ok("no errors in the drill library", !C.errors.length && !P.errors.length, [...C.errors, ...P.errors].slice(0, 3).join("; "));
     for (const x of [C, P]) await x.context().close();
   },
+  async quickscore(browser) {
+    // FloorCall Live › Scoreboard: any game, no account; sets, serve, set point, switch sides, undo, kept on reload
+    const p = await newPage(browser, { phone: true });
+    await p.goto(U + "live/"); await p.waitForTimeout(600);
+    await p.getByRole("link", { name: /Keep score for any game/ }).click(); await p.waitForTimeout(500);
+    await p.getByLabel("Left side").fill("Clovis"); await p.getByLabel("Right side").fill("Buchanan");
+    await p.getByRole("button", { name: "To 25" }).click(); await p.getByRole("button", { name: "Start", exact: true }).click(); await p.waitForTimeout(300);
+    const tap = (team) => p.getByRole("button", { name: new RegExp("^Point " + team) }).click();
+    for (let i = 0; i < 24; i++) await tap("Clovis");
+    for (let i = 0; i < 23; i++) await tap("Buchanan");
+    ok("scoreboard: set point is called", /Set point Clovis/.test(await p.locator(".sbq-flag").innerText()));
+    ok("scoreboard: the serve follows the point", await p.locator(".sbq-b.serving").count() === 1);
+    await tap("Buchanan"); ok("scoreboard: win by two (24-24 is no set point)", (await p.locator(".sbq-flag").innerText()).trim() === "");
+    await tap("Clovis"); await tap("Clovis"); await p.waitForTimeout(200);
+    ok("scoreboard: the set ends at 26-24", /Clovis win set 1, 26-24/.test(await p.locator(".sbq-sheet").innerText()));
+    await p.getByRole("button", { name: "Undo the last point" }).click();
+    ok("scoreboard: undo takes the last point back", (await p.locator(".sbq-sheet").count()) === 0 && /25/.test(await p.locator(".sbq-a .sbq-num").innerText()));
+    await tap("Clovis"); await p.getByRole("button", { name: /Start set 2/ }).click(); await p.waitForTimeout(200);
+    ok("scoreboard: sides switch for set 2 and the other side serves first", (await p.locator(".sbq-side").first().getAttribute("class")).includes("sbq-b") && (await p.locator(".sbq-b.serving").count()) === 1);
+    ok("scoreboard: set 1 is listed and counted", /Set 1 26-24/.test(await p.locator(".sbq-past").innerText()) && (await p.locator(".sbq-a .sbq-sets i.on").count()) === 1);
+    await p.getByRole("button", { name: /^Timeout/ }).first().click();
+    ok("scoreboard: two timeouts a set", /Timeout \(1\)/.test(await p.locator(".sbq-side").first().innerText()));
+    await p.reload(); await p.waitForTimeout(500);
+    ok("scoreboard: a reload keeps the game", /Set 2/.test(await p.locator(".sbq-set").innerText()) && /Set 1 26-24/.test(await p.locator(".sbq-past").innerText()));
+    for (let i = 0; i < 25; i++) await tap("Clovis");
+    await p.getByRole("button", { name: "Finish the match" }).click(); await p.waitForTimeout(200);
+    ok("scoreboard: the final result", /Clovis 2-0 \(26-24, 25-0\)/.test(await p.locator(".sbq-sheet").innerText()));
+    { const ax = await a11y(p); ok("scoreboard: every control has a name", !ax.length, ax.join(" | ")); ok("scoreboard: fits a phone", (await overflow(p)) <= 0); }
+    if (process.env.QASHOT8) await p.screenshot({ path: process.env.QASHOT8 });
+    await p.getByRole("button", { name: "New", exact: true }).click();
+    ok("scoreboard: new match keeps the names", (await p.getByLabel("Left side").inputValue()) === "Clovis");
+    await p.setViewportSize({ width: 844, height: 390 }); await p.getByRole("button", { name: "Start a new match" }).click().catch(async () => p.getByRole("button", { name: "Start", exact: true }).click()); await p.waitForTimeout(200);
+    const box = await p.locator(".sbq-num").first().boundingBox();
+    ok("scoreboard: sideways, the numbers fill the screen", box && box.height >= 110, String(box && box.height));
+    if (process.env.QASHOT8) await p.screenshot({ path: process.env.QASHOT8.replace(".png", "-land.png") });
+    await p.context().close();
+  },
   async motion(browser) {
     // Motion lab: a sample rep analyzed on the device (the sample athlete stands in for the pose model), saved to a player;
     // movement from the tapped court corners; the true heat map; jumps counted from tracked plays
@@ -3077,6 +3114,11 @@ const scenarios = {
     ok("motion: the model swing can be drawn over hers", (await p.getByRole("button", { name: "Model", exact: true }).getAttribute("aria-pressed")) === "true");
     await p.getByRole("button", { name: "Contact", exact: true }).click(); await p.waitForTimeout(200);
     ok("motion: tapping a phase jumps there", (await p.getByRole("button", { name: "Contact", exact: true }).getAttribute("aria-pressed")) === "true");
+    { const at = p.locator(".mo-fix .mo-at"); const n = await at.count(), lab = n ? await at.first().innerText() : "";
+      ok("motion: each fix-first item says when in the rep it shows", n >= 1 && /See it · .+ \d\.\d\d s/.test(lab), lab);
+      if (n) { const ph = (/See it · (.+) \d/.exec(lab) || [])[1]; await p.getByRole("button", { name: "Arms back", exact: true }).click(); await at.first().click(); await p.waitForTimeout(300);
+        ok("motion: tapping it jumps the video to that moment", (await p.getByRole("button", { name: ph, exact: true }).getAttribute("aria-pressed")) === "true", ph); } }
+    ok("motion: the AI coach is offered under the rep, with questions to start from", (await p.locator(".mo-coach").count()) === 1 && (await p.locator(".mo-coach .pick button").count()) >= 3);
     { // the coach's own marks: a line that measures in centimeters, a three-tap angle, then undo
       await p.getByRole("button", { name: "Measure", exact: true }).click(); await p.locator(".mo-stage").scrollIntoViewIfNeeded(); const c = await p.locator(".mo-stage canvas").boundingBox();
       await p.mouse.move(c.x + c.width * 0.3, c.y + c.height * 0.3); await p.mouse.down(); await p.mouse.move(c.x + c.width * 0.5, c.y + c.height * 0.7, { steps: 4 }); await p.mouse.up();
@@ -3095,6 +3137,8 @@ const scenarios = {
     { const cx = await contrast(p); ok("motion: results have enough contrast", !cx.length, cx.slice(0, 3).join(" | ")); }
     await p.getByRole("button", { name: /Save to Maya/ }).click(); await p.waitForTimeout(300);
     ok("motion: the rep is saved to her history", /Attack/.test(await p.locator(".card", { hasText: "Maya's progress" }).innerText()));
+    { const sk = await p.locator(".mo-skills").innerText().catch(() => ""); ok("motion: her skill ratings: overall and per skill", /Overall\s*\d+/.test(sk) && /Attack\s*\d+/.test(sk), sk); }
+    if (process.env.QASHOT7) { await p.locator(".mo-results").screenshot({ path: process.env.QASHOT7 }); await p.locator(".card", { hasText: "Maya's progress" }).screenshot({ path: process.env.QASHOT7.replace(".png", "-h.png") }); await p.locator(".mo-coach").screenshot({ path: process.env.QASHOT7.replace(".png", "-c.png") }); }
     await p.getByRole("button", { name: "Pass", exact: true }).click(); await p.waitForTimeout(200);
     ok("motion: switching the skill re-reads the same rep", (await p.locator(".mo-results, .banner.warn").count()) >= 1);
     // a pass: the ball sets the contact moment; a swing and a steep pass angle are flagged

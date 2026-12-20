@@ -90,4 +90,5 @@ export const AI_FEATURES = {
   filmSummary: true,    // Film Room → Breakdown summary
   lineup: true,         // Lineup → Suggest a lineup
   practice: true,       // Practice → Suggest a practice
+  coach: true,          // Motion → Ask the AI coach (about the rep on screen, or any technique question)
 };

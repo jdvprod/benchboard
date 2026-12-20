@@ -1980,3 +1980,14 @@ body.nav-mini .qs-open kbd{display:none}
 .pad.side .acts{min-width:0}
 @media (max-width:1180px){ .pad.side .auto{display:none} .pad.side .grp .label{font-size:12px} }
 @media (max-width:1100px){ .pad.side .act{font-size:12.5px;padding:6px 2px} }
+
+/* motion lab: personal bests, skill ratings, "see it" links, AI coach */
+.mo-pb{display:grid;gap:2px;padding:10px 12px;border-radius:8px;background:color-mix(in srgb,var(--good) 14%,transparent);border-left:4px solid var(--good)}
+.mo-pb b{font-size:15px}
+.mo-at{border:0;background:none;padding:2px 0;margin-left:2px;color:var(--accent-text,var(--us));font-weight:600;font-size:13px;text-decoration:underline;cursor:pointer;white-space:nowrap}
+.mo-skills{display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:8px;margin-bottom:4px}
+.mo-skill{display:grid;gap:2px;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--surface)}
+.mo-skill b{font-family:var(--display);font-size:28px;line-height:1.1}
+.mo-skill.all{background:var(--surface-2)}
+.mo-skill .up{color:var(--good)}.mo-skill .down{color:var(--bad)}
+.mo-coach{margin-top:14px}

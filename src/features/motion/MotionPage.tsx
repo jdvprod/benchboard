@@ -2,7 +2,7 @@
  * stretch of play from a tripod and see how far and fast a player moved and how often she jumped. Pose finding runs
  * on this device; only the numbers are saved to the player. */
 import { ChangeEvent, PointerEvent as RPointerEvent, useEffect, useMemo, useRef, useState } from "react";
-import { activePlayers, patch, player, playerName, todayISO, uid } from "../../data/store";
+import { activePlayers, patch, player, playerName, team, todayISO, uid } from "../../data/store";
 import type { MotionRep } from "../../data/model";
 import { ballStats, trackBall } from "../../motion/ball";
 import { analyze, Analysis, BONES, centerOfMass, Metric, feetInches, heightMeters, inches, lengthMeters, Mark, PoseFrame, Pt, Skill, SKILLS, View } from "../../motion/mechanics";
@@ -19,6 +19,9 @@ import { getRep, keepRep, keptIds } from "../../motion/repstore";
 import { findReps, spread, type RepSpan } from "../../motion/reps";
 import { connectPolar, connectPuck, connectWit } from "../../motion/ble";
 import { TeamBoard } from "./TeamBoard";
+import { CoachChat } from "./CoachChat";
+import { fixMoments } from "../../motion/fixes";
+import { bestBefore, skillRatings, weekStreak } from "../../motion/progress";
 import { TeamSensors } from "./TeamSensors";
 import { Card, Kpi, Seg } from "../../ui/kit";
 
@@ -272,6 +275,8 @@ export function MotionPage() {
     </div>
 
     {mode === "technique" && res && (res.ok ? <Results past={past} res={res} reach={lengthMeters(p?.profile?.reach, 1.6, 3.2)} prev={prev || null} canSave={!!p} saved={saved} onSave={saveRep} name={p?.first || ""} fps={srcFps} strip={strip} frames={frames} /> : <p className="banner warn" role="alert">{res.reason}</p>)}
+    {mode === "technique" && busy == null && <CoachChat key={res?.ok ? "rep" + (frames?.length || 0) + res.skill : "none"} ctx={{ rep: res?.ok ? res : null, pos: p?.pos || undefined, level: team()?.level || undefined,
+      past: (p?.motion || []).filter((r) => r.skill === (res?.ok ? res.skill : skill)).slice().reverse().map((r) => ({ at: r.at, score: r.score, jump: r.jump })), drills: res?.ok ? drillsFor(res.metrics).flatMap((d) => d.drills.slice(0, 2).map((x) => x.name)) : [] }} />}
     {mode === "move" && mv && (mv.ok ? <MoveResults mv={mv} canSave={!!p} saved={saved} onSave={saveRep} /> : <p className="banner warn" role="alert">{mv.reason}</p>)}
     </>}
     {mode !== "sensor" && mode !== "team" && p && (p.motion || []).length > 0 && <History reps={p.motion!} name={playerName(p.id)} />}
@@ -394,6 +399,11 @@ function Viewer({ url, vid, dims, frames, mframes, track, res, onTap, corners, t
     return () => { cancelAnimationFrame(raf); v?.pause(); };
   }, [play, slow]);
   const seekTo = (x: number) => { setT(x); if (url && vid.current) vid.current.currentTime = x; };
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => { // "Fix first" items jump the video to the moment they show
+    const on = (e: Event) => { const x = (e as CustomEvent<number>).detail; if (!Number.isFinite(x)) return; setPlay(false); seekTo(x); box.current?.scrollIntoView({ block: "nearest", behavior: "smooth" }); };
+    window.addEventListener("mo-seek", on); return () => window.removeEventListener("mo-seek", on);
+  });
   const step = (d: number) => { setPlay(false); const fs: { t: number }[] | null = frames || mframes; if (fs?.length) { const i = Math.max(0, Math.min(fs.length - 1, near(fs, t) + d)); seekTo(fs[i].t); } };
   /** Where a pointer is, in the video's own pixels. */
   const toVid = (e: { clientX: number; clientY: number }): [number, number] | null => {
@@ -465,7 +475,7 @@ function Viewer({ url, vid, dims, frames, mframes, track, res, onTap, corners, t
       setSeq(out.toDataURL("image/png"));
     } finally { if (v) v.currentTime = was; setSeqBusy(false); }
   };
-  return <div className="mo-viewer">
+  return <div className="mo-viewer" ref={box}>
     <div className="mo-stage" style={{ aspectRatio: `${dims[0]} / ${dims[1]}` }}>
       {url && <video ref={vid} src={url} playsInline muted preload="auto" onLoadedMetadata={(e) => onDims([e.currentTarget.videoWidth || 16, e.currentTarget.videoHeight || 9])} onEnded={() => setPlay(false)} />}
       <canvas ref={cv} onPointerDown={tapIt} onPointerMove={tool ? inkMove : undefined} onPointerUp={tool ? inkUp : undefined} className={onTap || tool ? "tapping" : ""} aria-label={tool ? "Draw on the video" : onTap ? "Tap on the video" : "Body tracking"} />
@@ -966,8 +976,12 @@ function Results({ res, reach, prev, canSave, saved, onSave, name, fps, strip, f
       {res.score != null && <div className="mo-score" style={{ ["--s" as any]: res.score }}><b>{res.score}</b><span>Mechanics</span></div>}
       {res.jump != null && <div className="mo-big"><b>{inches(res.jump)}<small> in</small></b><span>Jump height · {Math.round(res.jump * 100)} cm · {res.flight!.toFixed(2)} s in the air</span>
         {(res.skill === "attack" || res.skill === "block" || res.skill === "jump") && (reach ? <span className="mo-touch">Touch height about <b>{feetInches(reach + res.jump)}</b> ({feetInches(reach)} reach + jump)</span> : <span className="small muted mo-touch-hint">Add their standing reach on their player page to see touch height.</span>)}
-        {prev?.jump != null && <em className={res.jump >= prev.jump ? "up" : "down"}>{res.jump >= prev.jump ? "+" : "−"}{Math.abs(inches(res.jump) - inches(prev.jump))} in vs last saved</em>}</div>}
-      {res.cues.length > 0 && <div className="mo-fix"><h3>Fix first</h3><ol>{res.cues.map((c, i) => <li key={i}>{c}</li>)}</ol></div>}
+        {prev?.jump != null && (inches(res.jump) === inches(prev.jump) ? <em>Same as last saved</em> : <em className={res.jump >= prev.jump ? "up" : "down"}>{res.jump >= prev.jump ? "+" : "−"}{Math.abs(inches(res.jump) - inches(prev.jump))} in vs last saved</em>)}</div>}
+      {(() => { const b = bestBefore(past, res.skill, res.test ? past.find((r) => r.test)?.test : undefined), pb: string[] = [];
+        if (b.n && res.jump != null && b.jump != null && res.jump > b.jump + 0.005) pb.push(`jump (+${Math.max(1, inches(res.jump) - inches(b.jump))} in)`);
+        if (b.n && res.score != null && b.score != null && res.score > b.score) pb.push(`mechanics score (+${res.score - b.score})`);
+        return pb.length ? <div className="mo-pb" role="status"><b>New personal best</b><span>{pb.join(" and ")}{name ? ` for ${name}` : ""}. Save it to keep it.</span></div> : null; })()}
+      {res.cues.length > 0 && <div className="mo-fix"><h3>Fix first</h3><ol>{fixMoments(res).map((f) => <li key={f.id}>{f.cue}{f.t != null && <> <button className="mo-at" onClick={() => window.dispatchEvent(new CustomEvent("mo-seek", { detail: f.t }))} aria-label={`See it: ${f.phase} at ${f.t.toFixed(2)} seconds`}>See it · {f.phase} {f.t.toFixed(2)} s</button></>}</li>)}</ol></div>}
       {res.cues.length === 0 && <div className="mo-fix"><h3>Clean rep</h3><p className="small">Everything measured is in range. Save it as a reference to compare later reps against.</p></div>}
     </div>
     {res.tracker && <p className="small muted mo-tracker">Tracked with {res.tracker.name}{res.tracker.conf != null ? `, ${Math.round(Math.min(1, res.tracker.conf) * 100)}% average joint confidence` : ""}.{res.tracker.note ? " " + res.tracker.note : ""}</p>}
@@ -1117,7 +1131,14 @@ function History({ reps, name }: { reps: MotionRep[]; name: string }) {
   const vs = pts.map((r) => tr!.get(r)!), hi = Math.max(...vs), lo = Math.min(...vs), span = hi - lo || Math.abs(hi) * 0.1 || 1;
   const X = (i: number) => (pts.length > 1 ? P.l + (i * (W - P.l - P.r)) / (pts.length - 1) : W / 2), Y = (v: number) => P.t + (1 - (v - lo + span * 0.1) / (span * 1.2)) * (H - P.t - P.b);
   const bestI = vs.length ? vs.indexOf(tr!.up ? hi : lo) : -1, last = vs.length - 1, hv = hover ?? last;
+  const sr = skillRatings(reps), streak = weekStreak(reps, todayISO());
   return <Card title={`${name}'s progress`}>
+    {sr.skills.length > 0 && <div className="mo-skills" aria-label="Skill ratings">
+      <div className="mo-skill all"><span className="small muted">Overall</span><b>{sr.overall}</b><span className="small muted">{streak >= 2 ? `${streak} weeks in a row` : `${reps.length} rep${reps.length === 1 ? "" : "s"} saved`}</span></div>
+      {sr.skills.map((x) => <div key={x.skill} className="mo-skill"><span className="small muted">{SKILLS.find((k) => k[0] === x.skill)?.[1]}</span><b>{x.score}</b>
+        <span className={"small " + (x.change == null ? "muted" : x.change >= 0 ? "up" : "down")}>{x.change == null ? "1 rep" : x.change === 0 ? "Same as last" : `${x.change > 0 ? "+" : "−"}${Math.abs(x.change)} vs last`}{x.best > x.score ? ` · best ${x.best}` : ""}</span></div>)}
+    </div>}
+    {sr.skills.length > 0 && <p className="keys" style={{ margin: "4px 0 12px" }}>Each rating is the mechanics score of the latest saved rep of that skill (out of 100), measured the same way every time.</p>}
     {avail.length > 0 && tr && <>
       <div className="mo-trend-pick" role="group" aria-label="What to track">{avail.map((x) => <button key={x.id} className="btn sm ghost" aria-pressed={x.id === tr.id} onClick={() => { setPick(x.id); setHover(null); }}>{x.label}</button>)}</div>
       {skills.length > 1 && <div className="mo-trend-pick" role="group" aria-label="Which skill">{skills.map((k) => <button key={k} className="btn sm ghost" aria-pressed={k === sk} onClick={() => { setOnly(k); setHover(null); }}>{label(k)}</button>)}</div>}

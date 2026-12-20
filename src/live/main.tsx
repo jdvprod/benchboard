@@ -26,6 +26,7 @@ import { FamilyGuide } from "./Guide";
 import { WorkGuide } from "./WorkGuide";
 import { TeamLogo } from "../ui/Logo";
 import { DemoGame } from "./Demo";
+const QuickScore = lazy(() => import("./QuickScore").then((m) => ({ default: m.QuickScore })));
 const FilmSessionView = lazy(() => import("./FilmSession").then((m) => ({ default: m.FilmSessionView })));
 const BeachApp = lazy(() => import("../beach/BeachApp").then((m) => ({ default: m.BeachApp })));
 const LessonsApp = lazy(() => import("../lessons/LessonsApp").then((m) => ({ default: m.LessonsApp })));
@@ -100,6 +101,7 @@ function Landing() {
       {err && <p className="lv-err" role="alert">{err}</p>}
     </form>
     <p className="lv-demo-link"><a href="#/demo">{tr("No code? Watch a demo game")}</a></p>
+    <p className="lv-demo-link"><a href="#/score">{tr("Just need a scoreboard? Keep score for any game")}</a></p>
     <p className="lv-demo-link"><a href="#/guide">{tr("New to club volleyball? Read the family guide")}</a></p>
     <p className="lv-demo-link"><a href="#/lessons">{tr("Private lessons or a clinic? See your lessons")}</a></p>
     {cloudAvailable() && (currentUser() ? <SignedIn t={tr} onOut={() => location.reload()} />
@@ -122,6 +124,7 @@ function LiveApp() {
   if (r[0] === "guide") return <Shell><FamilyGuide back={{ href: "#/", label: tr("FloorCall Live") }} /></Shell>;
   if (r[0] === "work") return <Shell><WorkGuide back={{ href: "#/", label: tr("FloorCall Live") }} /></Shell>;
   if (r[0] === "demo") return <DemoGame Shell={Shell} />;
+  if (r[0] === "score") return <Suspense fallback={null}><QuickScore /></Suspense>;
   // beach matches being scored and shared box scores; athletes' and parents' private lessons and clinic sign-ups
   if (r[0] === "beach") return <Shell><Suspense fallback={null}><BeachApp publicOnly /></Suspense></Shell>;
   if (r[0] === "lessons") return <Shell><Suspense fallback={null}><LessonsApp where="live" /></Suspense></Shell>;
